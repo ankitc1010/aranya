@@ -1,6 +1,6 @@
 import type { Radians, Seconds, Vec3 } from '../math';
 import type { Character, Clip } from '../character';
-import type { Pose } from './pose';
+import type { Pose } from '../pose';
 import type { AnimDrive } from './animator';
 
 /**

@@ -1,5 +1,5 @@
 import type { Seconds } from '../math';
-import type { Pose } from './pose';
+import type { Pose } from '../pose';
 import type { Loco } from './locomotion';
 
 /**

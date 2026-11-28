@@ -1,7 +1,7 @@
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { Character, Clip } from '../character';
 import type { Ground } from '../physics';
-import type { Pose } from './pose';
+import type { Pose } from '../pose';
 import type { FeetSample } from './feet';
 import type { LeanSample } from './layers';
 

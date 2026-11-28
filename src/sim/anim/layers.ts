@@ -1,6 +1,6 @@
 import type { Radians, Seconds, Vec3 } from '../math';
 import type { Rig } from '../character';
-import type { ModelPose, Pose } from './pose';
+import type { ModelPose, Pose } from '../pose';
 import type { AnimDrive } from './animator';
 
 /* Lean and look-at: procedural layers on top of the inertialized pose. Each owns its springs; the animator owns each. */

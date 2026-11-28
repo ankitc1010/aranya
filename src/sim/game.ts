@@ -4,7 +4,7 @@ import type { Character, SeamWarning } from './character';
 import type { Heightfield, Placement, StageDef } from './stage';
 import type { Cue, PropPose } from './mechanic';
 import type { CameraView } from './camera';
-import type { Pose } from './anim/pose';
+import type { Pose } from './pose';
 import type { Probe } from './probe';
 
 /**

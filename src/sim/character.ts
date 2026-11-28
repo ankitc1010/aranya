@@ -1,5 +1,5 @@
 import type { Seconds } from './math';
-import type { Pose } from './anim/pose';
+import type { Pose } from './pose';
 
 /* ----------------------------------------------------------------------------------------------------------------
  * The seam with C1 as it sits on disk: public/chars/<name>.glb beside public/chars/<name>.json.

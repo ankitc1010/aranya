@@ -1,7 +1,7 @@
 import type { Seconds, Vec3 } from '../math';
 import type { Leg, Rig } from '../character';
 import type { Ground } from '../physics';
-import type { ModelPose, Pose } from './pose';
+import type { ModelPose, Pose } from '../pose';
 import type { Contact } from './locomotion';
 import type { AnimDrive } from './animator';
 
