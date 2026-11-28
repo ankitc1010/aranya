@@ -58,10 +58,16 @@ def at(B, p, s=1.):
 ARROW_L = 8.9                # the arrow is meshed at its full-draw length, max(5, pull + 1.5), and scaled along its shaft
 
 
+def chest(U, p): return U['J'][1] + np.asarray(U['Bc']).T @ V(*p)        # Solved.chest
+
+
+def quiver(U): return place(chest(U, (.5, .5, -1.2)), V(-.35, 1, -.12), V(0, 0, -1))
+
+
 def hero_gear(U, gear):
     """figure-space transforms of the gear bones, given the body's transforms G"""
     out = {}
-    out['quiver'] = place(U['J'][1] + np.asarray(U['Bc']).T @ V(.5, .5, -1.2), V(-.35, 1, -.12), V(0, 0, -1))     # S.chest((.5, .5, -1.2))
+    out['quiver'] = quiver(U)
     B, pull, nk, aim = bow_frames(U, gear); drawn = bend(pull) >= .6; bind = gear.get('bind')
     out['bow'] = at(B, V(0, 0, 0), 1. if bind or not drawn else 0.); out['bow_drawn'] = at(B, V(0, 0, 0), 1. if bind or drawn else 0.)
     t = tip(pull); out['bow_tip_upper'] = at(B, t); out['bow_tip_lower'] = at(B, t * [1, -1, 1]); out['bow_nock'] = at(B, V(0, 0, -pull)); N = out['bow_nock']
@@ -126,3 +132,51 @@ class Gear:
 ARCHER = Gear(GEAR_BONES, hero_gear, parts, draw_gear, lambda K: dict(
     bones=[b.name for b in GEAR_BONES], string=string(K),
     note='quiver on the chest; in the left hand the straight bow (bow) or the drawn bow (bow_drawn), whichever is not scaled to zero; the string ends on bow_tip_upper and bow_tip_lower and is drawn to bow_nock; the arrow on the string; a bone scaled to zero is hidden'))
+
+
+def laxman_gear(U, state):
+    """the archive's Laxman (cast.hero with bow='back', sword='hand'): the quiver as Ram's, the bow slung across his back
+    (slung_bow) and the sword in his right hand (sword)"""
+    BR = np.asarray(U['BR'])
+    return dict(quiver=quiver(U), bow_slung=place(chest(U, (-.2, -.6, -1.55)), V(.55, 1, 0), V(0, 0, -1)),
+                sword=place(palm_point(U, 'R', .0, .62, .28), V(1, 0, 0) @ BR, V(0, 1, 0) @ BR))
+
+
+LAXMAN_BONES = [Bone('quiver', 'chest', 'prop', None), Bone('bow_slung', 'chest', 'prop', None), Bone('sword', 'hand_R', 'prop', None)]
+
+
+def laxman_parts():
+    return [Part('quiver', PR.QUIVER, {}, 'quiver'), Part('bow_slung', PR.BOW, dict(pr=np.array([1.0, HALF] + [0] * 14, 'f4')), 'bow_slung', STRING_PART),
+            Part('sword', PR.SWORD, {}, 'sword')]
+
+
+def draw_laxman(st, S, state):
+    """the archive's draw: quiver, slung_bow, sword"""
+    st.fig(PR.QUIVER, M=PR.place(S.chest((.5, .5, -1.2)), S.d((-.35, 1, -.12)), S.d((0, 0, -1)), 1.))
+    st.fig(PR.BOW.variant(u=dict(pr=np.array([1.0, HALF] + [0] * 14, 'f4'))), M=PR.place(S.chest((-.2, -.6, -1.55)), S.d((.55, 1, 0)), S.d((0, 0, -1)), S.Sc))
+    st.fig(PR.SWORD, M=PR.place(S.palm('R', .0, .62, .28), S.hand('R', (1, 0, 0)), S.hand('R', (0, 1, 0)), S.Sc))
+
+
+def slung_string(K):
+    """the slung bow's string, at rest: from the upper tip to the nock point and down to the lower tip, all on the bow's bone"""
+    t = tip(1.); pts = [t, V(0, 0, -1.), t * [1, -1, 1]]
+    return dict(bones=['bow_slung'] * 3, points=[[round(float(x) * K, 5) for x in p] for p in pts], radiusM=.028 * K, colour='#f2e6c8',
+                note="draw two lines through the three points, each in its bone's space (metres)")
+
+
+LAXMAN = Gear(LAXMAN_BONES, laxman_gear, laxman_parts, draw_laxman, lambda K: dict(
+    bones=[b.name for b in LAXMAN_BONES], string=slung_string(K),
+    note='quiver on the chest, the bow slung across the back (its string drawn as lines), the sword in the right hand; none is ever hidden'))
+
+
+SWORD_BONES = [Bone('sword', 'hand_R', 'prop', None)]
+
+
+def sword_gear(U, state): return dict(sword=laxman_gear(U, state)['sword'])
+
+
+def draw_sword(st, S, state): st.fig(PR.SWORD, M=PR.place(S.palm('R', .0, .62, .28), S.hand('R', (1, 0, 0)), S.hand('R', (0, 1, 0)), S.Sc))
+
+
+SWORD = Gear(SWORD_BONES, sword_gear, lambda: [p for p in laxman_parts() if p.name == 'sword'], draw_sword,
+             lambda K: dict(bones=['sword'], note='the sword in the right hand, placed as Laxman\'s'))
