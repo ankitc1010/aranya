@@ -51,21 +51,24 @@ def dilate(img, filled, n=12):
 def srgb8(x): return np.clip(np.round(np.clip(x, 0, 1) ** (1 / 2.2) * 255), 0, 255).astype(np.uint8)
 
 
-def bake(parts, V, F2, UV, vmap, size):
+def bake(parts, V, F2, UV, vmap, size, reveal=None):
     """the two atlases: base rgb + ao, shade rgb + class/8.  parts: dicts of probe, U, texs, M (figure -> the part's own space) and the
-    range [lo, hi) of source vertices it owns; each texel is read from the part its triangle belongs to.  F2/UV/vmap from atlas()"""
+    range [lo, hi) of source vertices it owns; each texel is read from the part its triangle belongs to.  F2/UV/vmap from atlas()
+    reveal: (uniform, class): a third map for the body (parts[0]), threshold() of each texel as grey 0..255 (0 where it never changes)"""
     tri, bc = raster(F2, UV, size); m = tri >= 0
     f = tri[m]; b = bc[m]; corners = vmap[F2[f]]; P = (V[corners] * b[..., None]).sum(1); owner = corners[:, 0]
-    base = np.zeros((size, size, 4), np.float32); shade = np.zeros((size, size, 4), np.float32); ix = np.argwhere(m)
-    for pt in parts:
+    base = np.zeros((size, size, 4), np.float32); shade = np.zeros((size, size, 4), np.float32); ix = np.argwhere(m); R = np.zeros((size, size, 1), np.float32)
+    for i, pt in enumerate(parts):
         k = (owner >= pt['lo']) & (owner < pt['hi'])
         if not k.any(): continue
         Q = P[k] @ pt['M'][:3, :3].T + pt['M'][:3, 3]; Q = pt['probe'].project(pt['U'], Q, pt['texs']); S = pt['probe'].surf(pt['U'], Q, pt['texs'])
         r, c = ix[k, 0], ix[k, 1]
         base[r, c, :3] = S['base']; base[r, c, 3] = S['ao']; shade[r, c, :3] = S['sh']; shade[r, c, 3] = S['cls']
+        if reveal and i == 0: R[r, c, 0] = threshold(pt['probe'], pt['U'], Q, pt['texs'], *reveal)
     base, _ = dilate(base, m); shade, _ = dilate(shade, m)
     A = np.concatenate([srgb8(base[..., :3]), np.round(np.clip(base[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
     B = np.concatenate([srgb8(shade[..., :3]), np.round(np.clip(shade[..., 3:] / CLASS_SCALE, 0, 1) * 255).astype(np.uint8)], -1)
+    if reveal: return A, B, m.mean(), np.round(dilate(R, m)[0][..., 0] * 255).astype(np.uint8)
     return A, B, m.mean()
 
 
@@ -78,3 +81,14 @@ def face_mask(probe, U, V, face_box):
     mask = np.nan_to_num(np.nanmean(v, 1) if np.isfinite(v).any() else np.zeros(len(V)), nan=0.)
     k = mask > .5; tint = np.median((S1['sh'][k] - S0['sh'][k] * (1 - mask[k, None])) / mask[k, None], 0) if k.any() else np.ones(3)
     return np.clip(mask, 0, 1), tint
+
+
+def threshold(probe, U, P, texs, key, cls, levels=128):
+    """For each point, the least value of the figure's uniform `key` (in steps of 1/levels up to 1) at which the film's surf() draws it
+    in class `cls`, read by sweeping `key`; 0 where it never does, and where it already does at key 0 (those points `key` leaves alone).
+    Maricha's gild: the film gilds a skin point once gild passes a noise threshold (rakshasa.glsl surf), so this one number per point
+    is the whole reveal."""
+    at0 = np.round(probe.surf({**U, key: 0.}, P, texs)['cls']) == cls; out = np.zeros(len(P))
+    for i in range(levels, 0, -1):
+        k = np.round(probe.surf({**U, key: i / levels}, P, texs)['cls']) == cls; out[k & ~at0] = i / levels
+    return out

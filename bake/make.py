@@ -77,7 +77,9 @@ def pack(raw, path):
     extras are rewritten from the slots that carry them, as the packer renumbers textures."""
     subprocess.run([GLTFPACK, '-i', raw, '-o', path, '-cc', '-kn', '-km', '-ke', '-af', '60', '-vtf'], check=True, capture_output=True)
     b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); m = j['materials'][0]
+    fourth = [k for k in m['extras']['textures'] if k not in ('base', 'shade', 'face')]
     m['extras']['textures'] = dict(base=m['pbrMetallicRoughness']['baseColorTexture']['index'], shade=m['occlusionTexture']['index'], face=m['emissiveTexture']['index'])
+    if fourth: m['extras']['textures'][fourth[0]] = m['pbrMetallicRoughness']['metallicRoughnessTexture']['index']
     js = json.dumps(j, separators=(',', ':')).encode()
     while len(js) % 4: js += b' '
     rest = bytes(b[20 + n:]); out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
@@ -91,7 +93,8 @@ def build(cid, spec):
     rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
     fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
-    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO)
+    part = probe.dist(U0, V, tx)[1]; own = np.where(np.isin(np.round(part), spec['rigidParts']), part, np.nan) if 'rigidParts' in spec else None
+    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO, own=own)
     S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)
     h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
     uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)
@@ -111,9 +114,10 @@ def build(cid, spec):
         mask = np.concatenate([mask, np.zeros(len(Vl))]); uv1 = np.concatenate([uv1, np.full((len(Vl), 2), -1.)])
         parts.append(dict(probe=pp, U=Up, texs={}, M=np.linalg.inv(G), lo=lo, hi=len(V))); info[part.name + 'Triangles'] = len(Fl)
     vmap, F2, UV = LK.atlas(V, F, spec['tex'])
-    A, B, cover = LK.bake(parts, V, F2, UV, vmap, spec['tex'])
+    rv = spec.get('reveal'); A, B, cover, *R = LK.bake(parts, V, F2, UV, vmap, spec['tex'], (rv['uniform'], rv['cls']) if rv else None)
     exprs = {**EXPRESSIONS, **spec.get('faces', {})}; FA, cells = face_atlas(fig, exprs)
-    for nm, im in (('base', A), ('shade', B), ('face', FA)): Image.fromarray(im).save(os.path.join(out, nm + '.png'))
+    maps = [('base', A), ('shade', B), ('face', FA)] + ([(rv['uniform'], R[0])] if rv else [])
+    for nm, im in maps: Image.fromarray(im).save(os.path.join(out, nm + '.png'))
 
     G0 = rig.G0; bind_t, bind_q, _ = AN.local(rig, G0, K)
     ibm = np.array([np.linalg.inv(np.block([[G0[i, :3, :3], G0[i, :3, 3:] * K], [np.zeros((1, 3)), np.ones((1, 1))]])) for i in range(len(G0))])
@@ -143,14 +147,15 @@ def build(cid, spec):
                           shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
                 palette=pal)
     if gear: side['gear'] = gear.side(K)
+    if rv: side['material'][rv['uniform']] = dict(texture=rv['uniform'], **rv['rule'])
     path = os.path.join(ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
     GL.write(raw, name=cid, P=V[vmap] * K, N=ns[vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
              names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
-             textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'),
+             textures=[(png(im), nm) for nm, im in maps], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'),
              morphs=None if jaw is None else dict(jaw=np.concatenate([jaw, np.zeros((len(V) - nbody, 3))])[vmap] * K))
     pack(raw, path)
     assert min(os.path.getmtime(raw), os.path.getmtime(path)) >= t0, 'the GLB was not rewritten'     # a stale file once passed validation
-    side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2])),
+    side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2]), **{nm: list(im.shape[:2]) for nm, im in maps[3:]}),
                           atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw), compression='EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)', **info)
     json.dump(side, open(os.path.join(ASSETS, cid + '.json'), 'w'), indent=1)
     np.savez(os.path.join(out, 'bind.npz'), V=V[:nbody], F=F, w=w[:nbody], vmap=vmap)

@@ -14,6 +14,8 @@ const K = side.metresPerFilmUnit;
 const tex = gltf.parser.json.materials[0].extras.textures;
 const load = async (i) => { const t = await gltf.parser.getDependency('texture', i); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 const [tBase, tShade, tFace] = await Promise.all([load(tex.base), load(tex.shade), load(tex.face)]);
+// Maricha's gild threshold (sidecar material.gild): data, not colour, so no sRGB decode
+const tGild = tex.gild === undefined ? null : await gltf.parser.getDependency('texture', tex.gild);
 const L = cfg.light;
 const v3 = (a) => new THREE.Vector3(...a);
 const dir = (a) => v3(a).normalize();
@@ -23,7 +25,7 @@ const skinVS = `
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 attribute vec2 uv1;
-varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw;
+varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw; varying float vY;
 void main(){
   #include <beginnormal_vertex>
   #include <morphinstance_vertex>
@@ -33,24 +35,30 @@ void main(){
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
-  vUv = uv; vUv1 = uv1; vC = color;
+  vUv = uv; vUv1 = uv1; vC = color; vY = position.y;
   vN = normalize(mat3(modelMatrix) * objectNormal);
   vec4 wp = modelMatrix * vec4(transformed, 1.); vPw = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
 const toonFS = `
-uniform sampler2D tBase, tShade, tFace; uniform float faceCell, flatAbove; uniform vec3 faceTint;
+uniform sampler2D tBase, tShade, tFace, tGild; uniform float faceCell, flatAbove, gild, hasGild, unitM; uniform vec3 faceTint;
 uniform vec3 keyDir, keyCol, ambCol, rimDir, rimCol, bounceDir, bounceCol, envT, envM, envB;
 uniform float edge, soft, hiAmt, air;
-varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw;
+varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw; varying float vY;
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 hexc(float r, float g, float b){ return pow(vec3(r, g, b) / 255., vec3(2.2)); }
 void main(){
   vec4 B = texture2D(tBase, vUv), S = texture2D(tShade, vUv);
   float cls = floor(texelFetch(tShade, ivec2(vUv * vec2(textureSize(tShade, 0))), 0).a * 8. + .5);
   vec3 base = B.rgb, sh = S.rgb; float ao = B.a, ink = vC.r, mask = vC.g;
-  if (mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
+  bool gilt = false;
+  if (hasGild > .5 && gild > 0.) {
+    float gt = texelFetch(tGild, ivec2(vUv * vec2(textureSize(tGild, 0))), 0).r, q = 1.15 * (gild - gt);
+    if (gt > 0. && q > 0.) { base = hexc(255., 224., 168.); sh = hexc(128., 80., 48.); cls = 2.; ao *= .9; gilt = true; }
+    else if (gt > 0. && gild < 1. && q > -.035) { base = mix(hexc(255., 90., 16.), hexc(255., 224., 128.), smoothstep(-.035, 0., q)) * (1.3 + .6 * sin(5. * vY / unitM)); cls = 4.; gilt = true; }
+  }
+  if (!gilt && mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
     vec2 cell = vec2(mod(faceCell, 4.), floor(faceCell / 4.)); vec4 d = texture2D(tFace, (cell + vUv1) / 4.);
     float a = d.a * mask; base = mix(base, d.rgb, a); sh = mix(sh, d.rgb * faceTint, a); if (a > flatAbove) cls = 6.;
   }
@@ -116,6 +124,7 @@ const toon = new THREE.ShaderMaterial({
   vertexShader: skinVS, fragmentShader: toonFS, vertexColors: true, side: THREE.DoubleSide,
   uniforms: {
     tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
+    tGild: { value: tGild }, hasGild: { value: tGild ? 1 : 0 }, gild: { value: 0 }, unitM: { value: K },
     faceTint: { value: v3(side.face.shadowTint) }, flatAbove: { value: side.face.flatAbove },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },
@@ -148,6 +157,7 @@ const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   if (!side.clips[name].loop) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
   a.play(); mixer.setTime(c.t); placeString();
   const fname = c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'; toon.uniforms.faceCell.value = side.face.cells[fname];
+  const gv = side.clips[name].gild; toon.uniforms.gild.value = gv ? gv[Math.min(gv.length - 1, Math.round(c.t * 60))] : 0;
   const ji = body.morphTargetDictionary?.[side.face.jawMorph]; if (ji !== undefined) body.morphTargetInfluences[ji] = side.face.mouth?.[fname] ?? 0;
   const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, 200);
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));

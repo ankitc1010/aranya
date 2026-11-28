@@ -74,6 +74,8 @@ def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, l
     # standard viewer ignores both, and packers keep a texture (and its UV set) only when a material slot uses it
     j['materials'] = [dict(name=name + '_film', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.),
                            occlusionTexture=dict(index=tex[1], strength=0.), emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.], extras=mx)]
+    # a fourth map (Maricha's gild) rides in the metallic-roughness slot for the same reason; metallic 0 leaves a standard viewer's metal alone
+    if len(tex) > 3: j['materials'][0]['pbrMetallicRoughness']['metallicRoughnessTexture'] = dict(index=tex[3])
     prim = dict(attributes=attrs, indices=idx, material=0); mesh = dict(name=name, primitives=[prim])
     if morphs:
         prim['targets'] = [dict(POSITION=w.accessor(d, FLOAT, minmax=True)) for d in morphs.values()]

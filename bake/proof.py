@@ -27,10 +27,10 @@ def light(name='morning'):
     L = dict(LIGHTS[name]['light']); L.update(pts=[], fog=(0, 0, 0, 0), fogCol=(0, 0, 0)); return L
 
 
-def film(fig, pose, yaw, face, cs, L, gear=None):
+def film(fig, pose, yaw, face, cs, L, gear=None, u=None):
     lau.cam.W, lau.cam.H = W, H; st = Stage(ss=2, w=W, h=H); out = []
     for c in cs:
-        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); S = st.fig(fig, pose, yaw=yaw, face=face)
+        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); S = st.fig(fig, pose, yaw=yaw, face=face, u=u)
         if gear is not None: gear[0].draw(st, S, gear[1])
         st.close()
         A = np.frombuffer(st.L.color_attachments[0].read(), np.float16).reshape(H, W, 4)[::-1].astype(np.float32)
@@ -89,7 +89,7 @@ def run(cid, pairs):
         for clip, t in pairs:
             m = M[clip]; u = t / m.period; face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
             pose = baked_pose(cid, spec, m, t)
-            F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None)
+            F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None, m.curves(min(u, 1)) if m.curves else None)
             cfg = dict(glb=f'/assets/chars/{cid}.glb?v={stamp(cid)}', sidecar=f'/assets/chars/{cid}.json?v={stamp(cid)}', clip=clip, t=t, w=W, h=H, light=L,
                        cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs])
             tag = f'{cid}_{clip}_{t:g}'; json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))

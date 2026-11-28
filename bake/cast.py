@@ -23,16 +23,17 @@ BIND = Pose(lh=(4.87, 8.6, .13), rh=(-4.87, 8.6, .13), lel=(0, -.3, -1), rel=(0,
 REGION = ((-14., -2, -10), (14., 22, 10))     # figure units searched for the surface: room for a spear, a club or a long arm held out
 
 
-def fitted_bind(fig):
+def fitted_bind(fig, stance=1., **hands):
     """BIND on another figure's proportions.  BIND's targets are absolute, so on a shorter leg the ankle cannot reach the floor (the
     spearman's hang .53 units up) and on a longer arm the elbow folds.  Here each leg is as straight as Ram's, the feet as far apart for
-    the leg's length, and each hand at BIND's angle from its shoulder and the same fraction of the arm's reach."""
-    D = {**DIM, **fig.dim}; leg = D['th'] + D['sh']; dx = (BIND.lf[0] - DIM['hipx']) * leg / (DIM['th'] + DIM['sh']); fx = D['hipx'] + dx
+    the leg's length (times `stance`), and each hand at BIND's angle from its shoulder and the same fraction of the arm's reach.
+    hands: hand shapes other than BIND's open ones, e.g. rhand='grip' for a hand that never lets go of its weapon."""
+    D = {**DIM, **fig.dim}; leg = D['th'] + D['sh']; dx = (BIND.lf[0] - DIM['hipx']) * leg / (DIM['th'] + DIM['sh']) * stance; fx = D['hipx'] + dx
     py = BIND.lf[1] - D['hipy'] + math.sqrt(leg ** 2 * .9995 - dx ** 2 - BIND.lf[2] ** 2)
     p = BIND.set(pel=(0, py, 0), lf=(fx,) + BIND.lf[1:], rf=(-fx,) + BIND.rf[1:])
     a = np.asarray(BIND.lh) - solve(BIND, DIM)['J'][4]; frac = np.linalg.norm(a) / (DIM['up'] + DIM['fore'])
     lh = solve(p, D, fig.build)['J'][4] + a / np.linalg.norm(a) * frac * (D['up'] + D['fore'])
-    return p.set(lh=tuple(float(x) for x in lh), rh=(-float(lh[0]), float(lh[1]), float(lh[2])))
+    return p.set(lh=tuple(float(x) for x in lh), rh=(-float(lh[0]), float(lh[1]), float(lh[2])), **hands)
 
 
 @dataclass
@@ -257,8 +258,8 @@ def laxman_motions():
     """Laxman: the hero's set with his sword in the right hand in every clip (the archive's laxman_anims), and his three strikes"""
     F = Face(frown=.4, squint=.2); slash = lambda t: sword_blow(t).set(lhand='fist')
     return hero_motions(stand=(laxman_idle, "cast.idle with the sword hand low and forward (the archive's Laxman idle)"), grip=lambda p: p.set(rhand='grip')) + [
-        Motion('slash', slash, 6 / 12, face=F, events=dict(hit=.4), note="chars.ravana.R_SWORD as the archive's slash, the ankles on his floor"),
-        Motion('backslash', lambda t: slash(1 - t), 6 / 12, face=F, events=dict(hit=.6), note="chars.ravana.R_SWORD played backward, the archive's backslash"),
+        Motion('slash', slash, 6 / 12, face=F, events=dict(hit=.4), **STILL, note="chars.ravana.R_SWORD as the archive's slash, the ankles on his floor; feet planted"),
+        Motion('backslash', lambda t: slash(1 - t), 6 / 12, face=F, events=dict(hit=.6), **STILL, note="chars.ravana.R_SWORD played backward, the archive's backslash; feet planted"),
         Motion('spin', lambda t: slash(.45), 8 / 12, face=F, yaw=lambda t: -360 * t, events=dict(hit=round(2 / 7, 4)), source='authored',
                note="the archive's spin: R_SWORD at the blow (.45) held while the root turns a full circle clockwise (rootYawDeg)"),
     ]
@@ -303,8 +304,9 @@ RK_HURT_PAST = RK.K_GUARD.mix(RK.K_FALL, .55)
 def rk_idle(t): return RK_GUARD.set(cher=(-8, 5 + 1.5 * math.sin(TAU * t), 0))
 
 
-STAB = lambda: Motion('attack', RK.K_STAB, 6 / 12, events=dict(hit=.6), note="chars.rakshasa.K_STAB: drawn back, thrust home, recovered (the archive's STAB)")
-CHOP = lambda: Motion('attack', sword_blow, 6 / 12, events=dict(hit=.6), note="chars.ravana.R_SWORD with the ankles on the figure's floor (the archive's CHOP)")
+STILL = dict(plant=True, speed=lambda t: 0.)      # a strike in place: the film slides the front foot .8 units (9 cm) on the ground; planted, it stays
+STAB = lambda: Motion('attack', RK.K_STAB, 6 / 12, events=dict(hit=.6), **STILL, note="chars.rakshasa.K_STAB: drawn back, thrust home, recovered (the archive's STAB); feet planted")
+CHOP = lambda: Motion('attack', sword_blow, 6 / 12, events=dict(hit=.6), **STILL, note="chars.ravana.R_SWORD with the ankles on the figure's floor (the archive's CHOP); feet planted")
 SHOOT = lambda: Motion('attack', lambda t: PZ.archer(min(1., t * 1.6) if t < .8 else 1. - (t - .8) * 3), 6 / 12, turn=-90, events=dict(release=.8),
                        note="lau.poses.archer: draw to full by .62, hold, release at .8 (the archive's SHOOT); the bow faces +x, so the figure turns -90")
 
@@ -320,3 +322,13 @@ def rakshasa_motions(attack):
                note="the archive's hurt (K_GUARD toward K_FALL by .35) retimed with weight as Ram's: a .1 s snap past it (.55), a hold, a .35 s recovery; feet planted"),
         Motion('fall', lambda t: keys(t, [(0, RK_HURT), (.45, RK.K_FALL), (1, RK.K_DOWN)]), .6, face=H, note="K_GUARD's hurt, K_FALL, K_DOWN: the archive's fall"),
     ]
+
+
+def soldier(name, fig, attack, **hands):
+    """A rakshasa soldier's spec.  His weapon is part of his own figure (the hold and shield uniforms), so it is meshed with him; he binds
+    with the weapon hand already shut on it (`hands`), and his weights are fitted only on each vertex's own part, so the weapon stays
+    rigid on the hand (skin.refine own on the weapon's steel 10, wood 11 and the shield 12: fitted on every part, the spear shaft's
+    95th-percentile error fell from .157 to .054 units but the kilt's rose).  Textures are 512: on a
+    phone a soldier stands at most about 300 px tall, and at 560 px the 512 and 1024 renders differ by more than 20/255 on 1.6% of pixels."""
+    return dict(name=name, fig=fig, tris=11000, tex=512, motions=rakshasa_motions(attack), region=REGION, rigidParts=(10, 11, 12),
+                bind=fitted_bind(fig, **hands), bindName='cast.fitted_bind(%s)' % ', '.join("%s='%s'" % kv for kv in hands.items()))
