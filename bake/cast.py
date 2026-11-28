@@ -254,9 +254,12 @@ def sword_blow(t):
 def laxman_idle(t): return idle(t).set(rhand='grip', rh=(-2.2, 8.4, 1.6), rel=(-.6, -.2, -1))
 
 
+LAXMAN_FACES = dict(strike=Face(frown=.4, squint=.2), set=Face(frown=.3), bowed=Face(sad=.4, lid=.7))     # the archive's faces for his strikes, dash and kneel
+
+
 def laxman_motions():
     """Laxman: the hero's set with his sword in the right hand in every clip (the archive's laxman_anims), and his three strikes"""
-    F = Face(frown=.4, squint=.2); slash = lambda t: sword_blow(t).set(lhand='fist')
+    F = LAXMAN_FACES['strike']; slash = lambda t: sword_blow(t).set(lhand='fist')
     return hero_motions(stand=(laxman_idle, "cast.idle with the sword hand low and forward (the archive's Laxman idle)"), grip=lambda p: p.set(rhand='grip')) + [
         Motion('slash', slash, 6 / 12, face=F, events=dict(hit=.4), **STILL, note="chars.ravana.R_SWORD as the archive's slash, the ankles on his floor; feet planted"),
         Motion('backslash', lambda t: slash(1 - t), 6 / 12, face=F, events=dict(hit=.6), **STILL, note="chars.ravana.R_SWORD played backward, the archive's backslash; feet planted"),
