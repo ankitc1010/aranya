@@ -168,7 +168,24 @@ Asking why a foot moved crosses three files: `game.ts` for the order, `animator.
 
 ## Engine
 
-Pending the bakeoff in `bench/engines/` (three.js, Babylon.js, PlayCanvas). Only `src/render/` depends on the verdict.
+**three.js 0.187 (MIT) with Rapier 0.21 compat (Apache 2.0), chosen on the bakeoff's evidence and the slice's draw-call budget.** The bakeoff (`bench/engines/RESULTS.md`) drew one stress scene in all three engines: 24 skinned characters, 893 draw calls and 198k triangles a frame, at 844x390 and device pixel ratio 2, three runs each, under Chrome's 4x CPU throttle.
+
+| | three.js | Babylon.js | PlayCanvas |
+| --- | --- | --- | --- |
+| JS fetched, gzip | 142 KB | 425 KB | 323 KB |
+| Frame interval at 4x, median / p95 | 33.3 / 50.0 ms | 33.3 / 50.0 ms | 16.7 / 16.8 ms |
+| Main-thread cost a frame at 4x | 25.1 ms | 27.8 ms | 8.4 ms |
+| Cost a draw call at 4x | 28 µs | 31 µs | 9.4 µs |
+| First frame at 4x | 589 ms | 1639 ms | 707 ms |
+| Toon material | built in | extra package | none |
+| Built-in IK or look-at | addon only | two-bone and look controllers | none |
+| Decoders (Draco, meshopt, KTX2) | ship in the package | fetched from Babylon's CDN by default | you supply them |
+
+The limiter is main-thread JS per draw call and per skinned mesh. Animation was a small share: switching the clips off saved about 0 ms of three.js's 25 ms. Tuning three.js and Babylon.js moved them by 0 to 10%. Spread was under 3% in every cell. The GPU is a desktop RTX 2060 SUPER, so these are CPU numbers only.
+
+Why three.js anyway: the cost that separates the engines scales with draw calls, and the slice draws one hero, one ground, a sky and instanced foliage. Its budget is under 120 calls, which at three.js's 28 µs costs about 3.4 ms of the 16.7 ms frame at 4x. PlayCanvas would save about 2.2 ms of that, and would cost a hand-written toon material, hand-supplied decoders and thinner documentation. three.js also has the smallest bundle and ships its decoders. No engine provides inertialization, distance matching or foot locks, so the pose pipeline is ours either way, and the engine only skins and draws. Babylon.js lost on every measured row.
+
+The trigger that reverses this: if the slice's measured main-thread render cost at 4x exceeds 6 ms, or the frame misses 60 fps at 4x with draw calls inside budget, `src/render/` moves to PlayCanvas. The layering test keeps three.js inside that folder, so the move touches two files.
 
 ## Synthesis decision
 

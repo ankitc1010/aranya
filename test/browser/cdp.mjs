@@ -38,6 +38,10 @@ export async function launch({ width, height, headed = false, chrome = '/usr/bin
   const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = connect(pages.find((p) => p.type === 'page').webSocketDebuggerUrl);
   await page.open;
+  // A fresh headless Chrome loses its first WebGL context while the GPU process starts (bench/engines/RESULTS.md),
+  // so spend one on a throwaway page before the game asks for its own.
+  await page.send('Page.navigate', { url: 'data:text/html,<canvas id=c></canvas><script>document.getElementById("c").getContext("webgl2")</script>' });
+  await sleep(500);
   return {
     page,
     pid: proc.pid,
