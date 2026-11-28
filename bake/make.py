@@ -82,7 +82,7 @@ def build(cid, spec):
     rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
     fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
-    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4)
+    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO)
     S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)
     h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
     uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)

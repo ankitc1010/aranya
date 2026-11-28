@@ -118,7 +118,7 @@ def pose(rig, G, w, V):
     return out
 
 
-def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6):
+def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6, level=0.):
     """fit each vertex's weights so that, skinned into the poses Us (the clips' own frames), it lands on the film's surface there.
     Gauss-Newton on sum_k d_k(x_k(w))^2 + lam * K * |w - w0|^2 over the vertex's `cand` strongest bones, weights summing to one.
     This is where the dhoti learns how the film rebuilds it from both legs at full stride, which small turns cannot show."""
@@ -129,7 +129,7 @@ def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6):
     for _ in range(iters):
         H = np.zeros((nv, cand, cand)); g_ = np.zeros((nv, cand))
         for U, Pb in zip(Us, Pbs):
-            x = (wc[..., None] * Pb).sum(1); d, _m = probe.dist(U, x, texs); gr = grad(probe, U, x, texs)
+            x = (wc[..., None] * Pb).sum(1); d, _m = probe.dist(U, x, texs); d = d - level; gr = grad(probe, U, x, texs)
             a = (gr[:, None, :] * Pb).sum(-1); H += a[:, :, None] * a[:, None, :]; g_ -= d[:, None] * a
         H += L * np.eye(cand); g_ += L * (base - wc)
         K = np.zeros((nv, cand + 1, cand + 1)); K[:, :cand, :cand] = H; K[:, :cand, cand] = 1; K[:, cand, :cand] = 1
