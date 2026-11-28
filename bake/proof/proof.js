@@ -104,11 +104,10 @@ const inkFS = `uniform vec3 inkCol; void main(){ gl_FragColor = vec4(inkCol, 1.)
 #include <colorspace_fragment>
 }`;
 
-const faceName = cfg.face ?? side.clips[cfg.clip]?.face ?? 'neutral';
 const toon = new THREE.ShaderMaterial({
   vertexShader: skinVS, fragmentShader: toonFS, vertexColors: true, side: THREE.DoubleSide,
   uniforms: {
-    tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: side.face.cells[faceName] },
+    tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
     faceTint: { value: v3(side.face.shadowTint) }, flatAbove: { value: side.face.flatAbove },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },
@@ -126,13 +125,17 @@ body.material = toon; body.frustumCulled = false;
 const ink = new THREE.SkinnedMesh(body.geometry, inkMat); ink.bind(body.skeleton, body.bindMatrix); ink.frustumCulled = false; body.parent.add(ink);
 const scene = new THREE.Scene(); scene.add(gltf.scene);
 const mixer = new THREE.AnimationMixer(gltf.scene);
-const clip = THREE.AnimationClip.findByName(gltf.animations, cfg.clip);
-mixer.clipAction(clip).play(); mixer.setTime(cfg.t);
+const action = (name) => mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name));
+const shots = cfg.shots ?? cfg.cams.map((c) => ({ ...c, clip: cfg.clip, t: cfg.t }));
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(cfg.w * cfg.cams.length, cfg.h * 2); renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(1); renderer.setSize(cfg.w * shots.length, cfg.h * 2); renderer.setClearColor(0x000000, 0);
 document.body.appendChild(renderer.domElement); renderer.setScissorTest(true); renderer.clear();
-cfg.cams.forEach((c, i) => {
+shots.forEach((c, i) => {
+  mixer.stopAllAction(); const name = c.clip ?? cfg.clip; const a = action(name);
+  if (!side.clips[name].loop) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+  a.play(); mixer.setTime(c.t);
+  toon.uniforms.faceCell.value = side.face.cells[c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'];
   const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, 200);
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));
   for (const [row, mask] of [[1, false], [0, true]]) {

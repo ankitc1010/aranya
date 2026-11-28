@@ -68,7 +68,10 @@ def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, l
     idx = w.accessor(np.asarray(F).reshape(-1), USHORT if len(P) < 65536 else UINT, ELEMENT)
     tex = [w.image(png, nm) for png, nm in textures]
     mx = dict(material_extras); mx['textures'] = {nm: t for (_, nm), t in zip(textures, tex)}
-    j['materials'] = [dict(name=name + '_film', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.), extras=mx)]
+    # the shade atlas rides in the occlusion slot at strength 0 and the face atlas in the emissive slot on TEXCOORD_1 at factor 0: a
+    # standard viewer ignores both, and packers keep a texture (and its UV set) only when a material slot uses it
+    j['materials'] = [dict(name=name + '_film', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.),
+                           occlusionTexture=dict(index=tex[1], strength=0.), emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.], extras=mx)]
     j['meshes'] = [dict(name=name, primitives=[dict(attributes=attrs, indices=idx, material=0)])]
     nb = len(names); j['nodes'] = []
     for i in range(nb):

@@ -10,8 +10,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from film import OUT, HERE, Stage, Cam, Light, Face, fig_uniforms
 import lau.cam
-from make import chars, K, EXPRESSIONS
+from make import chars, BIND
 import anim as AN
+from skeleton import Rig
 
 ROOT = os.path.dirname(HERE); PORT = 5310; W, H = 420, 560; DIST = 130.; HALF = 9.4; AT = (0, 8.2, 0)
 LIGHTS = json.load(open(os.path.join(HERE, 'lights.json')))
@@ -38,6 +39,23 @@ def film(fig, pose, yaw, face, cs, L):
     return out
 
 
+_rigs = {}
+
+
+def baked_pose(cid, spec, m, t):
+    """the pose the bake gave this clip at time t (the film's pose with the bake's ground and foot-plant passes), for the film to draw"""
+    if cid not in _rigs:
+        fig = spec['fig']; Z = np.load(os.path.join(OUT, cid, 'bind.npz')); U0 = fig_uniforms(fig, BIND); rig = Rig(U0, fig.dim)
+        _rigs[cid] = (rig, AN.soles(rig, Z['V'], Z['w'], U0), {})
+    rig, S, speeds = _rigs[cid]
+    for mm in spec['motions']:
+        if mm.name not in speeds:
+            ts, _, _, feet, poses = AN.sample(mm, spec['fig'], rig, S, ref=speeds.get(mm.speed_of, (None,))[0])
+            speeds[mm.name] = ((AN.contacts(mm, feet, ts, AN.K)['rootSpeed']), poses)
+        if mm.name == m.name: break
+    poses = speeds[m.name][1]; return poses[min(len(poses) - 1, int(round(t * AN.FPS)))]
+
+
 def server():
     s = socket.socket()
     if s.connect_ex(('127.0.0.1', PORT)) == 0: s.close(); return None
@@ -53,6 +71,11 @@ def chrome(url, path):
     return np.asarray(Image.open(path).convert('RGBA')).astype(np.float32) / 255
 
 
+def stamp(cid):
+    """the glb's mtime, put in its URL so a Chrome profile never serves a stale bake"""
+    return int(os.path.getmtime(os.path.join(ROOT, 'assets', 'chars', cid + '.glb')))
+
+
 def over(rgba, bg=(.93, .91, .86)):
     return (rgba[..., :3] * rgba[..., 3:] + np.array(bg) * (1 - rgba[..., 3:]))
 
@@ -62,9 +85,10 @@ def run(cid, pairs):
     d = os.path.join(OUT, 'proof'); os.makedirs(d, exist_ok=True); report = []
     try:
         for clip, t in pairs:
-            m = M[clip]; u = t / m.period; pose = m.at(u % 1 if m.loop else min(u, 1)); face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
+            m = M[clip]; u = t / m.period; face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
+            pose = baked_pose(cid, spec, m, t)
             F = film(fig, pose, yaw, face, cs, L)
-            cfg = dict(glb=f'/assets/chars/{cid}.glb', sidecar=f'/assets/chars/{cid}.json', clip=clip, t=t, w=W, h=H, light=L,
+            cfg = dict(glb=f'/assets/chars/{cid}.glb?v={stamp(cid)}', sidecar=f'/assets/chars/{cid}.json?v={stamp(cid)}', clip=clip, t=t, w=W, h=H, light=L,
                        cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs])
             tag = f'{cid}_{clip}_{t:g}'; json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))
             shot = chrome(f'http://127.0.0.1:{PORT}/bake/proof/index.html?cfg=/bake/out/proof/{tag}.json', os.path.join(d, tag + '_three.png'))

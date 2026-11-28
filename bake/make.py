@@ -4,7 +4,7 @@
 
 writes assets/chars/<id>.glb and assets/chars/<id>.json (the sidecar the runtime plants feet and swaps faces with), and keeps the
 intermediate pictures under bake/out/<id>/."""
-import os, io, sys, json, time
+import os, io, sys, json, time, struct, subprocess
 import numpy as np
 from PIL import Image
 from film import OUT, HERE, Probe, fig_uniforms, face_texture, face_tex, Pose, Face     # first: it puts the film and bake/.pydeps on the path
@@ -16,9 +16,7 @@ import cast as CA
 
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, 'assets', 'chars')
-FILM_HEIGHT = 15.5                    # film units an adult stands (ENGINE.md)
-ADULT_M = 1.75                        # metres the game gives that adult
-K = ADULT_M / FILM_HEIGHT             # metres per film unit
+K = AN.K                              # metres per film unit
 GRID = .03                            # figure units between SDF samples (3.4 mm)
 # The film's ray-march stops when the field falls under .0008 x the ray's length, so it draws every figure a little fat: .07 units on
 # average (.11 at p90) from a camera 130 units out (bake/proof.py, silhouettes against the film's G-buffer).  The game's surface is cut
@@ -61,6 +59,22 @@ def face_atlas(fig, cell=256, grid=4):
     return A, cells
 
 
+GLTFPACK = os.path.join(HERE, 'node_modules', '.bin', 'gltfpack')
+
+
+def pack(raw, path):
+    """meshopt-compress the GLB (EXT_meshopt_compression, KHR_mesh_quantization; three.js decodes it with MeshoptDecoder, MIT).
+    UVs stay float (-vtf) so no texture transform is needed; clips stay at 60 fps (-af 60).  The texture names in the material's
+    extras are rewritten from the slots that carry them, as the packer renumbers textures."""
+    subprocess.run([GLTFPACK, '-i', raw, '-o', path, '-cc', '-kn', '-km', '-ke', '-af', '60', '-vtf'], check=True, capture_output=True)
+    b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); m = j['materials'][0]
+    m['extras']['textures'] = dict(base=m['pbrMetallicRoughness']['baseColorTexture']['index'], shade=m['occlusionTexture']['index'], face=m['emissiveTexture']['index'])
+    js = json.dumps(j, separators=(',', ':')).encode()
+    while len(js) % 4: js += b' '
+    rest = bytes(b[20 + n:]); out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
+    open(path, 'wb').write(out)
+
+
 def build(cid, spec):
     t0 = time.time(); out = os.path.join(OUT, cid); os.makedirs(out, exist_ok=True); os.makedirs(ASSETS, exist_ok=True)
     fig = spec['fig']; U0 = fig_uniforms(fig, BIND); tx = dict(tFace=face_tex(fig, Face())); probe = Probe(fig)
@@ -79,19 +93,21 @@ def build(cid, spec):
 
     G0 = rig.G0; bind_t, bind_q = AN.local(rig, G0, K)
     ibm = np.array([np.linalg.inv(np.block([[G0[i, :3, :3], G0[i, :3, 3:] * K], [np.zeros((1, 3)), np.ones((1, 1))]])) for i in range(len(G0))])
-    clips, meta = [], {}
+    clips, meta = [], {}; soles = AN.soles(rig, V, w, U0)
     for m in spec['motions']:
-        ts, Us, G = AN.sample(m, fig, rig); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
+        ref = meta.get(m.speed_of, {}).get('rootSpeed'); ts, Us, G, feet, _ = AN.sample(m, fig, rig, soles, ref=ref); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
+        prof = [m.speed(min(u, 1.)) * ref for u in AN.frames(m)[1]] if m.speed else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
                             face=next((k for k, f in EXPRESSIONS.items() if f == (m.face or Face())), 'neutral'), events=m.events,
-                            translatedBones=[rig.bones[b].name for b in c.trans], **AN.contacts(m, Us, G, ts, K))
+                            translatedBones=[rig.bones[b].name for b in c.trans], **AN.contacts(m, feet, ts, K, prof))
+        meta[m.name].update(m.link)
         if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
 
     J4 = np.argsort(-w, 1)[:, :4]; W4 = np.take_along_axis(w, J4, 1); W4 /= W4.sum(1, keepdims=True); J4[W4 == 0] = 0     # unused slots point at joint 0 (the validator asks)
     C0 = np.stack([S['ink'], mask, np.zeros(len(V)), np.ones(len(V))], 1)
     pal = {int(i): dict(base=hexs(fig.Pb[i]), shadow=hexs(fig.Ps[i]), cls=int(fig.Pc[i])) for i in range(len(fig.Pb)) if fig.Pc[i] > 0}
     height = float(V[:, 1].max() * K)
-    side = dict(id=cid, film=dict(figure=spec['name'], bindPose='bake/make.py BIND'), metresPerFilmUnit=K, heightM=round(height, 4),
+    side = dict(id=cid, film=dict(figure=spec['name'], bindPose='bake/make.py BIND'), metresPerFilmUnit=K, heightM=round(height, 4), floorM=round(soles['floor'] * K, 4),
                 skeleton=dict(bones=[b.name for b in rig.bones], parents=[int(p) for p in rig.parent], roles={b.role: b.name for b in rig.bones if b.role}),
                 clips=meta,
                 material=dict(base='texture "base": rgb film base colour (sRGB), alpha film ambient occlusion',
@@ -101,12 +117,13 @@ def build(cid, spec):
                           blend='base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove',
                           shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
                 palette=pal)
-    path = os.path.join(ASSETS, cid + '.glb')
-    GL.write(path, name=cid, P=V[vmap] * K, N=S['ns'][vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
+    path = os.path.join(ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
+    GL.write(raw, name=cid, P=V[vmap] * K, N=S['ns'][vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
              names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
              textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'))
+    pack(raw, path)
     side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2])),
-                          atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), **info)
+                          atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw), compression='EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)', **info)
     json.dump(side, open(os.path.join(ASSETS, cid + '.json'), 'w'), indent=1)
     np.savez(os.path.join(out, 'bind.npz'), V=V, F=F, w=w, vmap=vmap)
     print(cid, 'tris', len(F2), 'verts', len(vmap), 'glb', os.path.getsize(path), 'bytes', 's', round(time.time() - t0, 1))
