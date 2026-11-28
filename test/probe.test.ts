@@ -94,6 +94,15 @@ describe('input to motion', () => {
     expect(m).toEqual({ samples: 2, max: 0, mean: 0, worst: { tick: 0, by: 'stick', ticks: 0 } });
   });
 
+  it('a swing he turns toward is answered on that tick, and one he ignores counts 30', () => {
+    const at = (deg: number): Vec2 => [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
+    const run = (deg: number): Vec3 => [5.6 * Math.sin((deg * Math.PI) / 180), 0, 5.6 * Math.cos((deg * Math.PI) / 180)];
+    const turning = feed(40, (t) => (t < 3 ? { pad: { stick: at(0) }, wish: at(0), vel: run(0), lastVel: run(0) } : { pad: { stick: at(60) }, wish: at(60), vel: run(Math.min(60, (t - 2) * 8)), lastVel: run(Math.min(60, (t - 3) * 8)) })).read().inputToMotion;
+    expect(turning.max).toBe(0);
+    const ignoring = feed(40, (t) => ({ pad: { stick: at(t < 3 ? 0 : 60) }, wish: at(t < 3 ? 0 : 60), vel: run(0), lastVel: run(0) })).read().inputToMotion;
+    expect(ignoring.max).toBe(30);
+  });
+
   it('a press counts 0 when the action changes on its tick, a buffered press is left out, and a lost one counts 30', () => {
     const dash = (id: number): Action => ({ kind: 'dash', t: 0, dir: [0, 1], exit: 0, id });
     const m = feed(60, (t) => {
@@ -156,14 +165,12 @@ describe('pose jump', () => {
     expect(p.read().poseJumpDeg).toEqual({ blendTicks: 0, max: 3, worstRatio: 3, worst: { tick: 4, from: 'cycle', to: 'cycle', joint: 'thigh_R', jumpDeg: 3, naturalDeg: 1, lastDeg: 0, blending: false } });
   });
 
-  it('lets a joint keep the speed it was already moving at, and catches one that leaps past it', () => {
-    const settle = [0.2, 1.2, 1.1, 1, 0.9, 0.8];
-    const steady = feed(6, (t) => ({ blend: { jump: settle[t]!, natural: 0.25 } })).read().poseJumpDeg;
-    expect(steady.worstRatio).toBeCloseTo(1.2 / 0.25, 6);
-    expect(steady.worst?.tick).toBe(1);
-    const smooth = feed(6, (t) => ({ blend: { jump: [1, 1.2, 1.1, 1, 0.9, 0.8][t]!, natural: 0.25 } })).read().poseJumpDeg;
-    expect(smooth.worstRatio).toBeCloseTo(4, 6);
-    expect(smooth.worst?.tick).toBe(0);
+  it('catches a pop that ramps up over several ticks, judging each against the clips alone', () => {
+    const ramp = feed(6, (t) => ({ blend: { jump: [0.5, 1, 2, 3, 4, 4][t]!, natural: 2 } })).read().poseJumpDeg;
+    expect(ramp.worstRatio).toBeCloseTo(4 / 2, 6);
+    expect(ramp.worst?.tick).toBe(4);
+    const within = feed(6, (t) => ({ blend: { jump: [0.5, 1, 2, 2.5, 2.9, 1][t]!, natural: 2 } })).read().poseJumpDeg;
+    expect(within.worstRatio).toBeLessThanOrEqual(1.5);
   });
 });
 

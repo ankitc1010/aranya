@@ -258,16 +258,18 @@ Tune and fidelity (after Ram was swapped in):
 
 All on this desktop (RTX 2060 SUPER, Chrome headless through ANGLE on Vulkan), measured in JS. The CPU throttle stands in for a phone's CPU; nothing here measures a phone's GPU.
 
-Animation, from `test/browser/drive.mjs` pressing only the on-screen touch controls at 844x390 on the production build, with C1's final Ram (two runs, identical to two decimals unless shown):
+Animation, from `test/browser/drive.mjs` pressing only the on-screen touch controls at 844x390 on the production build with C1's final Ram. Each run has a scripted segment at full CPU speed (run, swerve, dash, reversal, stop, bow, dash-cancel, camera swing) and a 10 s thumb sweep with dashes at 4x CPU throttle. Ranges are over four runs:
 
-| Measure | Gate | First integrated run | Final |
-| --- | --- | --- | --- |
-| Foot slide while planted, walking and running, max / p95 | 5 / 2 cm | 96.8 / 70.7 cm (every contact, dashes included) | 1.57 / 1.56 cm over 36 contacts |
-| Foot slide, dash contacts | reported | counted above | 1.34 to 1.50 cm |
-| Foot slide, attack contacts | reported | counted above | 33 to 35 cm (a dash cancelling the bow draw; open) |
-| Largest pose jump in a blend, worst ratio to the clips' own motion | 1.5 | 5.69 | 1.08 |
-| Ticks from input to motion, max over 8 inputs | 0 | 1 | 0 |
-| Lean against lateral acceleration, RMS error / lag | 3 deg / 6 ticks | 12.7 deg / 6 ticks | 1.83 deg / 3 ticks, gain 1.1, 14% of ticks at the lean limit |
+| Measure | Gate | First integrated run | Final, scripted | Final, 4x sweep |
+| --- | --- | --- | --- | --- |
+| Foot slide while planted, walking and running, max / p95 | 5 / 2 cm | 96.8 / 70.7 cm (every contact, dashes included) | 1.57 / 1.56 cm over 36 contacts | 0.0 / 0.0 cm over 50 contacts |
+| Foot slide, dash contacts | reported | counted above | 1.3 to 1.5 cm | 0.5 cm |
+| Foot slide, attack contacts | reported | counted above | 33 to 35 cm (a dash cancelling the bow draw; open) | none in the sweep |
+| Largest pose jump, worst ratio to the clips' own motion | 1.5 | 5.69 | 0.92 to 1.08 | 0.89 to 0.90 |
+| Ticks from input to motion, max over 8 inputs | 0 | 1 | 0 | 0 |
+| Lean against lateral acceleration, RMS error / lag | 3 deg / 6 ticks | 12.7 deg / 6 ticks | 1.8 to 2.7 deg / 3 ticks | 2.6 to 3.3 deg / 3 ticks (one run of four over the gate) |
+
+The first integrated run counted every contact in one group and judged lean against raw atan(a_lat/g); the final columns group contacts by action and judge lean against the lean limit, as `src/sim/probe.ts`'s header defines. The 2.5 g caps on the hero's pushes are part of the improvement, not only the animation. A stick swing counts as answered when his heading turns toward it: the sweep at 4x first read 30 ticks under a rule that only looked for a speed change along the stick, and a replay in Node (`test/sweep.test.ts`) showed his heading closing on every step within one tick. The pose jump is judged against the clips' own motion alone, as graft 2 binds.
 
 Frame and size, same runs, 10 s at 4x CPU throttle:
 

@@ -23,20 +23,21 @@ import type { AnimSample } from './anim/animator';
  *                  dragged: the foot steps back under the clip, lifted and not planted, and `footSteps` counts each
  *                  such step, so a shuffle is never hidden as a short contact.
  *   pose jump      Over the body's joints (Rig.body: not gear, whose hidden rotations nobody sees). A tick's jump is
- *                  the largest rotation any body joint made since the last tick, in the final pose. A pop is a jump
- *                  that leaps past both the motion the clips allow and the motion already on screen, so every tick is
- *                  judged, blend or not, against the larger of the playing clips' own largest step
- *                  (AnimSample.naturalDeg, which counts the source a visible blend is leaving) and last tick's jump.
- *                  A layer may keep a joint moving at the speed it moves (a spring settling, the hips rising after a
- *                  stop), but not leap. The worst ratio names its tick, its source and the one before it, its joint,
- *                  and whether a blend was running.
+ *                  the largest rotation any body joint made since the last tick, in the final pose. Every tick is
+ *                  judged, blend or not, against the playing clips' own largest step alone (AnimSample.naturalDeg,
+ *                  which counts the source a visible blend is leaving), as the design's graft 2 binds: a pop that
+ *                  ramps up over several ticks is caught, not excused by the tick before it. The worst ratio names
+ *                  its tick, its source and the one before it, its joint, and whether a blend was running.
  *   input to motion  Ticks from an input to the first tick the hero's motion answers it, 0 when it answers on its own
  *                  tick.
  *                    an input:  A or B pressed; or, while he is free to move, the stick leaving the deadzone or
  *                               swinging more than 45° from the last stick input. A stick held during a dash, a shot or
  *                               a hit waits by design.
- *                    answered:  the action changed (a new dash, shot or hit), for A and B; for the stick, the velocity
- *                               changed by more than 0.05 m/s along the way it points.
+ *                    answered:  the action changed (a new dash, shot or hit), for A and B. For the stick: the velocity
+ *                               changed by more than 0.05 m/s along the way it points, or his heading turned toward it
+ *                               by more than half a degree, or he already runs within 3 degrees of it. A swing is
+ *                               measured from the last registered stick input, so in a slow sweep he has often been
+ *                               following it for ticks and a run at full speed turns without speeding up along it.
  *                  A press the hero buffered is left out: its wait is the buffer's design. One unanswered after 30
  *                  ticks counts 30.
  *   lean           The roll the body shows against the lean it is meant to show: atan(lateral acceleration / g) from
@@ -57,7 +58,7 @@ export interface SimMetrics {
     readonly blendTicks: number;
     /** The largest jump, degrees, on any tick. */
     readonly max: number;
-    /** The worst jump over max(naturalDeg, last tick's jump). */
+    /** The worst jump over the playing clips' own largest step (naturalDeg). */
     readonly worstRatio: number;
     /** The tick the worst ratio came from, or null before any tick. */
     readonly worst: Jump | null;
@@ -119,6 +120,10 @@ export interface Probe {
 }
 
 const ANSWERED = 0.05;
+/** A heading turned toward the stick by this much, radians, answers it; one already this close needs no turn. */
+const TURNED = (0.5 * Math.PI) / 180;
+const ALIGNED = (3 * Math.PI) / 180;
+const MOVING = 0.3;
 const GIVE_UP = 30;
 const SWING = Math.PI / 4;
 const MAX_LAG = 12;
@@ -195,7 +200,7 @@ export function createProbe(): Probe {
 
       const dv: Vec2 = [r.vel[0] - r.lastVel[0], r.vel[2] - r.lastVel[2]];
       pending = pending.filter((p) => {
-        const answered = p.by === 'press' ? changed : dv[0] * p.wish[0] + dv[1] * p.wish[1] > ANSWERED;
+        const answered = p.by === 'press' ? changed : answersStick(p.wish, r.vel, r.lastVel, dv);
         if (answered || ticks - p.at >= GIVE_UP) {
           const waited = answered ? ticks - p.at : GIVE_UP;
           latencies.push(waited);
@@ -224,7 +229,7 @@ export function createProbe(): Probe {
       const a = r.anim;
       if (a.blending) jump.blendTicks += 1;
       jump.max = Math.max(jump.max, a.jumpDeg);
-      const ratio = a.jumpDeg / Math.max(a.naturalDeg, lastJump);
+      const ratio = a.jumpDeg / a.naturalDeg;
       if (ratio > jump.worstRatio || jump.worst === null) {
         jump.worstRatio = ratio;
         jump.worst = { tick: ticks - 1, from: a.from, to: a.source, joint: a.jumpJoint, jumpDeg: a.jumpDeg, naturalDeg: a.naturalDeg, lastDeg: lastJump, blending: a.blending };
@@ -296,4 +301,13 @@ function fitLean(s: readonly LeanTick[]): SimMetrics['lean'] {
   }
   const onGround = s.filter((t) => !t.air);
   return { ...best, gain: xx > 0 ? xy / xx : 0, saturated: onGround.length === 0 ? 0 : 1 - onGround.filter((t) => t.inside).length / onGround.length, airborne };
+}
+
+/** Whether this tick's motion answers a stick input pointing along `wish` (a unit ground direction). */
+function answersStick(wish: Vec2, vel: Vec3, lastVel: Vec3, dv: Vec2): boolean {
+  if (dv[0] * wish[0] + dv[1] * wish[1] > ANSWERED) return true;
+  if (Math.hypot(vel[0], vel[2]) < MOVING) return false;
+  const off = (v: Vec3) => Math.abs(wrapAngle(Math.atan2(v[0], v[2]) - Math.atan2(wish[0], wish[1])));
+  const now = off(vel);
+  return now <= ALIGNED || (Math.hypot(lastVel[0], lastVel[2]) >= MOVING && off(lastVel) - now > TURNED);
 }
