@@ -1,4 +1,4 @@
-import type { Game } from '../sim/game';
+import type { Frame, Game } from '../sim/game';
 import type { SeamWarning } from '../sim/character';
 import type { SimMetrics } from '../sim/probe';
 import type { Renderer, RenderStats } from '../render/renderer';
@@ -25,7 +25,7 @@ export interface AranyaHook {
   layout(): Layout;
   metrics(): Metrics;
   reset(): void;
-  state(): { readonly tick: number; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+  state(): { readonly tick: number; readonly action: Frame['hero']['action']; readonly speed: number; readonly warnings: readonly SeamWarning[] };
 }
 
 declare global {
@@ -58,7 +58,7 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
       const { cur, prev } = game.frames;
       const dx = cur.hero.pos[0] - prev.hero.pos[0];
       const dz = cur.hero.pos[2] - prev.hero.pos[2];
-      return { tick: cur.tick, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
+      return { tick: cur.tick, action: cur.hero.action, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
     },
   };
   window.__aranya = hook;
