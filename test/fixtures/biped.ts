@@ -533,7 +533,7 @@ export function biped(): Biped {
       idle: idleClip(), walk, run, sprint, run_start: startClip(), run_stop: stopClip(), turn_l: turnClip(1), turn_r: turnClip(-1),
       dash: dashClip(), hurt: null,
     },
-    look: { face: { material: 'face', image: 'face', uvRect: [0, 0, 1, 1] }, palette: {} },
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
     hipsY: { walk: fitHips(GAITS[0]!), run: fitHips(GAITS[1]!), sprint: fitHips(GAITS[2]!) },
   };
 }

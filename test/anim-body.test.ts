@@ -1,6 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-// planted() in sim/character.ts is the seam worker's; until it lands the fixture's copy of the same rule stands in.
-vi.mock('../src/sim/character', async (orig) => ({ ...(await orig<typeof import('../src/sim/character')>()), planted: (await import('./fixtures/biped')).plantedRule }));
+import { describe, expect, it } from 'vitest';
 import { ANIM, JointOverlap, createAnimator, type AnimTuning } from '../src/sim/anim/animator';
 import { twoBoneIk } from '../src/sim/anim/feet';
 import { mirrorClip } from '../src/sim/anim/locomotion';
