@@ -113,6 +113,7 @@ async function json(url: string): Promise<unknown> {
 async function fetchOk(url: string): Promise<Response> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+  if (res.headers.get('content-type')?.includes('text/html')) throw new Error(`${url}: not found (the server sent the page instead)`);
   return res;
 }
 
