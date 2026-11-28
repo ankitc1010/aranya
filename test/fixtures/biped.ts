@@ -127,7 +127,7 @@ function leg(s: 'L' | 'R'): Leg {
 
 export function bipedRig(): Rig {
   return {
-    names: NAMES, parent: Int16Array.from(PARENTS), order: order(), rest: restPose(),
+    names: NAMES, parent: Int16Array.from(PARENTS), order: order(), rest: restPose(), gear: new Uint16Array(0), body: Uint16Array.from(NAMES, (_, j) => j),
     hips: id('hips'), spine: [id('spine'), id('chest')], neck: id('neck'), head: id('head'),
     legs: { l: leg('L'), r: leg('R') },
   };
@@ -242,7 +242,7 @@ function bake(def: ClipDef): Clip {
     maxStepDeg = Math.max(maxStepDeg, maxJointAngle(a, b));
   }
   return {
-    name: def.name, frames, duration, loop: def.loop, rot, pos, travel, turn,
+    name: def.name, frames, duration, loop: def.loop, rot, pos, scl: new Float32Array(frames * J * 3).fill(1), travel, turn,
     speed: def.root.travel(duration) / duration, stride: def.stride, maxStepDeg, phase0: def.phase0,
     contacts: def.contacts, events: {},
   };

@@ -188,7 +188,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       const lockable = !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap;
       applyFeet(feet, rig, d, contact, mix.warp, lockable, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
 
-      sample.jumpDeg = first ? 0 : maxJointAngle(pose, last);
+      sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body);
       // It fades as the offset does: (1 + y t) e^(-y t) for a critically damped spring.
       blendT += dt;
       carried = sample.blending ? carried0 * (1 + blendY * blendT) * Math.exp(-blendY * blendT) : 0;

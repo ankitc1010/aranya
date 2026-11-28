@@ -28,8 +28,8 @@ export interface GlbSkin {
 export interface GlbTrack {
   /** Index into the skin's joints. Channels on nodes outside the skin are dropped with a warning. */
   readonly joint: number;
-  /** Scale channels are dropped: silently when they hold 1, with a warning otherwise, since a Pose has no scale. */
-  readonly path: 'rotation' | 'translation';
+  /** A scale channel that holds 1 throughout is left out. */
+  readonly path: 'rotation' | 'translation' | 'scale';
   readonly times: Float32Array;
   /** Per key: the value, or for CUBICSPLINE the in-tangent, value and out-tangent, as glTF lays them out. */
   readonly values: Float32Array;
@@ -55,7 +55,7 @@ export async function readGlb(bytes: ArrayBuffer): Promise<Parsed<GlbContent>> {
     if (usesMeshopt(doc)) await MeshoptDecoder.ready;
     const acc = accessors(doc, bin);
     const skin = readSkin(doc, acc);
-    const dropped = new Map<string, { node: string; why: 'scales' | 'notInSkin'; clips: string[] }>();
+    const dropped = new Map<string, Dropped>();
     const animations = (doc.animations ?? []).map((a, i) => readAnimation(a, i, skin, acc, dropped));
     const names = new Set<string>();
     for (const a of animations) {
@@ -77,6 +77,8 @@ export async function readGlb(bytes: ArrayBuffer): Promise<Parsed<GlbContent>> {
     throw e;
   }
 }
+
+type Dropped = { node: string; why: 'notInSkin'; clips: string[] };
 
 class GlbFault extends Error {}
 
@@ -400,10 +402,10 @@ function readAnimation(
   index: number,
   skin: SkinRead,
   acc: ReturnType<typeof accessors>,
-  dropped: Map<string, { node: string; why: 'scales' | 'notInSkin'; clips: string[] }>,
+  dropped: Map<string, Dropped>,
 ): GlbAnimation {
   const name = a.name ?? `animation ${index}`;
-  const drop = (node: number, why: 'scales' | 'notInSkin') => {
+  const drop = (node: number, why: Dropped['why']) => {
     const key = `${node} ${why}`;
     const d = dropped.get(key) ?? { node: skin.nodeName(node), why, clips: [] };
     if (!d.clips.includes(name)) d.clips.push(name);
@@ -424,13 +426,10 @@ function readAnimation(
       drop(ch.target.node, 'notInSkin');
       continue;
     }
-    if (path === 'scale') {
-      if (!out.data.every((x) => Math.abs(x - 1) < 1e-4)) drop(ch.target.node, 'scales');
-      continue;
-    }
     const width = path === 'rotation' ? 4 : 3;
     if (out.width !== width || out.data.length !== times.length * width * keyWidth) fault(`animation "${name}" has a ${path} sampler whose output does not match its input`);
     for (let k = 1; k < times.length; k += 1) if (!(times[k]! >= times[k - 1]!)) fault(`animation "${name}" has key times that go backwards`);
+    if (path === 'scale' && out.data.every((x) => Math.abs(x - 1) < 1e-4)) continue;
     tracks.push({ joint, path, times, values: out.data, interp });
   }
   return { name, tracks };

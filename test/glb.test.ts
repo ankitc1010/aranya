@@ -54,6 +54,7 @@ async function character(): Promise<GlbContent> {
     { node: 2, path: 'rotation', times: [0, 1], output: w.shortQuats([0, 0, 0, 1, 0, 0, s, s]) },
     { node: 3, path: 'translation', times: [0, 1], output: w.floats([0, 0, 0, 1, 2, 3, 4, 5, 6, 0, 0, 0, 7, 8, 9, 0, 0, 0], 'VEC3'), interpolation: 'CUBICSPLINE' },
     { node: 2, path: 'scale', times: [0, 1], output: w.floats([1, 1, 1, 0, 0, 0], 'VEC3') },
+    { node: 1, path: 'scale', times: [0, 1], output: w.floats([1, 1, 1, 1, 2, 1], 'VEC3') },
   ]);
   const read = await readGlb(w.glb());
   if (!read.ok) throw new Error(JSON.stringify(read.errors));
@@ -116,12 +117,11 @@ describe('glb', () => {
     close(kinds.tracks.find((t) => t.path === 'rotation')!.values, [0, 0, 0, 1, 0, 0, s, s], 1e-4);
   });
 
-  it('drops scale and off-skin channels, warning once per node only when they carry something', () => {
+  it('reads scale channels, leaves out one that holds 1, and drops an off-skin node with a warning', () => {
     expect(g.animations.find((a) => a.name === 'packed')!.tracks.map((t) => t.path)).toEqual(['rotation', 'translation']);
-    expect(glbWarnings).toEqual([
-      { kind: 'droppedChannel', node: 'prop', why: 'notInSkin', clips: ['packed'] },
-      { kind: 'droppedChannel', node: 'mid', why: 'scales', clips: ['kinds'] },
-    ]);
+    const scale = g.animations.find((a) => a.name === 'kinds')!.tracks.filter((t) => t.path === 'scale');
+    expect(scale.map((t) => [t.joint, Array.from(t.values)])).toEqual([[1, [1, 1, 1, 0, 0, 0]], [2, [1, 1, 1, 1, 2, 1]]]);
+    expect(glbWarnings).toEqual([{ kind: 'droppedChannel', node: 'prop', why: 'notInSkin', clips: ['packed'] }]);
   });
 
   it('gives each joint the vertices it carries over half of, in its bind space, read through a strided view', () => {

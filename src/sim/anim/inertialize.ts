@@ -9,6 +9,7 @@ import { diffQuat, expQuat, logQuat } from './quat';
  * velocity (so nothing stops dead and nothing pops), and a new change mid-decay simply re-measures.
  *
  * One state per joint: an offset rotation vector and its angular velocity, and a translation offset and its velocity.
+ * Scale is not blended: it is a prop's visibility, so the new source's scale shows on the tick it is entered.
  */
 export interface Inertializer {
   /**
@@ -83,6 +84,7 @@ export function createInertializer(joints: number): Inertializer {
         out.pos[k + 1] = source.pos[k + 1]! + xt[k + 1]!;
         out.pos[k + 2] = source.pos[k + 2]! + xt[k + 2]!;
       }
+      out.scl.set(source.scl);
       alive = peak > DEAD.rad || peakV > DEAD.radPerS || peakT > DEAD.m || peakVT > DEAD.mPerS;
       return true;
     },

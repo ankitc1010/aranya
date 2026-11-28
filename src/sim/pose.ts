@@ -2,8 +2,11 @@ import type { Seconds } from './math';
 import type { Clip, Rig } from './character';
 
 /**
- * Local transforms for every joint in skin order: rotations as xyzw quaternions, translations as xyz. Only the hips'
- * translation moves; the rest hold rest-pose offsets. Buffers are allocated once per animator and written in place.
+ * Local transforms for every joint in skin order: rotations as xyzw quaternions, translations and scales as xyz.
+ * Clips translate a few joints besides the hips (the sidecar's `translatedBones`); the rest hold rest-pose offsets.
+ * Scale is 1 except on gear joints (`Rig.gear`): C1 hides a prop by scaling it to 0, and stretches the arrow along
+ * its length as the string comes back. Model space (`forward`) ignores scale, which is exact because no body joint
+ * scales and no layer reads a gear joint. Buffers are allocated once per animator and written in place.
  *
  * Clip frames are 60 Hz. A loop's frames cover [0, duration) and frame `frames` is frame 0 again, so
  * duration = frames / 60. A one-shot's frames cover [0, duration] inclusive, so duration = (frames - 1) / 60.
@@ -11,6 +14,7 @@ import type { Clip, Rig } from './character';
 export interface Pose {
   readonly rot: Float32Array;
   readonly pos: Float32Array;
+  readonly scl: Float32Array;
 }
 
 /** Model-space transforms, from `forward`. IK and the probe read joints here. */
@@ -21,21 +25,22 @@ export interface ModelPose {
 
 const FPS = 60;
 
-/** Identity rotations and zero offsets; copy `rig.rest` in before use. */
+/** Identity rotations, zero offsets and unit scales; copy `rig.rest` in before use. */
 export function createPose(joints: number): Pose {
   const rot = new Float32Array(joints * 4);
   for (let j = 0; j < joints; j += 1) rot[j * 4 + 3] = 1;
-  return { rot, pos: new Float32Array(joints * 3) };
+  return { rot, pos: new Float32Array(joints * 3), scl: new Float32Array(joints * 3).fill(1) };
 }
 
 export function copyPose(from: Pose, to: Pose): void {
   to.rot.set(from.rot);
   to.pos.set(from.pos);
+  to.scl.set(from.scl);
 }
 
 /**
- * Samples `clip` at `t` into `out`: two 60 Hz frames, one nlerp and one lerp per joint, wrapping on loops and clamping
- * otherwise. Writes every joint's rotation and translation.
+ * Samples `clip` at `t` into `out`: two 60 Hz frames, an nlerp for rotations and lerps for translations and scales,
+ * wrapping on loops and clamping otherwise. Writes every joint's rotation, translation and scale.
  */
 export function sampleClip(clip: Clip, t: Seconds, out: Pose): void {
   const n = clip.frames;
@@ -57,14 +62,21 @@ export function sampleClip(clip: Clip, t: Seconds, out: Pose): void {
   }
   const p = clip.pos;
   const p0 = i0 * joints * 3, p1 = i1 * joints * 3;
-  for (let k = 0; k < joints * 3; k += 1) out.pos[k] = p[p0 + k]! + (p[p1 + k]! - p[p0 + k]!) * w;
+  const s = clip.scl;
+  for (let k = 0; k < joints * 3; k += 1) {
+    out.pos[k] = p[p0 + k]! + (p[p1 + k]! - p[p0 + k]!) * w;
+    out.scl[k] = s[p0 + k]! + (s[p1 + k]! - s[p0 + k]!) * w;
+  }
 }
 
 /** out = a toward b by w, per joint, shortest arc. `out` may alias `a` or `b`. */
 export function blendInto(a: Pose, b: Pose, w: number, out: Pose): void {
   const joints = a.rot.length / 4;
   for (let j = 0; j < joints; j += 1) nlerpAt(a.rot, j * 4, b.rot, j * 4, w, out.rot, j * 4);
-  for (let k = 0; k < a.pos.length; k += 1) out.pos[k] = a.pos[k]! + (b.pos[k]! - a.pos[k]!) * w;
+  for (let k = 0; k < a.pos.length; k += 1) {
+    out.pos[k] = a.pos[k]! + (b.pos[k]! - a.pos[k]!) * w;
+    out.scl[k] = a.scl[k]! + (b.scl[k]! - a.scl[k]!) * w;
+  }
 }
 
 /** Local to model space, walking `rig.order` so every parent is done before its children. */
@@ -86,13 +98,20 @@ export function forward(rig: Rig, pose: Pose, out: ModelPose): void {
   }
 }
 
-/** The largest per-joint rotation between two poses, in degrees. The pose-jump measure. */
-export function maxJointAngle(a: Pose, b: Pose): number {
-  let worst = 0;
-  for (let i = 0; i < a.rot.length; i += 4) {
+/**
+ * The largest rotation between two poses over `joints` (every joint when absent), in degrees: the pose-jump measure.
+ * `at.joint`, when given, receives the joint it was found at.
+ */
+export function maxJointAngle(a: { readonly rot: Float32Array }, b: { readonly rot: Float32Array }, joints?: ArrayLike<number>, at?: { joint: number }): number {
+  let worst = 0, where = -1;
+  const n = joints ? joints.length : a.rot.length / 4;
+  for (let k = 0; k < n; k += 1) {
+    const i = (joints ? joints[k]! : k) * 4;
     const d = Math.abs(a.rot[i]! * b.rot[i]! + a.rot[i + 1]! * b.rot[i + 1]! + a.rot[i + 2]! * b.rot[i + 2]! + a.rot[i + 3]! * b.rot[i + 3]!);
-    worst = Math.max(worst, 2 * Math.acos(Math.min(1, d)));
+    const angle = 2 * Math.acos(Math.min(1, d));
+    if (angle > worst) { worst = angle; where = i / 4; }
   }
+  if (at) at.joint = where;
   return (worst * 180) / Math.PI;
 }
 

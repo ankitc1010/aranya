@@ -85,6 +85,17 @@ describe('inertializer', () => {
     expect(angle(out, yaw(40))).toBeLessThan(0.05);
   });
 
+  it("shows the new source's scale on the tick it is entered, mid-blend, with no decay", () => {
+    const inert = createInertializer(1);
+    const hidden = yaw(30);
+    hidden.scl.set([0, 0, 0.75]);
+    inert.transition(yaw(0), yaw(0), hidden, hidden, 0.1, DT);
+    const out = createPose(1);
+    expect(inert.apply(hidden, out, DT)).toBe(true);
+    expect(yawOf(out)).toBeLessThan(5);
+    expect(Array.from(out.scl)).toEqual([0, 0, 0.75]);
+  });
+
   it('reports the blend while the offset lives and stops reporting once it has decayed', () => {
     const inert = createInertializer(1);
     const out = createPose(1);

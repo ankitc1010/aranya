@@ -280,10 +280,14 @@ export async function createRenderer(
 
       const { prev, cur } = frames;
       lerpPose(prev.hero.pose, cur.hero.pose, alpha, pose);
+      const s0 = prev.hero.pose.scl, s1 = cur.hero.pose.scl;
       for (let j = 0; j < joints; j += 1) {
         const b = heroRig.bones[j]!;
         b.quaternion.set(pose.rot[j * 4]!, pose.rot[j * 4 + 1]!, pose.rot[j * 4 + 2]!, pose.rot[j * 4 + 3]!);
         b.position.set(pose.pos[j * 3]!, pose.pos[j * 3 + 1]!, pose.pos[j * 3 + 2]!);
+        // A gear bone at scale 0 is a hidden prop: its vertices collapse onto the bone.
+        const k = j * 3;
+        b.scale.set(s0[k]! + (s1[k]! - s0[k]!) * alpha, s0[k + 1]! + (s1[k + 1]! - s0[k + 1]!) * alpha, s0[k + 2]! + (s1[k + 2]! - s0[k + 2]!) * alpha);
       }
       lerpVec3(prev.hero.pos, cur.hero.pos, alpha, hp);
       heroRig.root.position.set(hp[0], hp[1], hp[2]);

@@ -15,6 +15,8 @@ import { createPose, forward, maxJointAngle, mulQuat, rotateVec, type Pose } fro
  *     `turn`, so the capsule's facing does the turning and the clip only shows the frame.
  *   - Frames sit on a 60 Hz grid, and a loop's last frame repeats its first. Contact intervals are [down, up] in
  *     seconds, inclusive of the last planted frame, with a contact across a loop's seam split in two.
+ *   - Props are bones: the sidecar's `gear.bones` (quiver, bow, drawn bow, arrow) ride on the skin, and a clip hides
+ *     one by scaling it to 0. Only gear joints and their descendants scale.
  * -------------------------------------------------------------------------------------------------------------- */
 
 type RGB = readonly [r: number, g: number, b: number];
@@ -67,6 +69,13 @@ export interface Rig {
   /** Parent-before-child order for forward kinematics, since glTF does not promise one. */
   readonly order: Uint16Array;
   readonly rest: Pose;
+  /**
+   * The sidecar's gear bones and their descendants, ascending: props the clips show and hide by scale. Measurements
+   * skip them, since a hidden prop's rotation is not something a player sees. Empty for a character without gear.
+   */
+  readonly gear: Uint16Array;
+  /** Every other joint, ascending: the body that pose jumps and a clip's natural motion are measured over. */
+  readonly body: Uint16Array;
   readonly hips: Joint;
   readonly spine: readonly Joint[];
   readonly neck: Joint;
@@ -99,6 +108,8 @@ export interface Clip {
   readonly loop: boolean;
   /** frames × joints × 4 local rotations. Joints the clip leaves alone hold their rest rotation. */
   readonly rot: Float32Array;
+  /** frames × joints × 3 local scales: 1 except where the clip scales a gear joint (0 hides it). */
+  readonly scl: Float32Array;
   /**
    * frames × joints × 3 local translations. C1's clips translate more than the hips (chest, head, upper arms: the
    * sidecar's `translatedBones`); joints a clip leaves alone hold their rest offsets. The clips are in place, so the
@@ -112,8 +123,9 @@ export interface Clip {
   readonly speed: number;
   readonly stride: number | null;
   /**
-   * The largest per-tick rotation change of any joint while the clip plays at rate 1, in degrees, measured at load.
-   * The pose-jump gate compares a blend's worst tick against this: a transition may move no faster than the clips do.
+   * The largest per-tick rotation change of any body joint (`Rig.body`) while the clip plays at rate 1, in degrees,
+   * measured at load. The pose-jump gate compares a blend's worst tick against this: a transition may move no faster
+   * than the clips do.
    */
   readonly maxStepDeg: number;
   /** Where the left foot first lands, as a fraction of the cycle. Gait clips are phase-aligned by it. */
@@ -168,8 +180,11 @@ export type SeamWarning =
   | { readonly kind: 'fallback'; readonly clip: string; readonly use: string }
   | { readonly kind: 'optionalMissing'; readonly clip: string }
   | { readonly kind: 'extraClip'; readonly clip: string }
-  /** A channel a Pose cannot carry: a node outside the skin, or a joint's scale (C1 hides prop bones by scaling them to 0). */
-  | { readonly kind: 'droppedChannel'; readonly node: string; readonly why: 'scales' | 'notInSkin'; readonly clips: readonly string[] }
+  /**
+   * A channel a Pose cannot carry: a node outside the skin, or a scale on a body joint (only gear scales, so the
+   * simulation's model space never needs one).
+   */
+  | { readonly kind: 'droppedChannel'; readonly node: string; readonly why: 'notInSkin' | 'bodyScale'; readonly clips: readonly string[] }
   | { readonly kind: 'gaitDisagrees'; readonly disagreement: GaitDisagreement };
 
 export type Parsed<T> =
@@ -201,6 +216,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
   const anims = checkClips(g, wire, errors);
   const needs: Needs = { ...heroClips, ...CORE_CLIPS };
   const warnings: SeamWarning[] = [...read.warnings];
+  if (skeleton) warnings.push(...bodyScales(g, skeleton.rig));
   for (const [name, need] of Object.entries(needs)) {
     if (Object.hasOwn(wire.clips, name)) continue;
     if (need.need === 'required') errors.push({ kind: 'missingClip', clip: name });
@@ -261,6 +277,7 @@ interface Wire {
   readonly clips: Readonly<Record<string, WireClip>>;
   readonly face: Omit<Look['face'], 'clips'>;
   readonly palette: Look['palette'];
+  readonly gear: { readonly bones: readonly string[] } | null;
 }
 
 type Read<T> = (v: unknown, key: string) => T | undefined;
@@ -345,6 +362,7 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     clips: map(clip),
     face,
     palette: map(swatch),
+    gear: orNull(shape({ bones: list(str) })),
   })(raw, '');
   return errors.length === before && wire !== undefined ? wire : null;
 }
@@ -387,6 +405,11 @@ function readRig(g: GlbContent, w: Wire, errors: SeamError[]): RigRead | null {
     return j ?? null;
   };
   const roles = Object.fromEntries(ROLES.map((r) => [r, joint(r)])) as Record<(typeof ROLES)[number], Joint | null>;
+  const props = (w.gear?.bones ?? []).map((name) => {
+    const j = index.get(name);
+    if (j === undefined) errors.push({ kind: 'unknownJoint', role: 'gear', name });
+    return j;
+  });
   const root = joint('root', true);
   const toe = { L: joint('toe_L', true), R: joint('toe_R', true) };
   for (const [role, up] of Object.entries(CHAIN) as [(typeof ROLES)[number], (typeof ROLES)[number]][]) {
@@ -396,10 +419,16 @@ function readRig(g: GlbContent, w: Wire, errors: SeamError[]): RigRead | null {
   if (errors.length > before) return null;
 
   const r = roles as Record<(typeof ROLES)[number], Joint>;
+  const order = topological(parent);
+  const isGear = new Uint8Array(names.length);
+  for (const j of props) isGear[j!] = 1;
+  for (const j of order) if (parent[j]! >= 0 && isGear[parent[j]!]) isGear[j] = 1;
+  for (const role of ROLES) if (isGear[r[role]]) errors.push({ kind: 'badSidecar', key: 'gear.bones', why: `carries the ${role} "${names[r[role]]}", which the body needs` });
+  if (errors.length > before) return null;
+  const pick = (want: number) => Uint16Array.from(names.flatMap((_, j) => (isGear[j] === want ? [j] : [])));
   const rest = createPose(names.length);
   rest.rot.set(g.skin.restRot);
   rest.pos.set(g.skin.restPos);
-  const order = topological(parent);
   const model = createPose(names.length);
   // forward reads only the hierarchy, which is all the rig has before its legs are measured.
   forward({ parent, order } as Rig, rest, model);
@@ -411,7 +440,7 @@ function readRig(g: GlbContent, w: Wire, errors: SeamError[]): RigRead | null {
     return sole.length > 0 ? { ...geometry, sole } : geometry;
   };
   return {
-    rig: { names, parent, order, rest, hips: r.hips, spine: [r.spine, r.chest], neck: r.neck, head: r.head, legs: { l: leg('L'), r: leg('R') } },
+    rig: { names, parent, order, rest, gear: pick(1), body: pick(0), hips: r.hips, spine: [r.spine, r.chest], neck: r.neck, head: r.head, legs: { l: leg('L'), r: leg('R') } },
     root,
   };
 }
@@ -447,6 +476,21 @@ function topological(parent: Int16Array): Uint16Array {
 /* ---------------------------------------------------------------------------------------------------------------
  * Clips: checked against the glb, then resampled to the 60 Hz grid.
  * -------------------------------------------------------------------------------------------------------------- */
+
+/** A scale on a body joint, which the Pose cannot carry: buildClip leaves it out, and the warning names the joint. */
+function bodyScales(g: GlbContent, rig: Rig): SeamWarning[] {
+  const gear = new Set(rig.gear);
+  const byJoint = new Map<number, string[]>();
+  for (const a of g.animations) {
+    for (const t of a.tracks) {
+      if (t.path !== 'scale' || gear.has(t.joint)) continue;
+      const clips = byJoint.get(t.joint) ?? [];
+      if (!clips.includes(a.name)) clips.push(a.name);
+      byJoint.set(t.joint, clips);
+    }
+  }
+  return [...byJoint].map(([j, clips]) => ({ kind: 'droppedChannel', node: rig.names[j]!, why: 'bodyScale', clips }));
+}
 
 function checkClips(g: GlbContent, w: Wire, errors: SeamError[]): ReadonlyMap<string, GlbAnimation> {
   const anims = new Map(g.animations.map((a) => [a.name, a]));
@@ -500,14 +544,17 @@ function buildClip(name: string, anim: GlbAnimation, w: WireClip, rr: RigRead): 
   const duration = steps / FPS;
   const rot = new Float32Array(frames * joints * 4);
   const pos = new Float32Array(frames * joints * 3);
+  const scl = new Float32Array(frames * joints * 3).fill(1);
   for (let f = 0; f < frames; f += 1) {
     rot.set(rig.rest.rot, f * joints * 4);
     pos.set(rig.rest.pos, f * joints * 3);
   }
+  const gear = new Set(rig.gear);
+  const into = { rotation: rot, translation: pos, scale: scl } as const;
   for (const tr of anim.tracks) {
-    const width = tr.path === 'rotation' ? 4 : 3;
-    const out = tr.path === 'rotation' ? rot : pos;
-    for (let f = 0; f < frames; f += 1) sampleTrack(tr, f / FPS, out, (f * joints + tr.joint) * width);
+    if (tr.path === 'scale' && !gear.has(tr.joint)) continue;
+    const width = WIDTH[tr.path];
+    for (let f = 0; f < frames; f += 1) sampleTrack(tr, f / FPS, into[tr.path], (f * joints + tr.joint) * width);
   }
 
   const turn = new Float32Array(frames);
@@ -539,11 +586,11 @@ function buildClip(name: string, anim: GlbAnimation, w: WireClip, rr: RigRead): 
   const phase0 = lands.length > 0 ? Math.min(...lands) / duration : 0;
 
   let maxStepDeg = 0;
-  const frame = (f: number): Pose => ({ rot: rot.subarray(f * joints * 4, (f + 1) * joints * 4), pos: pos.subarray(f * joints * 3, (f + 1) * joints * 3) });
-  for (let f = 0; f < (w.loop ? frames : frames - 1); f += 1) maxStepDeg = Math.max(maxStepDeg, maxJointAngle(frame(f), frame((f + 1) % frames)));
+  const frame = (f: number) => ({ rot: rot.subarray(f * joints * 4, (f + 1) * joints * 4) });
+  for (let f = 0; f < (w.loop ? frames : frames - 1); f += 1) maxStepDeg = Math.max(maxStepDeg, maxJointAngle(frame(f), frame((f + 1) % frames), rig.body));
 
   return {
-    name, frames, duration, loop: w.loop, rot, pos, travel, turn, speed,
+    name, frames, duration, loop: w.loop, rot, pos, scl, travel, turn, speed,
     stride: gait ? w.stride : null,
     maxStepDeg, phase0, contacts, events: { ...w.events },
   };
@@ -575,11 +622,13 @@ function runsOf(on: Uint8Array, loop: boolean): Interval[] {
   return out;
 }
 
+const WIDTH = { rotation: 4, translation: 3, scale: 3 } as const satisfies Record<GlbTrack['path'], number>;
+
 /** One track's value at `t`, written at `out[o..]`: glTF's LINEAR (slerp for rotations), STEP and CUBICSPLINE. */
 function sampleTrack(tr: GlbTrack, t: number, out: Float32Array, o: number): void {
   const { times, values } = tr;
   const rotation = tr.path === 'rotation';
-  const w = rotation ? 4 : 3;
+  const w = WIDTH[tr.path];
   const cubic = tr.interp === 'CUBICSPLINE';
   const stride = cubic ? 3 * w : w;
   const mid = cubic ? w : 0;
@@ -608,7 +657,7 @@ function sampleTrack(tr: GlbTrack, t: number, out: Float32Array, o: number): voi
         out[o + c] = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1;
       }
     } else if (rotation) slerp(values, lo * 4, hi * 4, s, out, o);
-    else for (let c = 0; c < 3; c += 1) out[o + c] = values[lo * 3 + c]! + (values[hi * 3 + c]! - values[lo * 3 + c]!) * s;
+    else for (let c = 0; c < w; c += 1) out[o + c] = values[lo * w + c]! + (values[hi * w + c]! - values[lo * w + c]!) * s;
   }
   if (rotation) {
     const len = Math.hypot(out[o]!, out[o + 1]!, out[o + 2]!, out[o + 3]!) || 1;

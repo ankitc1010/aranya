@@ -92,6 +92,28 @@ describe('seam: parsing a character', () => {
     expect(c.look.palette['1']).toEqual({ base: [0x4f / 255, 0x7f / 255, 0xb0 / 255], shade: [0x27 / 255, 0x40 / 255, 0x6f / 255], cls: 1 });
   });
 
+  it("carries a gear bone's scale and its child's, and measures a clip's natural motion over the body alone", async () => {
+    const c = await good();
+    const { rig } = c;
+    const bow = BONES.indexOf('bow'), tip = BONES.indexOf('bow_tip'), J = BONES.length;
+    expect(Array.from(rig.gear, (j) => rig.names[j])).toEqual(['bow', 'bow_tip']);
+    expect(rig.body.length + rig.gear.length).toBe(J);
+    const scale = (clip: Clip, f: number, j: number) => Array.from(clip.scl.subarray((f * J + j) * 3, (f * J + j) * 3 + 3));
+    expect([scale(c.clips.bow_draw, 0, bow), scale(c.clips.bow_draw, 10, bow), scale(c.clips.bow_draw, 20, bow)]).toEqual([[1, 1, 1], [0.5, 0.5, 0.5], [0, 0, 0]].map((v) => v.map((x) => expect.closeTo(x, 6))));
+    expect(scale(c.clips.bow_draw, 20, tip)).toEqual([1, 1, 1]);
+    expect(scale(c.clips.idle, 0, bow)).toEqual([1, 1, 1]);
+    // The bow turns 180 degrees in a frame and the chest 90; only the chest is the body's.
+    expect(c.clips.bow_draw.maxStepDeg).toBeCloseTo(90, 3);
+  });
+
+  it("drops a body joint's scale with a warning that names it, and keeps the rest of the clip", async () => {
+    const { glb, sidecar } = synthetic([], { headScale: true });
+    const r = await load(glb, sidecar);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.warnings.filter((w) => w.kind === 'droppedChannel')).toEqual([{ kind: 'droppedChannel', node: 'head', why: 'bodyScale', clips: ['bow_release'] }]);
+    expect((r.value as Character<typeof hero>).clips.bow_release.scl.every((x) => x === 1)).toBe(true);
+  });
+
   it('falls back and warns by the need table, and the gait audit agrees with the fixture it was keyed from', async () => {
     const { glb, sidecar } = synthetic();
     const r = await load(glb, sidecar);
@@ -134,6 +156,14 @@ describe('seam: a bad character is refused with every error at once', () => {
     const { glb, sidecar } = synthetic();
     sidecar.clips.bow_release!.events = { release: 0.9 };
     expect(await load(glb, sidecar)).toEqual({ ok: false, errors: [{ kind: 'unknownEvent', clip: 'bow_release', event: 'release' }] });
+  });
+
+  it('a gear bone the skin does not have, or gear that would carry a body joint', async () => {
+    const { glb, sidecar } = synthetic();
+    sidecar.gear = { bones: ['bow', 'quiver'] };
+    expect(await load(glb, sidecar)).toEqual({ ok: false, errors: [{ kind: 'unknownJoint', role: 'gear', name: 'quiver' }] });
+    sidecar.gear = { bones: ['neck'] };
+    expect(await load(glb, sidecar)).toEqual({ ok: false, errors: [{ kind: 'badSidecar', key: 'gear.bones', why: 'carries the neck "neck", which the body needs' }, { kind: 'badSidecar', key: 'gear.bones', why: 'carries the head "head", which the body needs' }] });
   });
 
   it('a hero clip reusing a core name', async () => {
@@ -261,11 +291,24 @@ describe("seam: C1's Ram as it stands", () => {
     const gait = r.warnings.flatMap((w) => (w.kind === 'gaitDisagrees' ? [w.disagreement] : []));
     expect(gait).toEqual(auditGait(c));
     const dropped = r.warnings.filter((w) => w.kind === 'droppedChannel');
+    expect(dropped).toEqual([]);
     console.log(
       `C1 rama: ${c1!.bytes} bytes, ${c.rig.names.length} joints, ${names.length} clips, parsed in ${ms.toFixed(1)} ms\n${table(c)}` +
         `\ngait disagreements: ${gait.length === 0 ? 'none' : `\n${gait.map((d) => `  ${d.clip} ${d.field}: declared ${d.declared}, measured ${d.measured}`).join('\n')}`}` +
         `\ndropped channels: ${dropped.map((d) => (d.kind === 'droppedChannel' ? `${d.node} (${d.why}, ${d.clips.length} clips)` : '')).join(', ') || 'none'}`,
     );
+  });
+
+  it.skipIf(!c1)('shows the straight bow while moving, and the drawn bow and its arrow in the draw, by gear scale', async () => {
+    const r = await load(c1!.glb, c1!.sidecar);
+    if (!r.ok) return;
+    const { rig, clips } = r.value as Character<typeof hero>;
+    const J = rig.names.length;
+    const shown = (clip: Clip, f: number) => ['bow', 'bow_drawn', 'arrow'].filter((n) => clip.scl[(f * J + rig.names.indexOf(n)) * 3]! > 0.5);
+    expect(Array.from(rig.gear, (j) => rig.names[j])).toEqual(['quiver', 'bow', 'bow_drawn', 'bow_tip_upper', 'bow_tip_lower', 'bow_nock', 'arrow']);
+    expect([shown(clips.idle, 0), shown(clips.run, 10), shown(clips.dash, 5)]).toEqual([['bow'], ['bow'], ['bow']]);
+    expect([shown(clips.bow_draw, 0), shown(clips.bow_draw, 20)]).toEqual([['bow_drawn', 'arrow'], ['bow_drawn', 'arrow']]);
+    expect(shown(clips.bow_release, 20)).toEqual(['bow']);
   });
 
   it.skipIf(!c1)('keeps its hips in place: no travel in the gait loops, under 10 cm net in a one-shot', async () => {

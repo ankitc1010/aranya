@@ -130,16 +130,17 @@ export function mirrorClip(clip: Clip, rig: Rig): Clip | null {
     mirrored[j] = k !== j || mirrors(j, j) ? 1 : 0;
   }
   if (pairs === 0) return null;
-  const rot = new Float32Array(clip.rot.length), pos = new Float32Array(clip.pos.length);
+  const rot = new Float32Array(clip.rot.length), pos = new Float32Array(clip.pos.length), scl = new Float32Array(clip.scl.length);
   for (let f = 0; f < clip.frames; f += 1) {
     for (let j = 0; j < J; j += 1) {
       const k = mirrored[j] ? twin[j]! : j, s = mirrored[j] ? -1 : 1;
       const a = (f * J + k) * 4, b = (f * J + j) * 4, p = (f * J + k) * 3, q = (f * J + j) * 3;
       rot[b] = clip.rot[a]!; rot[b + 1] = s * clip.rot[a + 1]!; rot[b + 2] = s * clip.rot[a + 2]!; rot[b + 3] = clip.rot[a + 3]!;
       pos[q] = s * clip.pos[p]!; pos[q + 1] = clip.pos[p + 1]!; pos[q + 2] = clip.pos[p + 2]!;
+      scl[q] = clip.scl[p]!; scl[q + 1] = clip.scl[p + 1]!; scl[q + 2] = clip.scl[p + 2]!;
     }
   }
-  return { ...clip, name: `${clip.name}~mirror`, rot, pos, turn: clip.turn.map((x) => -x), contacts: { l: clip.contacts.r, r: clip.contacts.l } };
+  return { ...clip, name: `${clip.name}~mirror`, rot, pos, scl, turn: clip.turn.map((x) => -x), contacts: { l: clip.contacts.r, r: clip.contacts.l } };
 }
 
 /** Which foot the cycle lands next, from its phase: the left lands at 0, the right at its own landing phase. */
