@@ -133,9 +133,19 @@ def run_stop():
     def at(t):
         f = STOP_F(t); ph = STOP_PH + _phase(STOP_F, t) * STOP_S / RUN_T
         lean = 16 - 26 * math.sin(math.pi * min(1, t / .75)) + 4 * math.sin(math.pi * max(0, (t - .6) / .4))   # brakes leaning back, settles forward
-        return _stride_pose(f, ph, lean).mix(idle(0), smooth01((t - .35) / .65))
+        p = _stride_pose(f, ph, lean).mix(idle(0), smooth01((t - .35) / .65))
+        if GATHER[0] < t < GATHER[1]:                    # the trailing foot steps up into the idle stance
+            k = rear(); v = getattr(p, k); p = p.set(**{k: (v[0], v[1] + .9 * math.sin(math.pi * (t - GATHER[0]) / (GATHER[1] - GATHER[0])), v[2])})
+        return p
+
+    def rear():
+        a = _stride_pose(STOP_F(GATHER[0]), STOP_PH + _phase(STOP_F, GATHER[0]) * STOP_S / RUN_T, 0)
+        return 'lf' if a.lf[2] < a.rf[2] else 'rf'
     return Motion('run_stop', at, STOP_S, plant=True, speed=STOP_F, source='authored', link=dict(entryClip='run', entryPhase=STOP_PH),
-                  note="lau.poses.run decelerating to idle (CONTRA) in .6 s: stride shortens, the body leans back to brake and settles forward; feet planted")
+                  note="lau.poses.run decelerating to idle (CONTRA) in .6 s: stride shortens, the body leans back to brake and settles forward, the trailing foot steps up into the stance; feet planted")
+
+
+GATHER = (.6, .92)
 
 
 def smooth01(x): x = max(0., min(1., x)); return x * x * (3 - 2 * x)
