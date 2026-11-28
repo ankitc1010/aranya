@@ -1,4 +1,4 @@
-import type { Seconds } from './math';
+import type { Seconds, Vec3 } from './math';
 import { readGlb, type GlbAnimation, type GlbContent, type GlbTrack } from './glb';
 import { createPose, forward, maxJointAngle, mulQuat, rotateVec, type Pose } from './pose';
 
@@ -162,9 +162,26 @@ export interface Look {
     readonly shadowTint: RGB;
     /** Where the decal's alpha times the mask passes this, the face reads as flat paint (film class 6). */
     readonly flatAbove: number;
+    /** The decal's alpha goes through smoothstep(lo, hi) first (the sidecar's `face.alphaRamp`), or null. */
+    readonly alphaRamp: readonly [lo: number, hi: number] | null;
   };
   /** The film palette by class index: lit and shadow colours and the film's material class. */
   readonly palette: Readonly<Record<string, { readonly base: RGB; readonly shade: RGB; readonly cls: number }>>;
+  /** Which of the film's shading rules this character uses (the sidecar's `material`). A rule it does not name is off. */
+  readonly material: { readonly emissiveScale: number; readonly cutout: boolean; readonly burn: boolean; readonly gild: boolean };
+  /** The bow string (the sidecar's `gear.string`), or null for a character without one. */
+  readonly string: GearString | null;
+  /** This character's film unit in metres (the sidecar's `metresPerFilmUnit`), or null when it names none. */
+  readonly metresPerFilmUnit: number | null;
+}
+
+/** Two lines, upper tip to nock to lower tip, through points given in each bone's own space. */
+export interface GearString {
+  readonly bones: readonly [upper: string, nock: string, lower: string];
+  readonly points: readonly [Vec3, Vec3, Vec3];
+  readonly radiusM: number;
+  /** sRGB, 0..1. */
+  readonly colour: RGB;
 }
 
 export interface Character<N extends Needs = {}> {
@@ -259,6 +276,9 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
     look: {
       face: { ...wire.face, mouth: wire.face.mouth ?? {}, clips: Object.fromEntries(Object.entries(wire.clips).map(([n, c]) => [n, wire.face.cells[c.face]!])) },
       palette: wire.palette,
+      material: wire.material ?? { emissiveScale: 1, cutout: false, burn: false, gild: false },
+      string: wire.gear?.string ?? null,
+      metresPerFilmUnit: wire.metresPerFilmUnit,
     },
   };
   for (const d of auditGait(character)) warnings.push({ kind: 'gaitDisagrees', disagreement: d });
@@ -290,7 +310,9 @@ interface Wire {
   readonly clips: Readonly<Record<string, WireClip>>;
   readonly face: Omit<Look['face'], 'clips' | 'mouth'> & { readonly mouth: Look['face']['mouth'] | null };
   readonly palette: Look['palette'];
-  readonly gear: { readonly bones: readonly string[] } | null;
+  readonly gear: { readonly bones: readonly string[]; readonly string: GearString | null } | null;
+  readonly material: Look['material'] | null;
+  readonly metresPerFilmUnit: number | null;
 }
 
 type Read<T> = (v: unknown, key: string) => T | undefined;
@@ -369,7 +391,22 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     jawMorph: orNull(str),
     shadowTint: rgb,
     flatAbove: num,
+    alphaRamp: orNull((v, key) => (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [v[0], v[1]] as const : bad(key, 'is not a [lo, hi] pair'))),
   });
+  const vec3: Read<Vec3> = (v, key) => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [v[0], v[1], v[2]] : bad(key, 'is not an [x, y, z] triple'));
+  const gearString: Read<GearString> = (v, key) => {
+    const s = shape<{ bones: string[]; points: Vec3[]; radiusM: number; colour: RGB }>({ bones: list(str), points: list(vec3), radiusM: num, colour: hex })(v, key);
+    if (!s) return undefined;
+    if (s.bones.length !== 3 || s.points.length !== 3) return bad(key, 'does not name three bones and three points');
+    return { bones: [s.bones[0]!, s.bones[1]!, s.bones[2]!], points: [s.points[0]!, s.points[1]!, s.points[2]!], radiusM: s.radiusM, colour: s.colour };
+  };
+  // C1's `material` holds prose about the textures; a rule is on when the sidecar names its key.
+  const material: Read<Look['material']> = (v, key) => {
+    const o = record(v, key);
+    if (!o) return undefined;
+    const emissiveScale = o.emissiveScale === undefined ? 1 : num(o.emissiveScale, `${key}.emissiveScale`);
+    return emissiveScale === undefined ? undefined : { emissiveScale, cutout: o.cutout !== undefined, burn: o.burn !== undefined, gild: o.gild !== undefined };
+  };
   const wire = shape<Wire>({
     id: str,
     heightM: num,
@@ -378,7 +415,9 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     clips: map(clip),
     face,
     palette: map(swatch),
-    gear: orNull(shape({ bones: list(str) })),
+    gear: orNull(shape({ bones: list(str), string: orNull(gearString) })),
+    material: orNull(material),
+    metresPerFilmUnit: orNull(num),
   })(raw, '');
   return errors.length === before && wire !== undefined ? wire : null;
 }

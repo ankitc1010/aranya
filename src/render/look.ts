@@ -4,7 +4,6 @@ import { createPose, sampleClip } from '../sim/pose';
 import { placeProps, sampleGround } from '../sim/stage';
 import stage from '../stages/01-clearing';
 import { createRenderer, type Renderer } from './renderer';
-import { withSidecarRules } from './standin';
 
 /**
  * Dev-only harness: the clearing and the hero without the game. The hero stands at the spawn and turns slowly, with a
@@ -23,7 +22,7 @@ async function main(): Promise<void> {
   }
   const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
-  const character: Character = { ...parsed.value, look: withSidecarRules(parsed.value.look, sidecar) };
+  const character: Character = parsed.value;
   if (params.has('game')) Object.assign(canvas.style, { width: '60vw', margin: '0 auto' });
 
   const ground = sampleGround(stage);

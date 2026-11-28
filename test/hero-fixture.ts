@@ -107,6 +107,6 @@ export function character(over: Readonly<Record<string, Partial<(typeof CLIPS)[s
     height: 1.8225,
     rig,
     clips: clips as unknown as RamCharacter['clips'],
-    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, jawMorph: null, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, jawMorph: null, shadowTint: [1, 1, 1], flatAbove: 1, alphaRamp: null }, palette: {}, material: { emissiveScale: 1, cutout: false, burn: false, gild: false }, string: null, metresPerFilmUnit: null },
   };
 }

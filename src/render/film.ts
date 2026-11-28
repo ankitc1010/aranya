@@ -1,5 +1,4 @@
-import type { Look } from '../sim/character';
-import type { Vec3 } from '../sim/math';
+import type { GearString, Look } from '../sim/character';
 
 type RGB = readonly [number, number, number];
 
@@ -38,48 +37,26 @@ export interface FaceRules {
   readonly jaw: { readonly morph: string; readonly mouth: Readonly<Record<string, number>> } | null;
 }
 
-/** Two lines, upper tip to nock to lower tip, through points given in each bone's own space. */
-export interface BowString {
-  readonly bones: readonly [upper: string, nock: string, lower: string];
-  readonly points: readonly [Vec3, Vec3, Vec3];
-  readonly radiusM: number;
-  /** sRGB, 0..1. */
-  readonly colour: RGB;
-}
-
-/**
- * The sidecar keys `Look` does not carry yet. The seam (src/sim/character.ts) is asked to read them under these names;
- * until it does, they are absent and their rules are off.
- */
-export interface LookAhead {
-  readonly face: Look['face'] & {
-    readonly jawMorph?: string | null;
-    readonly mouth?: Readonly<Record<string, number>>;
-    readonly alphaRamp?: readonly [number, number] | null;
-  };
-  readonly material?: { readonly emissiveScale: number; readonly cutout: boolean; readonly burn: boolean; readonly gild: boolean };
-  readonly gear?: { readonly string: BowString | null } | null;
-  readonly metresPerFilmUnit?: number;
-}
+/** The bow string as the seam reads it from `gear.string`. */
+export type BowString = GearString;
 
 export function filmLook(look: Look): FilmLook {
-  const l = look as Look & LookAhead;
-  const f = l.face;
+  const f = look.face;
   return {
     face: {
       grid: f.grid,
       cells: f.cells,
       shadowTint: f.shadowTint,
       flatAbove: f.flatAbove,
-      alphaRamp: f.alphaRamp ?? null,
-      jaw: f.jawMorph ? { morph: f.jawMorph, mouth: f.mouth ?? {} } : null,
+      alphaRamp: f.alphaRamp,
+      jaw: f.jawMorph ? { morph: f.jawMorph, mouth: f.mouth } : null,
     },
-    emissiveScale: l.material?.emissiveScale ?? 1,
-    cutout: l.material?.cutout ?? false,
-    burn: l.material?.burn ?? false,
-    gild: l.material?.gild ?? false,
-    string: l.gear?.string ?? null,
-    metresPerFilmUnit: l.metresPerFilmUnit ?? METRES_PER_FILM_UNIT,
+    emissiveScale: look.material.emissiveScale,
+    cutout: look.material.cutout,
+    burn: look.material.burn,
+    gild: look.material.gild,
+    string: look.string,
+    metresPerFilmUnit: look.metresPerFilmUnit ?? METRES_PER_FILM_UNIT,
   };
 }
 

@@ -535,7 +535,7 @@ export function biped(): Biped {
       turn_l: { ...turnClip(1), locksFeet: false }, turn_r: { ...turnClip(-1), locksFeet: false },
       dash: dashClip(), hurt: null,
     },
-    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, jawMorph: null, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, jawMorph: null, shadowTint: [1, 1, 1], flatAbove: 1, alphaRamp: null }, palette: {}, material: { emissiveScale: 1, cutout: false, burn: false, gild: false }, string: null, metresPerFilmUnit: null },
     hipsY: { walk: fitHips(GAITS[0]!), run: fitHips(GAITS[1]!), sprint: fitHips(GAITS[2]!) },
   };
 }

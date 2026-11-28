@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import lights from '../src/look/lights.json';
 import { atlasCell, filmClass, filmLook, jawWeight } from '../src/render/film';
 import { characterBytes, countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, textureBytes } from '../src/render/gpu';
-import { withSidecarRules } from '../src/render/standin';
 import { parseCharacter } from '../src/sim/character';
 import { lerpPose, lerpYaw, snapToTexel } from '../src/render/interp';
 import { ambientDark, fogAmount, parseFilmLight } from '../src/render/toon';
@@ -139,12 +138,8 @@ describe('film look', () => {
     for (const [u, v, du, dv] of rects) expect(u + du <= 1 && v + dv <= 1).toBe(true);
   });
 
-  it('opens the jaw by the sidecar mouth weight once the seam carries it, and keeps it shut until then', async () => {
-    const look = await load();
-    const today = filmLook(look);
-    expect(today.face.jaw).toBeNull();
-    expect(jawWeight(today.face, 'shout')).toBe(0);
-    const face = filmLook(withSidecarRules(look, sidecar)).face;
+  it('opens the jaw by the sidecar mouth weight, and keeps it shut for an expression with none', async () => {
+    const face = filmLook(await load()).face;
     expect(face.jaw?.morph).toBe('jaw');
     expect(jawWeight(face, 'shout')).toBe(0.6);
     expect(jawWeight(face, 'surprise')).toBe(0.25);
@@ -153,7 +148,7 @@ describe('film look', () => {
   });
 
   it('reads Ram as plain film material: no cut-out, burn or gild, unit emissive, and a string through the bow bones', async () => {
-    const f = filmLook(withSidecarRules(await load(), sidecar));
+    const f = filmLook(await load());
     expect([f.cutout, f.burn, f.gild, f.emissiveScale]).toEqual([false, false, false, 1]);
     expect(f.string?.bones).toEqual(['bow_tip_upper', 'bow_nock', 'bow_tip_lower']);
     expect(f.string?.radiusM).toBeCloseTo(0.00316, 5);

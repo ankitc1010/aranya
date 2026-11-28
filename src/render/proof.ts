@@ -6,7 +6,7 @@ import { createPose, sampleClip } from '../sim/pose';
 import { filmLook } from './film';
 import { loadHero, type HeroView } from './hero';
 import { aimSun, createSun } from './renderer';
-import { withSidecarRules } from './standin';
+import { castLook } from './standin';
 import { readFilmLight, toonShared, type FilmLight } from './toon';
 
 /**
@@ -205,7 +205,7 @@ async function ramPlace(glb: ArrayBuffer, sidecar: unknown): Promise<Subject> {
   const extra = Object.fromEntries(Object.keys(sc.clips).filter((n) => !Object.hasOwn(CORE_CLIPS, n)).map((n) => [n, { need: 'optional' } as ClipNeed]));
   const parsed = await parseCharacter(glb, sidecar, extra);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
-  const character = { ...parsed.value, look: withSidecarRules(parsed.value.look, sidecar) };
+  const character = parsed.value;
   const clips = character.clips as unknown as Readonly<Record<string, Clip | null>>;
   const film = filmLook(character.look);
   const scenes = perLight((light) => loadHero(glb, character, film, light));
@@ -237,8 +237,7 @@ async function castPlace(glb: ArrayBuffer, sc: Sidecar): Promise<Subject> {
   gltf.scene.traverse((o) => {
     if ((o as THREE.SkinnedMesh).isSkinnedMesh && names.length === 0) names = (o as THREE.SkinnedMesh).skeleton.bones.map((b) => b.name);
   });
-  const face = sc.face?.cells ? sc.face : { grid: [1, 1] as const, cells: { neutral: 0 }, shadowTint: [1, 1, 1] as const, flatAbove: 1 };
-  const look = withSidecarRules({ face: { texture: 'face', cellPx: 0, clips: {}, ...face } as Look['face'], palette: {} }, sc);
+  const look = castLook(sc);
   const character = { rig: { names } } as unknown as Character;
   const film = filmLook(look);
   const scenes = perLight((light) => loadHero(glb, character, film, light));
