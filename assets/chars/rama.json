@@ -322,7 +322,7 @@
    "source": "film",
    "note": "cast.evade: a low burst forward, feet planted at its own speed",
    "frames": 16,
-   "face": "neutral",
+   "face": "set",
    "events": {},
    "translatedBones": [
     "hips",
@@ -827,7 +827,7 @@
    "source": "film",
    "note": "lau.poses.KNEEL",
    "frames": 31,
-   "face": "neutral",
+   "face": "bowed",
    "events": {},
    "translatedBones": [
     "hips",
@@ -947,7 +947,7 @@
    "source": "film",
    "note": "archer letting go: the string snaps back, the arrow is gone",
    "frames": 21,
-   "face": "neutral",
+   "face": "set",
    "events": {
     "release": 0.0
    },
@@ -1016,7 +1016,9 @@
    "smile": 6,
    "shout": 7,
    "surprise": 8,
-   "grief": 9
+   "grief": 9,
+   "set": 10,
+   "bowed": 11
   },
   "box": [
    -1.1,
@@ -1035,7 +1037,9 @@
    "smile": 0.0,
    "shout": 0.6,
    "surprise": 0.25,
-   "grief": 0.0
+   "grief": 0.0,
+   "set": 0.0,
+   "bowed": 0.0
   },
   "uv": "TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal",
   "blend": "base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove",
@@ -1166,8 +1170,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 1655748,
-  "unpackedBytes": 3186524,
+  "glbBytes": 1677028,
+  "unpackedBytes": 3207804,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555874,
   "grid": [
