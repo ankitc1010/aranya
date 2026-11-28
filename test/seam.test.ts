@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { auditGait, CORE_CLIPS, measureGait, parseCharacter, planted, type Character, type Clip, type ClipNeed, type SeamWarning } from '../src/sim/character';
@@ -183,6 +183,65 @@ function files(dir: string, id: string): { glb: ArrayBuffer; sidecar: unknown; b
   const b = readFileSync(g);
   return { glb: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), sidecar: JSON.parse(readFileSync(j, 'utf8')), bytes: b.byteLength };
 }
+
+/** Triangles in the glb's meshes, read straight from its JSON chunk: the budget the renderer pays. */
+function triangles(glb: ArrayBuffer): number {
+  const dv = new DataView(glb);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, dv.getUint32(12, true)))) as {
+    meshes: { primitives: { indices?: number; mode?: number }[] }[];
+    accessors: { count: number }[];
+  };
+  return doc.meshes.flatMap((m) => m.primitives).reduce((n, p) => n + (p.indices === undefined ? 0 : doc.accessors[p.indices]!.count / 3), 0);
+}
+
+const PUBLIC = join(import.meta.dirname, '..', 'public', 'chars');
+const SHIPPED = readdirSync(PUBLIC).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+
+describe('seam: every character in public/chars, as the game will load it', () => {
+  it('ships Ram', () => expect(SHIPPED).toContain('rama'));
+
+  it.each(SHIPPED)('%s parses with the warnings its clip list implies, and its sidecar agrees with its motion', async (id) => {
+    const f = files(PUBLIC, id)!;
+    const t0 = performance.now();
+    const r = await load(f.glb, f.sidecar);
+    const ms = performance.now() - t0;
+    if (!r.ok) throw new Error(`${id} does not load: ${JSON.stringify(r.errors, null, 1)}`);
+    const names = Object.keys((f.sidecar as { clips: object }).clips);
+    expect(r.warnings.filter((w) => w.kind === 'fallback' || w.kind === 'optionalMissing' || w.kind === 'extraClip')).toEqual(impliedWarnings(names, hero));
+    console.log(`${id}: ${f.bytes} bytes, ${triangles(f.glb)} triangles, ${r.value.rig.names.length} joints, ${names.length} clips, parsed in ${ms.toFixed(1)} ms\n${table(r.value)}`);
+    expect(r.warnings.filter((w) => w.kind === 'gaitDisagrees')).toEqual([]);
+  });
+});
+
+describe('seam: the placeholder Ram that public/chars ships', () => {
+  const f = files(PUBLIC, 'rama')!;
+  const sidecar = f.sidecar as { film?: { figure?: string } };
+  const placeholder = sidecar.film?.figure === 'placeholder mannequin';
+
+  it.skipIf(!placeholder)("is a 1.80 m figure inside the 8k triangle budget, with C1's roles, every core clip and no dropped channel", async () => {
+    const r = await load(f.glb, f.sidecar);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    const c = r.value;
+    expect(triangles(f.glb)).toBeLessThanOrEqual(8000);
+    expect(c.height).toBeCloseTo(1.8, 3);
+    expect([c.rig.legs.l.upper, c.rig.legs.l.lower, c.rig.legs.l.ankle, c.rig.legs.l.toe]).toEqual([expect.closeTo(0.42, 4), expect.closeTo(0.415, 4), expect.closeTo(0.085, 4), null]);
+    expect(Object.entries(CORE_CLIPS).filter(([k]) => c.clips[k as keyof typeof CORE_CLIPS] === null).map(([k]) => k)).toEqual([]);
+    expect(r.warnings).toEqual([{ kind: 'extraClip', clip: 'bow_aim' }]);
+  });
+
+  it.skipIf(!placeholder)('runs, sprints and turns at the numbers the slice asks for', async () => {
+    const r = await parseCharacter(f.glb, f.sidecar, hero);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    const { clips, rig } = r.value;
+    const gait = (c: Clip) => [c.speed, c.stride, c.duration].map((x) => +(x ?? 0).toFixed(3));
+    expect([gait(clips.walk), gait(clips.run), gait(clips.sprint)]).toEqual([[1, 1, 1], [3, 2, 0.667], [4.3, 2.58, 0.6]]);
+    expect([deg(clips.turn_l!.turn[clips.turn_l!.frames - 1]!), deg(clips.turn_r!.turn[clips.turn_r!.frames - 1]!)]).toEqual([expect.closeTo(90, 3), expect.closeTo(-90, 3)]);
+    expect([clips.dash.duration, clips.hurt!.duration, clips.bow_draw.duration, clips.bow_release.duration].map((x) => +x.toFixed(3))).toEqual([0.25, 0.3, 0.333, 0.333]);
+    expect(clips.bow_release.events.release).toBeLessThan(0.05);
+    expect([clips.walk.phase0, clips.run.phase0, clips.sprint.phase0]).toEqual([0, 0, 0]);
+    expect(measureGait(rig, clips.run).contacts.l[0]![0]).toBe(0);
+  });
+});
 
 const C1_DIR = process.env.ARANYA_SEAM_DIR ?? '/home/ankit-chauhan/Projects/Games/aranya-chars/assets/chars';
 
