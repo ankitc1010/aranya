@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     const dir = [0, Math.sin(pitch), Math.cos(pitch)] as const;
     return {
       tick: 0,
-      hero: { pos: at, yaw, pose, invulnerable: false, action: 'move', vel: [0, 0, 0] },
+      hero: { pos: at, yaw, pose, invulnerable: false, action: 'move', vel: [0, 0, 0], face: 'neutral' },
       camera: {
         eye: [pivot[0] - dir[0] * arm, pivot[1] - dir[1] * arm, pivot[2] - dir[2] * arm],
         target: [pivot[0], pivot[1] + 0.35, pivot[2]],

@@ -49,6 +49,8 @@ export interface Frame {
     /** What he is doing and how fast he moves, for the page hook and the dev overlay. */
     readonly action: Action['kind'];
     readonly vel: Vec3;
+    /** The expression the body's dominant clip names (`Look.face.cells` key); the renderer swaps the face and sets the jaw from it. */
+    readonly face: string;
   };
   readonly camera: CameraView;
   /** Mechanics' prop poses, by placement index. */
@@ -79,7 +81,7 @@ interface Running {
 /** Frame's fields, writable here only: the game rewrites its two frames in place. */
 interface FrameBuffer {
   tick: number;
-  hero: { pos: Vec3; yaw: Radians; pose: Pose; invulnerable: boolean; action: Action['kind']; vel: Vec3 };
+  hero: { pos: Vec3; yaw: Radians; pose: Pose; invulnerable: boolean; action: Action['kind']; vel: Vec3; face: string };
   camera: CameraView;
   props: Map<number, PropPose>;
   cues: Cue[];
@@ -115,7 +117,7 @@ export async function createGame<C extends string>(stage: StageDef<C>, character
     copyPose(character.rig.rest, pose);
     return {
       tick: -1,
-      hero: { pos, yaw: hero.facing, pose, invulnerable: false, action: hero.action.kind, vel: hero.vel },
+      hero: { pos, yaw: hero.facing, pose, invulnerable: false, action: hero.action.kind, vel: hero.vel, face: 'neutral' },
       camera: viewOf(rig, CAMERA),
       props: new Map(),
       cues: [],
