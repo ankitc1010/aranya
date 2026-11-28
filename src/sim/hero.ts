@@ -198,7 +198,7 @@ const RELATCH = (35 * Math.PI) / 180;
 const FACE_STICK_BELOW = 0.3;
 /** Knockback speed per unit of strike power, m/s. */
 const KNOCKBACK = 5;
-/** How tall a hero's capsule is for its radius, as a fraction of his height. */
+/** The capsule's radius as a share of his height: 0.30 m for Ram's 1.82 m. */
 const RADIUS_PER_HEIGHT = 0.165;
 /** Below this speed there is no heading to steer, so the velocity damps straight to the goal. */
 const STEER_FROM = 0.5;
@@ -456,8 +456,9 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
         const v = speed + (asked - speed) * gain(halflife);
         want = [Math.sin(h) * v, Math.cos(h) * v];
       } else want = damp2(ground, [wish[0] * asked, wish[1] * asked], halflife, DT);
-      faceGoal = speed >= FACE_STICK_BELOW ? Math.atan2(vel[0], vel[2]) : push > CENTRED ? heading : null;
-      turn = m.turnHalflife.still + (m.turnHalflife.run - m.turnHalflife.still) * Math.min(1, speed / m.run);
+      const moving = Math.hypot(want[0], want[1]);
+      faceGoal = moving >= FACE_STICK_BELOW ? Math.atan2(want[0], want[1]) : push > CENTRED ? heading : null;
+      turn = m.turnHalflife.still + (m.turnHalflife.run - m.turnHalflife.still) * Math.min(1, moving / m.run);
       break;
     }
     case 'dash': {
