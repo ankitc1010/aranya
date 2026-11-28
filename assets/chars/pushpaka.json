@@ -173,20 +173,9 @@
    "7": "dark steel",
    "8": "silk or wet"
   },
-  "moodVariants": [
-   "benign",
-   "ravana"
-  ],
-  "mood": "two material variants (KHR_materials_variants): benign baked at mood 0, ravana at mood 1 (the default: the vessel of the abduction and the chase); the film recolours almost everything linearly in mood, so the runtime mixes the two (base and shade) by a uniform and takes the class from the nearer one; the flags switch colours at mood .5 in the film",
+  "mood": "baked at mood 1 (Ravana's vessel: the abduction and the chase); the benign mood (0) is not shipped",
   "lamps": "baked at lamps 1, glow 0; class 4 (the lamps and lit windows) are the emissive texels: their base is stored divided by emissiveScale",
-  "emissiveScale": 4.0,
-  "variantMidpoint": {
-   "note": "the film drawn at the middle value against the mix of the two variants, in 8-bit sRGB over the covered texels; class compared with the lower variant, as the film keeps it at the middle",
-   "baseMeanAbs8bit": 1.27,
-   "baseP95": 0.7,
-   "shadeMeanAbs8bit": 2.93,
-   "classDiffers": 0.0
-  }
+  "emissiveScale": 4.0
  },
  "face": null,
  "palette": {
@@ -279,13 +268,10 @@
     1024
    ]
   },
-  "materialVariants": [
-   "ravana",
-   "benign"
-  ],
+  "materialVariants": null,
   "atlasCoverage": 0.367,
-  "glbBytes": 4773228,
-  "unpackedBytes": 6703016,
+  "glbBytes": 2463736,
+  "unpackedBytes": 4393448,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "sdfTriangles": 23372,
   "meshTriangles": {
