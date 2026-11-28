@@ -81,9 +81,14 @@ async function bootGame(): Promise<void> {
 
   const cues: Cue[] = [];
   const frameTimes: number[] = [];
+  const workTimes: number[] = [];
+  let workFrom = 0;
   let input: InputFrame | null = null;
   startLoop({
-    beforeTicks: () => pollPads(page.latch),
+    beforeTicks: () => {
+      workFrom = performance.now();
+      pollPads(page.latch);
+    },
     tick: (n) => {
       input = page.latch.frame(n);
       game.tick(input);
@@ -94,12 +99,13 @@ async function bootGame(): Promise<void> {
       for (const c of cues) if (c.kind === 'vibrate') page.haptics.pulse(c.ms);
       cues.length = 0;
       if (input) view.paint(input);
+      workTimes.push(performance.now() - workFrom);
     },
     frame: (ms) => frameTimes.push(ms),
     paused: () => page.layout().kind === 'portrait' || document.hidden,
   });
 
-  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes);
+  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes);
 }
 
 async function bytes(url: string): Promise<ArrayBuffer> {

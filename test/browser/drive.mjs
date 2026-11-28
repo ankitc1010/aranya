@@ -131,7 +131,7 @@ try {
 
       const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, scripted: anim, throttled: perf, checks: seen, warnings: (await state()).warnings };
       if (arg.out) { mkdirSync(dirname(resolve(arg.out)), { recursive: true }); writeFileSync(resolve(arg.out), JSON.stringify(report, null, 2)); log('wrote', resolve(arg.out)); }
-      log('frame ms (4x throttle)', JSON.stringify(perf.frameMs), 'render', JSON.stringify(perf.render));
+      log('frame ms (4x throttle)', JSON.stringify(perf.frameMs), 'work ms', JSON.stringify(perf.workMs), 'render', JSON.stringify(perf.render));
       log('foot slide cm', JSON.stringify(anim.footSlideCm), 'pose jump', JSON.stringify(anim.poseJumpDeg));
       log('input to motion', JSON.stringify(anim.inputToMotion), 'lean', JSON.stringify(anim.lean));
     }

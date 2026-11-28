@@ -8,6 +8,11 @@ import type { Layout } from './layout';
 /** The shell's half of the measurements. */
 export interface ShellMetrics {
   readonly frameMs: { readonly count: number; readonly median: number; readonly p95: number };
+  /**
+   * Main-thread time a display frame spends in our code: pad polling, the ticks it owes and the draw. The frame
+   * interval is capped by the display (16.7 ms at 60 Hz), so this is the number that shows the headroom.
+   */
+  readonly workMs: { readonly count: number; readonly median: number; readonly p95: number };
   readonly render: RenderStats & {
     /** Sum of transferSize over performance's resource entries: what the phone downloaded. */
     readonly downloadBytes: number;
@@ -36,22 +41,28 @@ declare global {
 
 const DT = 1 / 60;
 
-export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout, frameTimes: () => readonly number[]): void {
+export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout, frameTimes: () => readonly number[], workTimes: () => readonly number[]): void {
   let from = 0;
+  let workFrom = 0;
+  const stats = (all: readonly number[]) => {
+    const ms = [...all].sort((a, b) => a - b);
+    const at = (q: number) => ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] ?? 0;
+    return { count: ms.length, median: at(0.5), p95: at(0.95) };
+  };
   const hook: AranyaHook = {
     layout,
     metrics() {
-      const ms = frameTimes().slice(from).sort((a, b) => a - b);
-      const at = (q: number) => ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] ?? 0;
       const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
       return {
         ...game.probe.read(),
-        frameMs: { count: ms.length, median: at(0.5), p95: at(0.95) },
+        frameMs: stats(frameTimes().slice(from)),
+        workMs: stats(workTimes().slice(workFrom)),
         render: { ...renderer.stats(), downloadBytes: entries.reduce((n, e) => n + e.transferSize, 0) },
       };
     },
     reset() {
       from = frameTimes().length;
+      workFrom = workTimes().length;
       game.probe.reset();
     },
     state() {
