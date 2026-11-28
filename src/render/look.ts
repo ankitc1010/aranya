@@ -11,7 +11,7 @@ import { createRenderer, type Renderer } from './renderer';
 /**
  * Dev-only harness: the clearing and the hero without the game. The hero stands at the spawn in his rest pose and
  * turns slowly, with a camera close behind and a little above him. `?still=<radians>` freezes the turn for
- * screenshots. Reads public/chars/rama.glb, which belongs to the seam worker and is never committed here.
+ * screenshots, `?game` sizes the canvas to the game's centre 60%, `?manual` leaves the drawing to the caller. Reads public/chars/rama.glb, which belongs to the seam worker and is never committed here.
  */
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
@@ -29,13 +29,16 @@ async function main(): Promise<void> {
     rest.rot.set([b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w], j * 4);
     rest.pos.set([b.position.x, b.position.y, b.position.z], j * 3);
   });
-  const character = { rig: { names: bones.map((b) => b.name) }, look: { palette: {} } } as unknown as Character;
+  const names = bones.map((b) => b.name);
+  if (params.has('badnames')) names[3] = 'not_a_bone';
+  const character = { rig: { names }, look: { palette: {} } } as unknown as Character;
+  if (params.has('game')) Object.assign(canvas.style, { width: '60vw', margin: '0 auto' });
 
   const ground = sampleGround(stage);
   const placements = placeProps(stage, ground);
   const renderer: Renderer = await createRenderer(canvas, stage, { ground, placements }, { glb, character });
 
-  const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
+  const resize = () => renderer.resize(canvas.clientWidth, canvas.clientHeight);
   window.addEventListener('resize', resize);
   resize();
 
@@ -67,7 +70,7 @@ async function main(): Promise<void> {
     renderer.draw({ prev: f, cur: f }, 1, []);
   };
   const w = window as unknown as Record<string, unknown>;
-  w.__look = { draw, stats: () => renderer.stats(), frame, renderer };
+  w.__look = { draw, stats: () => renderer.stats(), frame, renderer, placements };
   w.__ready = true;
   if (params.has('manual')) return;
   const loop = (): void => {

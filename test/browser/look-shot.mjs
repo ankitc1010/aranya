@@ -7,6 +7,7 @@ import { launch, phone, sleep, watchProblems } from './cdp.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const port = process.argv[2] ?? '5202';
 const yaw = process.argv[3] ?? '0.6';
+const tag = process.argv[4] ?? '';
 const sizes = [[844, 390], [932, 430], [667, 375]];
 mkdirSync(join(root, 'out', 'shots'), { recursive: true });
 
@@ -25,7 +26,7 @@ try {
     await sleep(500);
     await chrome.page.js('window.__look.draw()');
     const shot = await chrome.page.send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(root, 'out', 'shots', `look-${w}x${h}.png`), Buffer.from(shot.data, 'base64'));
+    writeFileSync(join(root, 'out', 'shots', `look-${w}x${h}${tag}.png`), Buffer.from(shot.data, 'base64'));
     console.log(w, h, JSON.stringify(await chrome.page.js('window.__look.stats()')));
   }
   console.log(problems.length ? problems.join('\n') : 'no problems');

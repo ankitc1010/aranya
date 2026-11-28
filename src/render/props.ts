@@ -142,7 +142,7 @@ export interface PropArt {
 
 /** Every prop kind's art, built in code. A new PropKind fails the build here until it has some. */
 export function buildPropArt(): Record<PropKind, PropArt> {
-  const greens: RGB[] = [[1, 1, 1], [1.12, 1.05, 0.8], [1.35, 1.0, 0.55], [0.85, 1.0, 0.9]];
+  const greens: RGB[] = [[1, 1, 1], [1.15, 1.05, 0.75], [1.55, 1.02, 0.4], [1.9, 0.85, 0.35], [0.85, 1.0, 0.9]];
   return {
     tree: { geometry: tree(), ink: true, far: 90, tints: greens },
     rock: { geometry: rock(), ink: true, far: 90, tints: [[1, 1, 1], [0.9, 0.9, 0.95], [1.1, 1.05, 0.95]] },
