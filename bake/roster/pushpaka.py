@@ -1,4 +1,5 @@
-"""The Pushpaka (chars.vehicles.PUSH and its flags), Ravana's or benign by a material variant."""
+"""The Pushpaka (chars.vehicles.PUSH and its flags) in Ravana's mood, the only one the Aranya story shows.  Its benign mood is one line
+away (add ('benign', lambda: P.capture(0., 0.)) to variants and set variant_mid) and costs 1.9 MB and about 11 MB of GPU memory."""
 import math
 from cast import Motion
 import anim as AN
@@ -16,11 +17,10 @@ def spec():
     return dict(name='chars.vehicles.pushpaka (PUSH and its flags)', fig=VH.PUSH, unit=AN.K * P.SCALE, build=CB.build, bindName='pushpaka(t=0)',
                 bind_capture=lambda: P.capture(0.), capture=P.capture, texs=lambda cap: {},
                 bones=P.bones(), layers=P.layer, region=((-6.5, -6.5, -12.5), (6.5, 11.5, 11.5)), grid=.06, tris=23372, tex=1024, emissiveScale=4.,
-                variants=[('ravana', lambda: P.capture(0., 1.)), ('benign', lambda: P.capture(0., 0.))], variant_mid=lambda: P.capture(0., .5),
+                variants=[('ravana', lambda: P.capture(0., 1.))],
                 motions=[Motion('fly', lambda u: u * P.PERIOD, P.PERIOD, loop=True,
                                 note="the film's flags (vehicles.pennon and the stern streamers of pushpaka(), as functions of t) over their common period, 2 pi s, and shots/c6.py's bob, 2 units at scale 4.2 by sin(t)")],
-                material=dict(moodVariants=['benign', 'ravana'],
-                              mood='two material variants (KHR_materials_variants): benign baked at mood 0, ravana at mood 1 (the default: the vessel of the abduction and the chase); the film recolours almost everything linearly in mood, so the runtime mixes the two (base and shade) by a uniform and takes the class from the nearer one; the flags switch colours at mood .5 in the film',
+                material=dict(mood='baked at mood 1 (Ravana\'s vessel: the abduction and the chase); the benign mood (0) is not shipped',
                               lamps='baked at lamps 1, glow 0; class 4 (the lamps and lit windows) are the emissive texels: their base is stored divided by emissiveScale',
                               emissiveScale=4.),
                 proof=dict(at=(0, 2.5, -.5), half=12.5, dist=130., w=520, h=520, stripW=360, stripH=360, draw=draw,
