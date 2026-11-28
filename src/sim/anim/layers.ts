@@ -1,7 +1,9 @@
-import type { Radians, Seconds, Vec3 } from '../math';
-import type { Rig } from '../character';
+import { GRAVITY, spring, wrapAngle, type Radians, type Seconds } from '../math';
+import type { Joint, Rig } from '../character';
 import type { ModelPose, Pose } from '../pose';
+import { mulQuat } from '../pose';
 import type { AnimDrive } from './animator';
+import { axisAngle, expQuat, logQuat, orientJoint, placeJoint, refresh, turnJoint } from './quat';
 
 /* Lean and look-at: procedural layers on top of the inertialized pose. Each owns its springs; the animator owns each. */
 
@@ -17,7 +19,7 @@ export interface LeanTuning {
   readonly counter: number;
 }
 
-export const LEAN: LeanTuning = { k: 0.9, maxRoll: 0.31, maxPitch: 0.17, halflife: 0.08, accelHalflife: 0.05, counter: 0.3 };
+export const LEAN: LeanTuning = { k: 0.9, maxRoll: 0.31, maxPitch: 0.17, halflife: 0.05, accelHalflife: 0.03, counter: 0.3 };
 
 export interface LeanState {
   roll: number;
@@ -26,7 +28,12 @@ export interface LeanState {
   pitchVel: number;
   ax: number;
   az: number;
-  lastVel: Vec3;
+  readonly lastVel: Float64Array;
+  primed: boolean;
+}
+
+export function createLean(): LeanState {
+  return { roll: 0, rollVel: 0, pitch: 0, pitchVel: 0, ax: 0, az: 0, lastVel: new Float64Array(2), primed: false };
 }
 
 /** What the probe compares: the roll applied against the physical lean for the same acceleration, in degrees. */
@@ -35,14 +42,64 @@ export interface LeanSample {
   readonly physicalDeg: number;
 }
 
-export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, pose: Pose, t: LeanTuning, dt: Seconds): LeanSample {
-  // a = (vel - lastVel) / dt, smoothed with accelHalflife; aLat = a · right(facing); aFwd = a · forward(facing)
-  // roll* = clamp(k · atan(aLat / g), ±maxRoll); pitch* = clamp(k · atan(aFwd / g), ±maxPitch); spring both.
-  // Rotate the hips about the model's forward (roll) and right (pitch) axes through a pivot on the ground between
-  // the feet, so the body tilts whole over its support; the feet layer runs later and re-plants the soles.
-  // Spread -counter · roll over every spine joint but the last, which the look layer owns.
-  throw new Error('not implemented');
+/** The joints whose rotation lean writes: the hips and every spine joint but the last, which look owns. */
+export const leanJoints = (rig: Rig): readonly Joint[] => [rig.hips, ...rig.spine.slice(0, -1)];
+
+const q = new Float32Array(8);
+const DEG = 180 / Math.PI;
+
+/**
+ * Tilts the whole body over its support: the hips turn about a pivot on the ground between the feet, by a roll from
+ * lateral acceleration and a pitch from forward acceleration, and the spine takes back `counter` of the roll. The
+ * feet layer runs later and re-plants the soles. `model` must be current for `pose`; on return only the hips and
+ * the lean's spine joints are.
+ */
+export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { appliedDeg: number; physicalDeg: number }): void {
+  const vx = d.root.vel[0], vz = d.root.vel[2];
+  if (!s.primed) { s.lastVel[0] = vx; s.lastVel[1] = vz; s.primed = true; }
+  const rx = (vx - s.lastVel[0]!) / dt, rz = (vz - s.lastVel[1]!) / dt;
+  s.lastVel[0] = vx; s.lastVel[1] = vz;
+  const keep = Math.exp((-Math.LN2 * dt) / t.accelHalflife);
+  s.ax = rx + (s.ax - rx) * keep;
+  s.az = rz + (s.az - rz) * keep;
+  // Character right is -X: at facing f it is (-cos f, sin f) in the world; forward is (sin f, cos f).
+  const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
+  const lat = -s.ax * c + s.az * sn, fwd = s.ax * sn + s.az * c;
+  const rollGoal = clamp(t.k * Math.atan(lat / GRAVITY), t.maxRoll);
+  const pitchGoal = clamp(t.k * Math.atan(fwd / GRAVITY), t.maxPitch);
+  [s.roll, s.rollVel] = spring(s.roll, s.rollVel, rollGoal, t.halflife, dt);
+  [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, t.halflife, dt);
+
+  // A positive roll about +Z carries the head toward -X, his right; a positive pitch about +X carries it forward.
+  axisAngle(0, 0, 1, s.roll, q, 0);
+  axisAngle(1, 0, 0, s.pitch, q, 4);
+  mulQuat(q, 0, q, 4, q, 0);
+  const l = rig.legs.l.foot * 3, r = rig.legs.r.foot * 3, h = rig.hips * 3;
+  const ox = (model.pos[l]! + model.pos[r]!) / 2, oz = (model.pos[l + 2]! + model.pos[r + 2]!) / 2;
+  const hx = model.pos[h]! - ox, hy = model.pos[h + 1]!, hz = model.pos[h + 2]! - oz;
+  mulQuat(q, 0, model.rot, rig.hips * 4, q, 4);
+  orientJoint(rig, rig.hips, q, 4, pose, model);
+  // The hips' new position is the pivot plus the old offset turned by the lean.
+  const qx = q[0]!, qy = q[1]!, qz = q[2]!, qw = q[3]!;
+  const tx = 2 * (qy * hz - qz * hy), ty = 2 * (qz * hx - qx * hz), tz = 2 * (qx * hy - qy * hx);
+  placeJoint(rig, rig.hips, ox + hx + qw * tx + (qy * tz - qz * ty), hy + qw * ty + (qz * tx - qx * tz), oz + hz + qw * tz + (qx * ty - qy * tx), pose, model);
+
+  const spine = rig.spine;
+  const share = spine.length > 1 ? (-t.counter * s.roll) / (spine.length - 1) : 0;
+  for (let i = 0; i < spine.length - 1; i += 1) {
+    ONE[0] = spine[i]!;
+    refresh(rig, ONE, pose, model);
+    axisAngle(0, 0, 1, share, q, 0);
+    turnJoint(rig, spine[i]!, q, 0, pose, model);
+  }
+  out.appliedDeg = s.roll * DEG;
+  out.physicalDeg = Math.atan((-rx * c + rz * sn) / GRAVITY) * DEG;
 }
+
+const ONE = new Uint16Array(1);
+const clamp = (x: number, m: number) => Math.max(-m, Math.min(m, x));
+
+/* ---------------------------------------------------------------------------------------------------------------- */
 
 export interface LookTuning {
   readonly maxYaw: Radians;
@@ -64,12 +121,55 @@ export interface LookState {
   pitchVel: number;
   weight: number;
   weightVel: number;
+  readonly joints: readonly Joint[];
 }
 
+/** The joints whose rotation look writes: the last spine joint, the neck and the head. */
+export const lookJoints = (rig: Rig): readonly Joint[] => [rig.spine[rig.spine.length - 1]!, rig.neck, rig.head];
+
+export function createLook(rig: Rig): LookState {
+  return { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0, weight: 1, weightVel: 0, joints: lookJoints(rig) };
+}
+
+const v = new Float32Array(3);
+
+/**
+ * Turns the chest, neck and head toward `d.look`, or into the turn the stick asks for when there is no target. The
+ * goal is the yaw and pitch from the head to the target in character space, clamped; a target behind him fades the
+ * weight instead. The total turn Q = yaw about +Y then pitch about his right is split by `share` along Q's own
+ * axis, so the three shares compose to exactly Q at the head. `model` must be current for `pose`.
+ */
 export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LookTuning, dt: Seconds): void {
-  // goal: d.look in the chest's frame → yaw, pitch; past `behind` the weight goal is 0.
-  // No target while turning: look into the turn, yaw goal = 0.5 · wrap(intent heading - facing). The head leads the body.
-  // Clamp, spring yaw, pitch and weight, then add rotations about the model's up and right axes to the last spine
-  // joint, the neck and the head by `share`, times the weight.
-  throw new Error('not implemented');
+  let yawGoal = 0, pitchGoal = 0, weightGoal = 1;
+  if (d.look) {
+    const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
+    const wx = d.look[0] - d.root.pos[0], wz = d.look[2] - d.root.pos[2];
+    const h = rig.head * 3;
+    const x = wx * c - wz * sn - model.pos[h]!, y = d.look[1] - d.root.pos[1] - model.pos[h + 1]!, z = wx * sn + wz * c - model.pos[h + 2]!;
+    yawGoal = Math.atan2(x, z);
+    pitchGoal = Math.atan2(y, Math.hypot(x, z));
+    if (Math.abs(yawGoal) > t.behind) { weightGoal = 0; yawGoal = s.yaw; pitchGoal = s.pitch; }
+  } else if (d.intent.speed > 1e-3) {
+    yawGoal = 0.5 * wrapAngle(Math.atan2(d.intent.dir[0], d.intent.dir[1]) - d.root.facing);
+  }
+  yawGoal = Math.max(-t.maxYaw, Math.min(t.maxYaw, yawGoal));
+  pitchGoal = Math.max(t.pitch[0], Math.min(t.pitch[1], pitchGoal));
+  [s.yaw, s.yawVel] = spring(s.yaw, s.yawVel, yawGoal, t.halflife, dt);
+  [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, t.halflife, dt);
+  [s.weight, s.weightVel] = spring(s.weight, s.weightVel, weightGoal, t.weightHalflife, dt);
+
+  // Pitch up is a turn about his right, -X.
+  axisAngle(0, 1, 0, s.yaw, q, 0);
+  axisAngle(-1, 0, 0, s.pitch, q, 4);
+  mulQuat(q, 0, q, 4, q, 0);
+  logQuat(q, 0, v, 0);
+  const joints = s.joints;
+  const w = Math.max(0, Math.min(1, s.weight));
+  for (let i = 0; i < 3; i += 1) {
+    const k = w * t.share[i]!;
+    ONE[0] = joints[i]!;
+    refresh(rig, ONE, pose, model);
+    expQuat(v[0]! * k, v[1]! * k, v[2]! * k, q, 4);
+    turnJoint(rig, joints[i]!, q, 4, pose, model);
+  }
 }

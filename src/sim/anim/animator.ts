@@ -1,9 +1,12 @@
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
-import type { Character, Clip } from '../character';
+import type { Character, Clip, Joint, Rig } from '../character';
 import type { Ground } from '../physics';
-import type { Pose } from '../pose';
-import type { FeetSample } from './feet';
-import type { LeanSample } from './layers';
+import { copyPose, createPose, forward, maxJointAngle, type Pose } from '../pose';
+import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning } from './feet';
+import { BLEND_HALFLIFE, createInertializer } from './inertialize';
+import { LEAN, LOOK, applyLean, applyLook, createLean, createLook, leanJoints, lookJoints, type LeanSample, type LeanTuning, type LookTuning } from './layers';
+import { LOCO, contactOf, createMix, evalLoco, gaits, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
+import { subtree } from './quat';
 
 /**
  * The body. The game hands it what the capsule did and what the action machine is playing; it returns the pose.
@@ -27,7 +30,7 @@ import type { LeanSample } from './layers';
  * throws if two declarations share a joint, so "one writer per joint" is checked, not promised. The hips' translation
  * is the one shared channel: lean moves it about the feet, then feet adds the pelvis drop, in that order.
  *
- * The source key is the act's id, or the locomotion kind (and turn clip). A new key calls the inertializer's
+ * The source key is the act's id, or the locomotion source (a new Loco object). A new key calls the inertializer's
  * `transition` with the last two stage-2 outputs and the new source at now and one tick earlier, with the halflife
  * for the kind entered (BLEND_HALFLIFE).
  */
@@ -55,7 +58,11 @@ export interface ActClip {
 export interface AnimSample {
   readonly blending: boolean;
   readonly jumpDeg: number;
-  /** The playing clips' own largest per-tick joint change (Clip.maxStepDeg times the playback rate): what a jump is judged against. */
+  /**
+   * The playing clips' own largest per-tick joint change (Clip.maxStepDeg times the playback rate and the stride
+   * warp): what a jump is judged against. During a blend it is the larger of the clip entered and the source left,
+   * the latter fading as the offset does, since the blend is still showing the motion it carries out.
+   */
   readonly naturalDeg: number;
   readonly feet: FeetSample;
   readonly lean: LeanSample;
@@ -68,6 +75,127 @@ export interface Animator {
   readonly sample: AnimSample;
 }
 
-export function createAnimator(ch: Character): Animator {
-  throw new Error('not implemented');
+/** Thrown by createAnimator when two layers would write one joint's rotation. */
+export class JointOverlap extends Error {
+  constructor(readonly joint: string, readonly layers: readonly [string, string]) {
+    super(`anim layers ${layers[0]} and ${layers[1]} both write ${joint}`);
+  }
+}
+
+const OWNERS: readonly (readonly [string, (rig: Rig) => readonly Joint[]])[] = [['lean', leanJoints], ['look', lookJoints], ['feet', feetJoints]];
+
+function checkOwnership(rig: Rig): void {
+  const owner = new Map<number, string>();
+  for (const [layer, joints] of OWNERS) {
+    for (const j of joints(rig)) {
+      const first = owner.get(j);
+      if (first !== undefined) throw new JointOverlap(rig.names[j] ?? String(j), [first, layer]);
+      owner.set(j, layer);
+    }
+  }
+}
+
+const CYCLE: Loco = { kind: 'cycle' };
+
+/**
+ * A still pose has no natural motion to judge a jump by, and float32 angles carry about 0.04 degrees of noise, so
+ * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
+ */
+const NATURAL_FLOOR_DEG = 0.25;
+
+/** Every tuning table the body reads. A hero may pass its own; the defaults are each layer's. */
+export interface AnimTuning {
+  readonly loco: LocoTuning;
+  readonly feet: FeetTuning;
+  readonly lean: LeanTuning;
+  readonly look: LookTuning;
+}
+
+export const ANIM: AnimTuning = { loco: LOCO, feet: FEET, lean: LEAN, look: LOOK };
+
+export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animator {
+  const rig = ch.rig;
+  checkOwnership(rig);
+  const joints = rig.names.length;
+  const table = gaits(ch.clips, tuning.loco);
+  const gait: Gait = { phase: 0, weights: new Float32Array(table.clips.length), idleT: 0 };
+  const mix = createMix(ch.clips.idle);
+  const contact: Contact = { l: 1, r: 1 };
+  const src = createPose(joints), srcPrev = createPose(joints), scratch = createPose(joints);
+  let shown = createPose(joints), shownPrev = createPose(joints);
+  const pose = createPose(joints), last = createPose(joints);
+  const pre = createPose(joints), model = createPose(joints);
+  const below = subtree(rig, rig.hips);
+  const inert = createInertializer(joints);
+  const lean = createLean(), look = createLook(rig), feet = createFeet(rig);
+  const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false });
+  const feetOut: FeetOut = { l: foot(), r: foot() };
+  const leanOut = { appliedDeg: 0, physicalDeg: 0 };
+  const sample = { blending: false, jumpDeg: 0, naturalDeg: 0, feet: feetOut as FeetSample, lean: leanOut as LeanSample };
+  let loco: Loco = CYCLE;
+  let actId: number | null = null;
+  let actT = 0;
+  let lastSpeed = 0;
+  let first = true;
+  // The natural motion of the source a blend is carrying out, and how far into that blend we are.
+  let carried0 = 0, carried = 0, blendT = 0, blendY = 1;
+
+  return {
+    pose,
+    sample,
+    step(d, ground, dt) {
+      let changed: boolean, halflife: Seconds;
+      if (d.act) {
+        changed = d.act.id !== actId;
+        playOne(mix, d.act.clip, d.act.t, changed ? 1 : Math.max(0, (d.act.t - actT) / dt), 1);
+        actId = d.act.id;
+        actT = d.act.t;
+        loco = CYCLE;
+        halflife = BLEND_HALFLIFE.act;
+      } else {
+        const next = nextLoco(loco, gait, d, table, lastSpeed, dt, tuning.loco);
+        changed = actId !== null || next !== loco;
+        actId = null;
+        loco = next;
+        evalLoco(loco, gait, d, table, mix, dt, tuning.loco);
+        halflife = BLEND_HALFLIFE[loco.kind];
+      }
+      sampleMix(mix, 0, dt, src, scratch);
+      if (first) {
+        copyPose(src, shown);
+      } else if (changed) {
+        sampleMix(mix, 1, dt, srcPrev, scratch);
+        inert.transition(shown, shownPrev, src, srcPrev, halflife, dt);
+        carried0 = Math.max(carried, sample.naturalDeg);
+        blendT = 0;
+        blendY = (2 * Math.LN2) / halflife;
+      }
+      const t = shownPrev;
+      shownPrev = shown;
+      shown = t;
+      sample.blending = inert.apply(src, shown, dt);
+
+      copyPose(shown, pose);
+      forward(rig, pose, pre);
+      model.rot.set(pre.rot);
+      model.pos.set(pre.pos);
+      applyLean(lean, rig, d, model, pose, tuning.lean, dt, leanOut);
+      forward(rig, pose, model);
+      applyLook(look, rig, d, model, pose, tuning.look, dt);
+      forward(rig, pose, model);
+      contactOf(mix, contact);
+      const speed = Math.hypot(d.root.vel[0], d.root.vel[2]);
+      const lockable = !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap;
+      applyFeet(feet, rig, d, contact, mix.warp, lockable, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
+
+      sample.jumpDeg = first ? 0 : maxJointAngle(pose, last);
+      // It fades as the offset does: (1 + y t) e^(-y t) for a critically damped spring.
+      blendT += dt;
+      carried = sample.blending ? carried0 * (1 + blendY * blendT) * Math.exp(-blendY * blendT) : 0;
+      sample.naturalDeg = Math.max(naturalOf(mix), carried, NATURAL_FLOOR_DEG);
+      copyPose(pose, last);
+      lastSpeed = speed;
+      first = false;
+    },
+  };
 }

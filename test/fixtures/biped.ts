@@ -268,6 +268,8 @@ export interface GaitDef {
   readonly ahead: number;
   readonly width: number;
   readonly lift: number;
+  /** How far the ankle rises over the second half of the stance: a heel-off, as C1's run has (about 4 cm). */
+  readonly heel: number;
   readonly bob: number;
   readonly twist: number;
   readonly arms: number;
@@ -275,20 +277,21 @@ export interface GaitDef {
 }
 
 export const GAITS: readonly GaitDef[] = [
-  { name: 'walk', seconds: 1.0, stride: 0.77, duty: 0.6, phase0: 0.95, ahead: 0.5, width: 0.09, lift: 0.09, bob: 0.012, twist: 0.08, arms: 0.3, lean: 0.03 },
-  { name: 'run', seconds: 2 / 3, stride: 2.04, duty: 0.325, phase0: 0.1, ahead: 0.32, width: 0.065, lift: 0.26, bob: 0.03, twist: 0.12, arms: 0.7, lean: 0.12 },
-  { name: 'sprint', seconds: 0.6, stride: 2.574, duty: 0.28, phase0: 0.11, ahead: 0.32, width: 0.06, lift: 0.36, bob: 0.035, twist: 0.14, arms: 0.9, lean: 0.2 },
+  { name: 'walk', seconds: 1.0, stride: 0.77, duty: 0.6, phase0: 0.95, ahead: 0.5, width: 0.09, lift: 0.09, heel: 0.015, bob: 0.012, twist: 0.08, arms: 0.3, lean: 0.03 },
+  { name: 'run', seconds: 2 / 3, stride: 2.04, duty: 0.325, phase0: 0.1, ahead: 0.26, width: 0.065, lift: 0.24, heel: 0.04, bob: 0.03, twist: 0.12, arms: 0.7, lean: 0.12 },
+  { name: 'sprint', seconds: 0.6, stride: 2.574, duty: 0.28, phase0: 0.11, ahead: 0.26, width: 0.06, lift: 0.32, heel: 0.05, bob: 0.035, twist: 0.14, arms: 0.9, lean: 0.2 },
 ];
 
 /** Ankle path for one foot of a gait, as a function of u in [0, 1): u = 0 is this foot landing. */
 function gaitFoot(g: GaitDef, u: number, side: number): FootSpec & { readonly down: boolean } {
   const land = g.ahead * g.duty * g.stride;
   const liftZ = land - g.duty * g.stride;
-  if (u < g.duty) return { at: [g.width * side, ANKLE, land - u * g.stride], yaw: 0, pitch: 0, down: true };
+  const heel = (v: number) => g.heel * smooth(Math.max(0, Math.min(1, 2 * v / g.duty - 1)));
+  if (u < g.duty) return { at: [g.width * side, ANKLE + heel(u), land - u * g.stride], yaw: 0, pitch: 0, down: true };
   const s = (u - g.duty) / (1 - g.duty);
   const slope = -0.35 * g.stride * (1 - g.duty);
   const z = hermite(liftZ, land, slope, slope, s);
-  return { at: [g.width * side, ANKLE + g.lift * Math.sin(Math.PI * s) ** 1.5, z], yaw: 0, pitch: 0.6 * Math.sin(Math.PI * s) * (1 - s), down: false };
+  return { at: [g.width * side, ANKLE + g.heel * (1 - smooth(s)) + g.lift * Math.sin(Math.PI * s) ** 1.5, z], yaw: 0, pitch: 0.6 * Math.sin(Math.PI * s) * (1 - s), down: false };
 }
 
 function gaitFrame(g: GaitDef, hipsY: number): (t: number) => FrameSpec {
@@ -303,7 +306,7 @@ function gaitFrame(g: GaitDef, hipsY: number): (t: number) => FrameSpec {
   };
 }
 
-/** The highest hips height at which every frame of the gait keeps both legs within 96% of full reach. */
+/** The highest hips height at which every frame of the gait keeps both legs within 98% of full reach (C1's run reaches 99.6%). */
 function fitHips(g: GaitDef): number {
   let y = HIPS_Y - 0.01;
   for (let i = 0; i < 400; i += 1) {
@@ -314,7 +317,7 @@ function fitHips(g: GaitDef): number {
       const H = qm(qy(fr.hips.yaw), qz(fr.hips.roll), qx(fr.hips.pitch));
       for (const [s, side] of [['L', 1], ['R', -1]] as const) {
         const hip = sub(qv(H, [HIP_OFFSET[0] * side, HIP_OFFSET[1], 0]), [-fr.hips.pos[0], -fr.hips.pos[1], -fr.hips.pos[2]]);
-        if (len(sub(fr.feet[s].at, hip)) > REACH * 0.96) ok = false;
+        if (len(sub(fr.feet[s].at, hip)) > REACH * 0.98) ok = false;
       }
     }
     if (ok) return y;

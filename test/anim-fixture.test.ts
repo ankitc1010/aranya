@@ -34,14 +34,15 @@ describe('biped fixture', () => {
     expect(ch.clips.sprint.speed).toBeCloseTo(4.29, 2);
   });
 
-  it.each(clips.map((c) => [c.name, c] as const))('%s: a planted foot holds still in the clip world, on the ground', (_, clip) => {
+  it.each(clips.map((c) => [c.name, c] as const))('%s: a planted foot holds still in the clip world, on the ground or heel-up', (_, clip) => {
     let checked = 0;
     for (const foot of ['l', 'r'] as const) {
       let anchor: [number, number, number] | null = null;
       for (let f = 0; f < clip.frames; f += 1) {
         if (!plantedRule(clip, foot, f / 60) || !plantedRule(clip, foot, (f + 1) / 60) && f + 1 < clip.frames) { anchor = null; continue; }
         const p = clipWorldFoot(clip, f, foot);
-        expect(Math.abs(p[1] - ANKLE)).toBeLessThan(5e-4);
+        expect(p[1] - ANKLE).toBeGreaterThan(-5e-4);
+        expect(p[1] - ANKLE).toBeLessThan(0.06);
         if (anchor) {
           expect(Math.hypot(p[0] - anchor[0], p[2] - anchor[2])).toBeLessThan(1e-3);
           checked += 1;
