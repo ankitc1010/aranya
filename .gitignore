@@ -1,0 +1,5 @@
+node_modules/
+dist/
+bake/out/
+*.log
+.cache/
