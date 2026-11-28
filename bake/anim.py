@@ -135,8 +135,8 @@ def contacts(m, feet, ts, k, profile=None):
     slide: how far the sole points that touch the floor in two frames running move along it beyond the root's motion, added up over a
     contact (cm, the largest contact's).  A foot rolling from heel to toe moves its contact patch, not its touching points, so a roll is
     not a slide."""
-    res = dict(feet={}); vel = []; steps = dict(L=[], R=[])
-    for sd in 'LR':
+    res = dict(feet={}); vel = []; steps = {sd: [] for sd in feet}
+    for sd in feet:
         P = feet[sd]; on = np.array([p[:, 1].min() < CONTACT_Y for p in P]); iv = []; k0 = None
         for i, c in enumerate(on):
             if c and k0 is None: k0 = i
@@ -150,7 +150,7 @@ def contacts(m, feet, ts, k, profile=None):
     if abs(speed) < .05: speed = 0.
     v = np.full(len(ts), speed) if profile is None else np.asarray(profile, float)
     slide = {}
-    for sd in 'LR':
+    for sd in feet:
         for a, i, d in steps[sd]: slide[(sd, a)] = slide.get((sd, a), 0.) + float(np.hypot(d[0] * k, d[2] * k + v[i])) * (ts[i + 1] - ts[i]) * 100
     res.update(rootSpeed=round(speed, 4) if profile is None else round(float(np.mean(v)), 4), stride=round(speed * m.period, 4) if m.loop else None, maxPlantedSlideCm=round(max(slide.values(), default=0.), 2))
     if profile is not None: res['rootSpeedCurve'] = [round(float(x), 4) for x in v]

@@ -59,22 +59,34 @@ def continuous(q):
     return q
 
 
-def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, local_r, ibm, textures, material_extras, clips, extras, morphs=None):
+def material(w, name, textures, extras):
+    """textures: (png, name) for base, shade and, when there is one, face.  The shade atlas rides in the occlusion slot at strength 0 and
+    the face atlas in the emissive slot on TEXCOORD_1 at factor 0: a standard viewer ignores both, and packers keep a texture (and its UV
+    set) only when a material slot uses it"""
+    tex = [w.image(png, nm) for png, nm in textures]
+    mx = dict(extras); mx['textures'] = {nm: t for (_, nm), t in zip(textures, tex)}
+    m = dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.), occlusionTexture=dict(index=tex[1], strength=0.))
+    if len(tex) > 2: m.update(emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.])
+    m['extras'] = mx; return m
+
+
+def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, local_r, ibm, textures, material_extras, clips, extras, morphs=None, variants=None):
     """P/N/UV0/UV1 float, C0 uint8 (n,4), J uint8 (n,4), W float (n,4), F (m,3).  local_t/local_r: bind local TRS per bone.
     textures: list of (png bytes, name); the first is the base colour.  ibm: (bones, 4, 4) inverse bind matrices.
-    morphs: {name: (n, 3) position offsets} as morph targets at weight 0."""
+    morphs: {name: (n, 3) position offsets} as morph targets at weight 0.
+    variants: [(variant name, textures)] for a figure whose colours change by a uniform (KHR_materials_variants); the first is the
+    default and is the material the primitive uses"""
     w = Writer(); j = w.j
     attrs = dict(POSITION=w.accessor(P, FLOAT, ARRAY, minmax=True), NORMAL=w.accessor(N, FLOAT, ARRAY), TEXCOORD_0=w.accessor(UV0, FLOAT, ARRAY),
                  TEXCOORD_1=w.accessor(UV1, FLOAT, ARRAY), COLOR_0=w.accessor(C0, UBYTE, ARRAY, normalized=True),
                  JOINTS_0=w.accessor(J, UBYTE, ARRAY), WEIGHTS_0=w.accessor(W, FLOAT, ARRAY))
     idx = w.accessor(np.asarray(F).reshape(-1), USHORT if len(P) < 65536 else UINT, ELEMENT)
-    tex = [w.image(png, nm) for png, nm in textures]
-    mx = dict(material_extras); mx['textures'] = {nm: t for (_, nm), t in zip(textures, tex)}
-    # the shade atlas rides in the occlusion slot at strength 0 and the face atlas in the emissive slot on TEXCOORD_1 at factor 0: a
-    # standard viewer ignores both, and packers keep a texture (and its UV set) only when a material slot uses it
-    j['materials'] = [dict(name=name + '_film', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.),
-                           occlusionTexture=dict(index=tex[1], strength=0.), emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.], extras=mx)]
     prim = dict(attributes=attrs, indices=idx, material=0); mesh = dict(name=name, primitives=[prim])
+    if variants:
+        j['materials'] = [material(w, '%s_film_%s' % (name, vn), tx, dict(material_extras, variant=vn)) for vn, tx in variants]
+        j['extensionsUsed'] = ['KHR_materials_variants']; j['extensions'] = dict(KHR_materials_variants=dict(variants=[dict(name=vn) for vn, _ in variants]))
+        prim['extensions'] = dict(KHR_materials_variants=dict(mappings=[dict(material=i, variants=[i]) for i in range(len(variants))]))
+    else: j['materials'] = [material(w, name + '_film', textures, material_extras)]
     if morphs:
         prim['targets'] = [dict(POSITION=w.accessor(d, FLOAT, minmax=True)) for d in morphs.values()]
         mesh['weights'] = [0.] * len(morphs); mesh['extras'] = dict(targetNames=list(morphs))

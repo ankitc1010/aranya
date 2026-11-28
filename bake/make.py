@@ -60,9 +60,9 @@ def jaw_morph(probe, fig, bind, V, tx):
     D[np.linalg.norm(D, axis=1) < 2e-3] = 0; return D
 
 
-def face_atlas(fig, cell=256, grid=4):
+def face_atlas(fig, cell=256, grid=4, exprs=None):
     A = np.zeros((cell * grid, cell * grid, 4), np.uint8); cells = {}
-    for i, (nm, F) in enumerate(EXPRESSIONS.items()):
+    for i, (nm, F) in enumerate((exprs or EXPRESSIONS).items()):
         a = face_texture(fig, F).astype(np.float32); al = a[..., 3:] / 255.
         rgb = np.where(al > 0, a[..., :3] / np.maximum(al, 1e-6), 0)          # cairo paints premultiplied; the atlas keeps straight alpha
         im = Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), a[..., 3:]], -1).astype(np.uint8)).resize((cell, cell), Image.LANCZOS)
@@ -78,8 +78,10 @@ def pack(raw, path):
     UVs stay float (-vtf) so no texture transform is needed; clips stay at 60 fps (-af 60).  The texture names in the material's
     extras are rewritten from the slots that carry them, as the packer renumbers textures."""
     subprocess.run([GLTFPACK, '-i', raw, '-o', path, '-cc', '-kn', '-km', '-ke', '-af', '60', '-vtf'], check=True, capture_output=True)
-    b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); m = j['materials'][0]
-    m['extras']['textures'] = dict(base=m['pbrMetallicRoughness']['baseColorTexture']['index'], shade=m['occlusionTexture']['index'], face=m['emissiveTexture']['index'])
+    b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n])
+    for m in j['materials']:
+        m['extras']['textures'] = dict(base=m['pbrMetallicRoughness']['baseColorTexture']['index'], shade=m['occlusionTexture']['index'])
+        if 'emissiveTexture' in m: m['extras']['textures']['face'] = m['emissiveTexture']['index']
     js = json.dumps(j, separators=(',', ':')).encode()
     while len(js) % 4: js += b' '
     rest = bytes(b[20 + n:]); out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
@@ -167,4 +169,4 @@ def chars():
 
 if __name__ == '__main__':
     C = chars()
-    for cid in sys.argv[1:] or list(C): build(cid, C[cid])
+    for cid in sys.argv[1:] or list(C): C[cid].get('build', build)(cid, C[cid])
