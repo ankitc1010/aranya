@@ -56,7 +56,14 @@
    "little3_R",
    "thigh_R",
    "shin_R",
-   "foot_R"
+   "foot_R",
+   "quiver",
+   "bow",
+   "bow_drawn",
+   "bow_tip_upper",
+   "bow_tip_lower",
+   "bow_nock",
+   "arrow"
   ],
   "parents": [
    -1,
@@ -106,7 +113,14 @@
    43,
    1,
    45,
-   46
+   46,
+   3,
+   8,
+   8,
+   8,
+   8,
+   8,
+   29
   ],
   "roles": {
    "root": "root",
@@ -142,7 +156,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -177,7 +195,11 @@
    "events": {},
    "translatedBones": [
     "hips",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -221,7 +243,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -257,7 +283,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -297,7 +327,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -337,7 +371,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -416,7 +454,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -491,7 +533,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -568,7 +614,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -651,7 +701,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -681,7 +735,7 @@
    },
    "rootSpeed": 0.0,
    "stride": null,
-   "maxPlantedSlideCm": 0.27,
+   "maxPlantedSlideCm": 0.26,
    "rootYawDeg": [
     -0.0,
     -0.0,
@@ -734,7 +788,11 @@
    "translatedBones": [
     "hips",
     "chest",
-    "head"
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -768,7 +826,11 @@
    "face": "neutral",
    "events": {},
    "translatedBones": [
-    "hips"
+    "hips",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -805,7 +867,11 @@
     "hips",
     "head",
     "upperarm_L",
-    "upperarm_R"
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -842,7 +908,11 @@
     "hips",
     "head",
     "upperarm_L",
-    "upperarm_R"
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -871,7 +941,7 @@
    "loop": false,
    "fps": 60,
    "source": "film",
-   "note": "archer letting go",
+   "note": "archer letting go: the string snaps back, the arrow is gone",
    "frames": 21,
    "face": "neutral",
    "events": {
@@ -881,7 +951,11 @@
     "hips",
     "head",
     "upperarm_L",
-    "upperarm_R"
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
    ],
    "feet": {
     "L": {
@@ -1017,10 +1091,49 @@
    "cls": 1
   }
  },
+ "gear": {
+  "bones": [
+   "quiver",
+   "bow",
+   "bow_drawn",
+   "bow_tip_upper",
+   "bow_tip_lower",
+   "bow_nock",
+   "arrow"
+  ],
+  "string": {
+   "bones": [
+    "bow_tip_upper",
+    "bow_nock",
+    "bow_tip_lower"
+   ],
+   "points": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "radiusM": 0.003161290322580645,
+   "colour": "#f2e6c8",
+   "note": "draw two lines: upper tip -> nock -> lower tip, at the three bones' origins"
+  },
+  "note": "quiver on the chest; in the left hand the straight bow (bow) or the drawn bow (bow_drawn), whichever is not scaled to zero; the string ends on bow_tip_upper and bow_tip_lower and is drawn to bow_nock; the arrow on the string; a bone scaled to zero is hidden"
+ },
  "budget": {
-  "triangles": 15000,
-  "vertices": 10548,
-  "bones": 48,
+  "triangles": 16451,
+  "vertices": 12231,
+  "bones": 55,
   "textures": {
    "base": [
     1024,
@@ -1035,15 +1148,19 @@
     1024
    ]
   },
-  "atlasCoverage": 0.465,
-  "glbBytes": 1347692,
-  "unpackedBytes": 2493532,
+  "atlasCoverage": 0.446,
+  "glbBytes": 1634044,
+  "unpackedBytes": 2999364,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555948,
   "grid": [
    428,
    551,
    102
-  ]
+  ],
+  "quiverTriangles": 700,
+  "bowTriangles": 828,
+  "bow_drawnTriangles": 683,
+  "arrowTriangles": 240
  }
 }
