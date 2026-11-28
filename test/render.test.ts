@@ -158,6 +158,7 @@ describe('film look', () => {
     expect(f.string?.bones).toEqual(['bow_tip_upper', 'bow_nock', 'bow_tip_lower']);
     expect(f.string?.radiusM).toBeCloseTo(0.00316, 5);
     expect(f.face.flatAbove).toBe(0.93);
+    expect(f.metresPerFilmUnit).toBeCloseTo(0.1129, 4);
   });
 });
 

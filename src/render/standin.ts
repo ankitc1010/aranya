@@ -8,6 +8,7 @@ import type { BowString, LookAhead } from './film';
  */
 export function withSidecarRules(look: Look, sidecar: unknown): Look & LookAhead {
   const sc = sidecar as {
+    metresPerFilmUnit?: number;
     face?: { jawMorph?: string; mouth?: Record<string, number>; alphaRamp?: [number, number] };
     material?: { emissiveScale?: number; cutout?: unknown; burn?: unknown; gild?: unknown };
     gear?: { string?: { bones: [string, string, string]; points: BowString['points']; radiusM: number; colour: string } };
@@ -24,5 +25,6 @@ export function withSidecarRules(look: Look, sidecar: unknown): Look & LookAhead
       gild: sc.material?.gild !== undefined,
     },
     gear: { string: s ? { bones: s.bones, points: s.points, radiusM: s.radiusM, colour: hex(s.colour) } : null },
+    ...(sc.metresPerFilmUnit === undefined ? {} : { metresPerFilmUnit: sc.metresPerFilmUnit }),
   };
 }

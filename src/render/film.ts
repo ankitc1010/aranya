@@ -3,6 +3,9 @@ import type { Vec3 } from '../sim/math';
 
 type RGB = readonly [number, number, number];
 
+/** The film world's unit in metres (rama.json `metresPerFilmUnit`). A vessel or creature may be built at its own. */
+export const METRES_PER_FILM_UNIT = 0.11290322580645161;
+
 /**
  * How the renderer draws one film character beyond its textures: the sidecar's `material`, `face` and `gear` rules as
  * C1's proof renderer (aranya-chars bake/proof/proof.js) applies them. A rule a character does not name is off, so the
@@ -19,6 +22,8 @@ export interface FilmLook {
   /** The glb carries a gild threshold map, driven by a clip's `gild` curve (Maricha's reveal). */
   readonly gild: boolean;
   readonly string: BowString | null;
+  /** The character's own film unit, which C1's gild pattern is measured in. */
+  readonly metresPerFilmUnit: number;
 }
 
 export interface FaceRules {
@@ -54,6 +59,7 @@ export interface LookAhead {
   };
   readonly material?: { readonly emissiveScale: number; readonly cutout: boolean; readonly burn: boolean; readonly gild: boolean };
   readonly gear?: { readonly string: BowString | null } | null;
+  readonly metresPerFilmUnit?: number;
 }
 
 export function filmLook(look: Look): FilmLook {
@@ -73,6 +79,7 @@ export function filmLook(look: Look): FilmLook {
     burn: l.material?.burn ?? false,
     gild: l.material?.gild ?? false,
     string: l.gear?.string ?? null,
+    metresPerFilmUnit: l.metresPerFilmUnit ?? METRES_PER_FILM_UNIT,
   };
 }
 

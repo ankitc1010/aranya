@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../sim/math';
 import type { LightKey } from '../sim/stage';
-import { CLASS_STEPS, type FilmLook } from './film';
+import { CLASS_STEPS, METRES_PER_FILM_UNIT, type FilmLook } from './film';
 
 type RGB = readonly [number, number, number];
 
@@ -33,8 +33,6 @@ export interface FilmLight {
   readonly fog: readonly [number, number, number, number];
 }
 
-/** The film's world is 0.1129 m a unit (rama.json `metresPerFilmUnit`): its fog numbers are in units. */
-export const METRES_PER_FILM_UNIT = 0.11290322580645161;
 
 /**
  * The film's c1 camera looks toward -Z with its key on the camera's side. The game's camera sits behind a hero facing
@@ -499,7 +497,7 @@ export interface FilmMaterials {
  * `skinScale` is how much the skin scales a normal in the rest pose. A quantized mesh's skin carries its
  * dequantization scale, so a normal's skinned length means nothing until divided by it.
  */
-export function filmMaterials(light: FilmLight, film: FilmLook, maps: FilmMaps, metresPerFilmUnit: number, skinScale: number): FilmMaterials {
+export function filmMaterials(light: FilmLight, film: FilmLook, maps: FilmMaps, skinScale: number): FilmMaterials {
   const s = toonShared(light);
   const faceRect = { value: new THREE.Vector4(0, 0, 1, 1) };
   const gild = { value: 0 };
@@ -529,7 +527,7 @@ export function filmMaterials(light: FilmLight, film: FilmLook, maps: FilmMaps, 
       tGild: { value: maps.gild },
       gild,
       burn,
-      unitM: { value: metresPerFilmUnit },
+      unitM: { value: film.metresPerFilmUnit },
       time: s.time,
       emissiveScale: { value: film.emissiveScale },
       keyDir: { value: dir(light.key) },

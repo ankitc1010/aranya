@@ -5,7 +5,7 @@ import type { Character } from '../sim/character';
 import type { Pose } from '../sim/pose';
 import { atlasCell, jawWeight, type BowString, type FilmLook } from './film';
 import { characterBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
-import { filmMaterials, METRES_PER_FILM_UNIT, type FilmLight } from './toon';
+import { filmMaterials, type FilmLight } from './toon';
 
 /**
  * One film character as the renderer draws it: the skinned body under the film's shading, its ink, and the bow string
@@ -62,7 +62,7 @@ export async function loadHero(glb: ArrayBuffer, character: Character, film: Fil
   // so the skin's own scale is only known once both are in place: the rest pose skins a normal by this much.
   gltf.scene.updateMatrixWorld(true);
   const rest = new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(bones[0]!.matrixWorld).multiply(body.skeleton.boneInverses[0]!).multiply(body.bindMatrix);
-  const mats = filmMaterials(light, film, { base, shade, face, gild }, METRES_PER_FILM_UNIT, new THREE.Vector3().setFromMatrixScale(rest).x);
+  const mats = filmMaterials(light, film, { base, shade, face, gild }, new THREE.Vector3().setFromMatrixScale(rest).x);
   src.dispose();
   body.material = mats.body;
   body.castShadow = true;
