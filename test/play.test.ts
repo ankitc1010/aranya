@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TickRecord } from '../src/sim/probe';
 
 const records = vi.hoisted(() => [] as TickRecord[]);
@@ -114,12 +114,19 @@ const CHARACTERS = [
   { name: 'C1 Ram', dir: C1_DIR },
 ];
 
+/** The slice's bar for the body, on the driver's script (FRAME.md, the AAA bar; sim/probe.ts defines each number). */
+const GATES = { slideMaxCm: 5, slideP95Cm: 2, jumpRatio: 1.5, inputTicks: 1, leanRmsDeg: 3, leanLagTicks: 6 };
+
 describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => {
   const present = existsSync(resolve(dir, 'rama.glb')) && existsSync(resolve(dir, 'rama.json'));
   if (!present) console.log(`skipping ${name}: no rama.glb and rama.json in ${dir} (set ARANYA_C1_DIR to point elsewhere)`);
+  let session: Awaited<ReturnType<typeof play>>;
+  beforeAll(async () => {
+    if (present) session = await play(dir);
+  });
 
-  it.skipIf(!present)('reports where each number comes from', async () => {
-    const { metrics, records: recs, beats, at, ground, ankle } = await play(dir);
+  it.skipIf(!present)('reports where each number comes from', () => {
+    const { metrics, records: recs, beats, at, ground, ankle } = session;
     const glb = statSync(resolve(dir, 'rama.glb'));
     const jumps = recs
       .map((r, t) => ({ t, beat: beats[t], from: r.anim.from, to: r.anim.source, blending: r.anim.blending, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), last: r1(recs[t - 1]?.anim.jumpDeg ?? 0), ratio: r1(r.anim.jumpDeg / Math.max(r.anim.naturalDeg, recs[t - 1]?.anim.jumpDeg ?? 0)) }))
@@ -135,5 +142,34 @@ describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => 
     writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.hero.state.action.kind, want: r.hero.want, facing: r.hero.state.facing, pos: at[t], vel: r.vel, anim: r.anim, sole: (['l', 'r'] as const).map((f) => r.anim.feet[f].at[1] - ankle - ground(r.anim.feet[f].at[0], r.anim.feet[f].at[2])) })) }));
     console.log(JSON.stringify(report, null, 1));
     expect(recs.length).toBe(SCRIPT.reduce((n, b) => n + b.ticks, 0));
+  });
+
+  it.skipIf(!present)(`keeps planted feet within ${GATES.slideMaxCm} cm (p95 ${GATES.slideP95Cm} cm) through locomotion, and reports the acts' contacts beside it`, () => {
+    const s = session.metrics.footSlideCm;
+    console.log(`${name} foot slide cm: ${JSON.stringify(s)}; slack steps ${session.metrics.footSteps}`);
+    expect(s.loco.contacts).toBeGreaterThan(20);
+    expect(s.loco.max).toBeLessThanOrEqual(GATES.slideMaxCm);
+    expect(s.loco.p95).toBeLessThanOrEqual(GATES.slideP95Cm);
+  });
+
+  it.skipIf(!present)(`never moves a body joint more than ${GATES.jumpRatio}x the motion its clips and the screen already show`, () => {
+    const j = session.metrics.poseJumpDeg;
+    console.log(`${name} pose jump: ${JSON.stringify(j)}`);
+    expect(j.blendTicks).toBeGreaterThan(100);
+    expect(j.worstRatio).toBeLessThanOrEqual(GATES.jumpRatio);
+  });
+
+  it.skipIf(!present)(`answers every input within ${GATES.inputTicks} tick`, () => {
+    const i = session.metrics.inputToMotion;
+    console.log(`${name} input to motion: ${JSON.stringify(i)}`);
+    expect(i.samples).toBeGreaterThanOrEqual(6);
+    expect(i.max).toBeLessThanOrEqual(GATES.inputTicks);
+  });
+
+  it.skipIf(!present)(`leans as its acceleration asks, within ${GATES.leanRmsDeg} deg RMS and ${GATES.leanLagTicks} ticks of lag`, () => {
+    const l = session.metrics.lean;
+    console.log(`${name} lean: ${JSON.stringify(l)}`);
+    expect(l.rmsErrorDeg).toBeLessThanOrEqual(GATES.leanRmsDeg);
+    expect(l.lagTicks).toBeLessThanOrEqual(GATES.leanLagTicks);
   });
 });
