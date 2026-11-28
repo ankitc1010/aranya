@@ -115,7 +115,7 @@ const CHARACTERS = [
 ];
 
 /** The slice's bar for the body, on the driver's script (FRAME.md, the AAA bar; sim/probe.ts defines each number). */
-const GATES = { slideMaxCm: 5, slideP95Cm: 2, jumpRatio: 1.5, inputTicks: 1, leanRmsDeg: 3, leanLagTicks: 6 };
+const GATES = { slideMaxCm: 5, slideP95Cm: 2, jumpRatio: 1.5, inputTicks: 0, leanRmsDeg: 3, leanLagTicks: 6 };
 
 describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => {
   const present = existsSync(resolve(dir, 'rama.glb')) && existsSync(resolve(dir, 'rama.json'));
@@ -159,7 +159,7 @@ describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => 
     expect(j.worstRatio).toBeLessThanOrEqual(GATES.jumpRatio);
   });
 
-  it.skipIf(!present)(`answers every input within ${GATES.inputTicks} tick`, () => {
+  it.skipIf(!present)(`answers every input within ${GATES.inputTicks} ticks`, () => {
     const i = session.metrics.inputToMotion;
     console.log(`${name} input to motion: ${JSON.stringify(i)}`);
     expect(i.samples).toBeGreaterThanOrEqual(6);

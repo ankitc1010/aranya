@@ -56,7 +56,10 @@ export async function createPhysics(
   const { res, size } = ground;
   const cells = new Float32Array(res * res);
   for (let k = 0; k < res; k += 1) for (let i = 0; i < res; i += 1) cells[i * res + k] = ground.heights[k * res + i]!;
-  world.createCollider(RAPIER.ColliderDesc.heightfield(res - 1, res - 1, cells, { x: size, y: 1, z: size }));
+  // Rapier 0.21 loses a character move, and a vertical ray, that starts exactly on a heightfield vertex, and stage
+  // points (the spawn at the origin among them) sit on whole metres, which are vertices. Shifting the field a fraction
+  // of a millimetre off the grid keeps every such point inside a cell; heights move by well under 0.1 mm.
+  world.createCollider(RAPIER.ColliderDesc.heightfield(res - 1, res - 1, cells, { x: size, y: 1, z: size }).setTranslation(3.1e-4, 0, 1.7e-4));
 
   const owners = new Map<number, number>();
   placements.forEach((p, index) => {
@@ -84,8 +87,7 @@ export async function createPhysics(
   const down = (x: number, z: number, fromY: number) =>
     world.castRayAndGetNormal(new RAPIER.Ray({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }), 1000, true, undefined, undefined, capsule);
   const groundAt = (x: number, z: number, fromY: number) => {
-    // Rapier 0.21 misses a vertical ray that passes exactly through a heightfield vertex; a hair off it hits.
-    const hit = down(x, z, fromY) ?? down(x + 1e-4, z + 7e-5, fromY);
+    const hit = down(x, z, fromY);
     if (hit === null) return null;
     return { y: fromY - hit.timeOfImpact, normal: [hit.normal.x, hit.normal.y, hit.normal.z] as Vec3 };
   };
