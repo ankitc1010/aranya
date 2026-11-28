@@ -1,0 +1,20 @@
+{
+  "name": "aranya-engine-bench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "for p in three babylon playcanvas rapier; do PAGE=$p vite build || exit 1; done; mkdir -p dist/assets && cp assets/RobotExpressive.glb dist/assets/",
+    "preview": "vite preview --outDir dist --port 4290 --strictPort --host 127.0.0.1",
+    "sizes": "node tools/sizes.mjs",
+    "bench": "node tools/run.mjs"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.38.0",
+    "@babylonjs/loaders": "9.38.0",
+    "@babylonjs/materials": "9.38.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "playcanvas": "2.24.3",
+    "three": "0.170.0"
+  },
+  "devDependencies": { "vite": "8.4.0" }
+}
