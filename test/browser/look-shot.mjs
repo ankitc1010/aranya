@@ -1,4 +1,4 @@
-// Screenshots of look.html at the phone sizes. Usage: node test/browser/look-shot.mjs [port] [yaw]
+// Screenshots of look.html at the phone sizes. Usage: node test/browser/look-shot.mjs [port] [yaw] [tag] [query, e.g. clip=bow_draw&t=0.25&face=shout]
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const port = process.argv[2] ?? '5202';
 const yaw = process.argv[3] ?? '0.6';
 const tag = process.argv[4] ?? '';
+const query = process.argv[5] ? `&${process.argv[5]}` : '';
 const sizes = [[844, 390], [932, 430], [667, 375]];
 mkdirSync(join(root, 'out', 'shots'), { recursive: true });
 
@@ -17,7 +18,7 @@ try {
   await chrome.page.send('Runtime.enable');
   for (const [w, h] of sizes) {
     await phone(chrome.page, { width: w, height: h, dpr: 3 });
-    await chrome.page.send('Page.navigate', { url: `http://localhost:${port}/look.html?still=${yaw}&manual` });
+    await chrome.page.send('Page.navigate', { url: `http://localhost:${port}/look.html?still=${yaw}&manual${query}` });
     for (let i = 0; i < 300; i += 1) {
       if (await chrome.page.js('window.__ready === true').catch(() => false)) break;
       await sleep(200);

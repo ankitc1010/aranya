@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import lights from '../look/lights.json';
 import type { Character } from '../sim/character';
 import type { Frame } from '../sim/game';
 import type { Cue, PropPose } from '../sim/mechanic';
 import { createPose } from '../sim/pose';
 import { seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
-import { countGpu, framebufferBytes, shadowMapBytes, type ObjectLike, type TextureLike } from './gpu';
+import { filmLook } from './film';
+import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
+import { loadHero } from './hero';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
 import { createSky, updateSky } from './sky';
@@ -19,9 +19,10 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
  * the camera and every prop's pose arrive in `Frame`s. Skinning is the one animation feature it uses, which is why
  * the engine bakeoff can replace this folder without touching src/sim.
  *
- * The hero: GLTFLoader parses the same .glb bytes the simulation read. Its skeleton's bones are the skin's joints in
- * skin order, the order `Joint` indexes; at load it checks the names match `character.rig.names` one by one and
- * refuses to start if they do not.
+ * The hero (hero.ts): GLTFLoader parses the same .glb bytes the simulation read. Its skeleton's bones are the skin's
+ * joints in skin order, the order `Joint` indexes; at load it checks the names match `character.rig.names` one by one
+ * and refuses to start if they do not. It is shaded as the film shades it (toon.ts `filmMaterials`), and shows the
+ * expression `Frame.hero.face` names.
  */
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
@@ -36,6 +37,8 @@ export interface RenderStats {
   readonly triangles: number;
   /** Textures (with mips) plus geometry buffers we uploaded, in bytes: the browser does not report GPU memory. */
   readonly gpuBytes: number;
+  /** The hero's own share of `gpuBytes`: his textures, geometry, morph and bone textures and bow string. */
+  readonly heroBytes: number;
 }
 
 /** Shadow map side in texels, and the half-width in metres of the box around the hero it covers. */
@@ -57,58 +60,6 @@ function placementMatrix(p: Placement, tilt: readonly [number, number], lift: nu
 }
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
-
-interface HeroRig {
-  readonly root: THREE.Group;
-  readonly bones: readonly THREE.Bone[];
-}
-
-async function loadHero(glb: ArrayBuffer, character: Character, light: FilmLight, scene: THREE.Scene, textures: Set<TextureLike>): Promise<HeroRig> {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.parseAsync(glb.slice(0), '');
-  let skinned: THREE.SkinnedMesh | undefined;
-  gltf.scene.traverse((o) => {
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh && !skinned) skinned = o as THREE.SkinnedMesh;
-  });
-  if (!skinned) throw new Error('hero glb has no skinned mesh');
-  const mesh = skinned;
-  const bones = mesh.skeleton.bones;
-  const names = character.rig.names;
-  if (bones.length !== names.length) throw new Error(`hero skeleton has ${bones.length} bones, the character's rig ${names.length}`);
-  for (let i = 0; i < names.length; i += 1) {
-    if (bones[i]!.name !== names[i]) throw new Error(`hero bone ${i} is "${bones[i]!.name}" in the glb but "${names[i]}" in the rig`);
-  }
-
-  const src = mesh.material as THREE.MeshStandardMaterial;
-  const base = src.map;
-  const shade = src.aoMap;
-  if (base) base.colorSpace = THREE.SRGBColorSpace;
-  if (shade) shade.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [base, shade]) if (t) { t.anisotropy = 4; textures.add(t); }
-  const palette = character.look.palette[src.name];
-  const finite = (c: readonly number[] | undefined): c is readonly [number, number, number] => !!c && c.length === 3 && c.every(Number.isFinite);
-  const flat = !base
-    ? {
-        base: finite(palette?.base) ? palette.base : ([src.color.r, src.color.g, src.color.b] as const),
-        shade: finite(palette?.shade) ? palette.shade : ([src.color.r * 0.5, src.color.g * 0.55, src.color.b * 0.75] as const),
-      }
-    : {};
-  const toon = toonMaterial(light, base ? { map: base, ...(shade ? { shadeMap: shade } : {}) } : flat);
-  src.dispose();
-  mesh.material = toon;
-  mesh.geometry.morphAttributes = {};
-  mesh.updateMorphTargets();
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  const hull = inkHull(mesh, light);
-  mesh.parent!.add(hull);
-
-  const root = new THREE.Group();
-  root.add(gltf.scene);
-  scene.add(root);
-  return { root, bones };
-}
 
 /** One draw per prop kind: instanced, with a welded ink hull beside it where the kind is inked. */
 function buildProps(world: { readonly placements: readonly Placement[] }, light: FilmLight, scene: THREE.Scene, casters: ReadonlySet<string>): { slots: Map<number, Slot>; meshes: THREE.Object3D[] } {
@@ -188,13 +139,7 @@ export async function createRenderer(
   scene.matrixWorldAutoUpdate = false;
   const extraTextures = new Set<TextureLike>();
 
-  const sun = new THREE.DirectionalLight(0xffffff, 1);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(SHADOW.size, SHADOW.size);
-  Object.assign(sun.shadow.camera, { left: -SHADOW.half, right: SHADOW.half, top: SHADOW.half, bottom: -SHADOW.half, near: 1, far: SHADOW.distance * 2 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.03;
+  const sun = createSun();
   scene.add(sun, sun.target);
 
   const groundMap = groundTexture(stage, GROUND_TEXELS);
@@ -228,9 +173,10 @@ export async function createRenderer(
   flash.frustumCulled = false;
   scene.add(flash);
 
-  const heroRig = await loadHero(hero.glb, hero.character, light, scene, extraTextures);
-  const joints = heroRig.bones.length;
-  const pose = createPose(joints);
+  const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
+  scene.add(heroView.root);
+  for (const t of heroView.textures) extraTextures.add(t);
+  const pose = createPose(hero.character.rig.names.length);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
   let fovY = -1;
@@ -280,20 +226,13 @@ export async function createRenderer(
 
       const { prev, cur } = frames;
       lerpPose(prev.hero.pose, cur.hero.pose, alpha, pose);
-      const s0 = prev.hero.pose.scl, s1 = cur.hero.pose.scl;
-      for (let j = 0; j < joints; j += 1) {
-        const b = heroRig.bones[j]!;
-        b.quaternion.set(pose.rot[j * 4]!, pose.rot[j * 4 + 1]!, pose.rot[j * 4 + 2]!, pose.rot[j * 4 + 3]!);
-        b.position.set(pose.pos[j * 3]!, pose.pos[j * 3 + 1]!, pose.pos[j * 3 + 2]!);
-        // A gear bone at scale 0 is a hidden prop: its vertices collapse onto the bone.
-        const k = j * 3;
-        b.scale.set(s0[k]! + (s1[k]! - s0[k]!) * alpha, s0[k + 1]! + (s1[k + 1]! - s0[k + 1]!) * alpha, s0[k + 2]! + (s1[k + 2]! - s0[k + 2]!) * alpha);
-      }
+      heroView.setPose(pose);
+      heroView.setFace(cur.hero.face);
       lerpVec3(prev.hero.pos, cur.hero.pos, alpha, hp);
-      heroRig.root.position.set(hp[0], hp[1], hp[2]);
-      heroRig.root.rotation.y = lerpYaw(prev.hero.yaw, cur.hero.yaw, alpha);
-      heroRig.root.updateMatrix();
-      heroRig.root.updateMatrixWorld(true);
+      heroView.root.position.set(hp[0], hp[1], hp[2]);
+      heroView.root.rotation.y = lerpYaw(prev.hero.yaw, cur.hero.yaw, alpha);
+      heroView.root.updateMatrix();
+      heroView.root.updateMatrixWorld(true);
 
       poseProps(frames, alpha);
 
@@ -320,6 +259,7 @@ export async function createRenderer(
       }
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+      heroView.update(camera, shared.res.value.y);
 
       const k = (now - flashAt) / FLASH_MS;
       flash.visible = k >= 0 && k < 1;
@@ -330,11 +270,7 @@ export async function createRenderer(
         flash.matrixWorld.copy(flash.matrix);
       }
 
-      const centre = snapToTexel([hp[0], hp[1] + 0.9, hp[2]], light.key, (SHADOW.half * 2) / SHADOW.size);
-      sun.target.position.set(centre[0], centre[1], centre[2]);
-      sun.position.set(centre[0] + light.key[0] * SHADOW.distance, centre[1] + light.key[1] * SHADOW.distance, centre[2] + light.key[2] * SHADOW.distance);
-      sun.target.updateMatrixWorld();
-      sun.updateMatrixWorld();
+      aimSun(sun, light, [hp[0], hp[1] + 0.9, hp[2]]);
 
       updateToonView(light, camera);
       updateSky(sky, camera);
@@ -355,10 +291,14 @@ export async function createRenderer(
       const count = countGpu(objects, extraTextures);
       const buf = gl.getDrawingBufferSize(new THREE.Vector2());
       const samples = gl.getContext().getContextAttributes()?.antialias ? 4 : 1;
+      const maxTex = gl.capabilities.maxTextureSize;
+      const geometries = new Set(objects.flatMap((o) => (o.geometry ? [o.geometry as GeometryLike] : [])));
+      const morphs = [...geometries].reduce((n, g) => n + morphTextureBytes(g, maxTex), 0);
       return {
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
-        gpuBytes: count.geometry + count.textures + shadowMapBytes(SHADOW.size) + framebufferBytes(buf.x, buf.y, samples),
+        gpuBytes: count.geometry + count.textures + morphs + shadowMapBytes(SHADOW.size) + framebufferBytes(buf.x, buf.y, samples),
+        heroBytes: heroView.bytes(maxTex),
       };
     },
   };
@@ -366,3 +306,24 @@ export async function createRenderer(
 }
 
 const AXIS_X = new THREE.Vector3();
+
+/** The key light: white at intensity 1, so a toon material reads only its shadow factor from it. */
+export function createSun(): THREE.DirectionalLight {
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(SHADOW.size, SHADOW.size);
+  Object.assign(sun.shadow.camera, { left: -SHADOW.half, right: SHADOW.half, top: SHADOW.half, bottom: -SHADOW.half, near: 1, far: SHADOW.distance * 2 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  return sun;
+}
+
+/** Centres the shadow box on `at`, snapped to whole texels, with the sun up the key direction from it. */
+export function aimSun(sun: THREE.DirectionalLight, light: FilmLight, at: readonly [number, number, number]): void {
+  const centre = snapToTexel(at, light.key, (SHADOW.half * 2) / SHADOW.size);
+  sun.target.position.set(centre[0], centre[1], centre[2]);
+  sun.position.set(centre[0] + light.key[0] * SHADOW.distance, centre[1] + light.key[1] * SHADOW.distance, centre[2] + light.key[2] * SHADOW.distance);
+  sun.target.updateMatrixWorld();
+  sun.updateMatrixWorld();
+}

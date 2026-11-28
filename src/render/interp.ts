@@ -1,11 +1,14 @@
 import { nlerpAt, type Pose } from '../sim/pose';
 import { wrapAngle, type Radians, type Vec3 } from '../sim/math';
 
-/** out = a toward b by `w`, per joint (nlerp, shortest arc) for rotations and linear for translations. */
+/** out = a toward b by `w`, per joint (nlerp, shortest arc) for rotations and linear for translations and scales. */
 export function lerpPose(a: Pose, b: Pose, w: number, out: Pose): void {
   const joints = a.rot.length / 4;
   for (let j = 0; j < joints; j += 1) nlerpAt(a.rot, j * 4, b.rot, j * 4, w, out.rot, j * 4);
-  for (let k = 0; k < a.pos.length; k += 1) out.pos[k] = a.pos[k]! + (b.pos[k]! - a.pos[k]!) * w;
+  for (let k = 0; k < a.pos.length; k += 1) {
+    out.pos[k] = a.pos[k]! + (b.pos[k]! - a.pos[k]!) * w;
+    out.scl[k] = a.scl[k]! + (b.scl[k]! - a.scl[k]!) * w;
+  }
 }
 
 /** The shortest-arc lerp of two yaws. */
