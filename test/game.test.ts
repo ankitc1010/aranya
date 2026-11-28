@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/sim/input', async (orig) => (await import('./hero-input')).byTable(await orig()));
 
 /** The animator lands from another worker. This stand-in records what the game drives it with and numbers its pose. */
 const body = vi.hoisted(() => ({ drives: [] as import('../src/sim/anim/animator').AnimDrive[] }));

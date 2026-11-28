@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../src/sim/input', async (orig) => (await import('./hero-input')).byTable(await orig()));
 
 import { createProbe, type TickRecord } from '../src/sim/probe';
 import { initHero, type Action, type HeroEvent } from '../src/sim/hero';

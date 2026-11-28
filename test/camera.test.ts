@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../src/sim/input', async (orig) => (await import('./hero-input')).byTable(await orig()));
 
 import { CAMERA, initCamera, stepCamera, viewOf, type CameraRig, type CameraSubject, type CameraView } from '../src/sim/camera';
 import { DT, wrapAngle, type Vec3 } from '../src/sim/math';

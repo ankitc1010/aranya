@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('../src/sim/input', async (orig) => (await import('./hero-input')).byTable(await orig()));
 
 import ram from '../src/heroes/ram';
 import { defineHero, initHero, resolveHero, stepHero, type HeroState, type HeroStep, type ResolvedHero, type Strike } from '../src/sim/hero';
