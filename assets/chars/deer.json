@@ -1,0 +1,1033 @@
+{
+ "id": "deer",
+ "film": {
+  "figure": "chars.deer.DEER",
+  "bindPose": "deer.STAND"
+ },
+ "metresPerFilmUnit": 0.11290322580645161,
+ "heightM": 1.5144,
+ "floorM": -0.0148,
+ "skeleton": {
+  "bones": [
+   "root",
+   "pelvis",
+   "spine",
+   "chest",
+   "neck_1",
+   "neck_2",
+   "head",
+   "ear_L",
+   "ear_R",
+   "tail_1",
+   "tail_2",
+   "humerus_FL",
+   "radius_FL",
+   "cannon_FL",
+   "pastern_FL",
+   "humerus_FR",
+   "radius_FR",
+   "cannon_FR",
+   "pastern_FR",
+   "femur_HL",
+   "tibia_HL",
+   "cannon_HL",
+   "pastern_HL",
+   "femur_HR",
+   "tibia_HR",
+   "cannon_HR",
+   "pastern_HR"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   6,
+   1,
+   9,
+   3,
+   11,
+   12,
+   13,
+   3,
+   15,
+   16,
+   17,
+   1,
+   19,
+   20,
+   21,
+   1,
+   23,
+   24,
+   25
+  ],
+  "roles": {
+   "root": "root",
+   "hips": "pelvis",
+   "spine": "spine",
+   "chest": "chest",
+   "neck": "neck_1",
+   "head": "head",
+   "ear_L": "ear_L",
+   "ear_R": "ear_R",
+   "tail": "tail_1",
+   "humerus_FL": "humerus_FL",
+   "radius_FL": "radius_FL",
+   "cannon_FL": "cannon_FL",
+   "pastern_FL": "pastern_FL",
+   "humerus_FR": "humerus_FR",
+   "radius_FR": "radius_FR",
+   "cannon_FR": "cannon_FR",
+   "pastern_FR": "pastern_FR",
+   "femur_HL": "femur_HL",
+   "tibia_HL": "tibia_HL",
+   "cannon_HL": "cannon_HL",
+   "pastern_HL": "pastern_HL",
+   "femur_HR": "femur_HR",
+   "tibia_HR": "tibia_HR",
+   "cannon_HR": "cannon_HR",
+   "pastern_HR": "pastern_HR"
+  }
+ },
+ "clips": {
+  "idle": {
+   "seconds": 4.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "the archive's idle: STAND to ALERT and back by QPose.mix; its 4 drawings at 3 fps (1.33 s) slowed to 4 s",
+   "frames": 241,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [],
+   "feet": {
+    "FL": {
+     "intervals": []
+    },
+    "FR": {
+     "intervals": []
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "alert": {
+   "seconds": 0.4,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "STAND to ALERT by QPose.mix (the archive held ALERT as one drawing)",
+   "frames": 25,
+   "face": "wide",
+   "events": {},
+   "translatedBones": [],
+   "feet": {
+    "FL": {
+     "intervals": []
+    },
+    "FR": {
+     "intervals": []
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "graze": {
+   "seconds": 4.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "the archive's graze: graze(.6 + .4 sin), its 4 drawings at 3 fps slowed to 4 s",
+   "frames": 241,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "humerus_FL",
+    "humerus_FR"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": [
+      [
+       0.5167,
+       1.4833
+      ]
+     ]
+    },
+    "FR": {
+     "intervals": [
+      [
+       0.5167,
+       1.4833
+      ]
+     ]
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       4.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "walk": {
+   "seconds": 0.3667,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.step, the four-beat walk, at shots/c1.py's rate (2.05 cycles in 18 frames at 24 fps); hooves planted",
+   "frames": 23,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "humerus_FL",
+    "humerus_FR"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": []
+    },
+    "FR": {
+     "intervals": []
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.2167
+      ],
+      [
+       0.3667,
+       0.3667
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.0333
+      ],
+      [
+       0.1833,
+       0.3667
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.2167
+      ],
+      [
+       0.3667,
+       0.3667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0333
+      ],
+      [
+       0.1833,
+       0.3667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.142,
+   "stride": 0.4181,
+   "maxPlantedSlideCm": 0.02
+  },
+  "run": {
+   "seconds": 0.6667,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.run, the bounding gallop, at the archive's rate (8 drawings at 12 fps); hooves planted",
+   "frames": 41,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "chest",
+    "humerus_FL",
+    "humerus_FR"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": [
+      [
+       0.35,
+       0.4167
+      ]
+     ]
+    },
+    "FR": {
+     "intervals": [
+      [
+       0.3833,
+       0.45
+      ]
+     ]
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.6667,
+       0.6667
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0167,
+       0.15
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.6667,
+       0.6667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0167,
+       0.15
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 3.5971,
+   "stride": 2.3981,
+   "maxPlantedSlideCm": 0.02
+  },
+  "leap": {
+   "seconds": 0.8333,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.leap at the archive's rate (10 drawings at 12 fps), kept in place: its 26 units of travel are in rootSpeedCurve; hooves planted against that travel",
+   "frames": 51,
+   "face": "wide",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "chest",
+    "humerus_FL",
+    "humerus_FR"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": [
+      [
+       0.0167,
+       0.1
+      ],
+      [
+       0.65,
+       0.6833
+      ]
+     ]
+    },
+    "FR": {
+     "intervals": [
+      [
+       0.0167,
+       0.1
+      ],
+      [
+       0.65,
+       0.7
+      ]
+     ]
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0833,
+       0.2
+      ],
+      [
+       0.6833,
+       0.75
+      ],
+      [
+       0.8333,
+       0.8333
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0833,
+       0.2167
+      ],
+      [
+       0.7,
+       0.7667
+      ],
+      [
+       0.8333,
+       0.8333
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0833,
+       0.2
+      ],
+      [
+       0.6833,
+       0.75
+      ],
+      [
+       0.8333,
+       0.8333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.0833,
+       0.2167
+      ],
+      [
+       0.7,
+       0.7667
+      ],
+      [
+       0.8333,
+       0.8333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 3.4496,
+   "stride": null,
+   "maxPlantedSlideCm": 0.06,
+   "rootSpeedCurve": [
+    -0.3984,
+    -0.4939,
+    -0.5269,
+    -0.4939,
+    -0.3951,
+    -0.2305,
+    0.0115,
+    1.0091,
+    1.6558,
+    1.9759,
+    4.4095,
+    5.7999,
+    6.1108,
+    5.3609,
+    5.5067,
+    5.6437,
+    5.7536,
+    5.8364,
+    5.8921,
+    5.9207,
+    5.9222,
+    5.8966,
+    5.8438,
+    5.764,
+    5.6571,
+    5.5276,
+    5.7105,
+    5.8341,
+    5.8938,
+    5.8896,
+    5.8216,
+    5.6897,
+    5.4939,
+    5.2342,
+    4.9107,
+    4.5233,
+    4.072,
+    3.5634,
+    3.4606,
+    3.2028,
+    2.7835,
+    2.2027,
+    1.4673,
+    1.2207,
+    1.0306,
+    0.8902,
+    0.7992,
+    0.7579,
+    0.7662,
+    0.824,
+    0.9282
+   ]
+  },
+  "struck": {
+   "seconds": 0.8,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.struck at the archive's rate (8 drawings at 10 fps), burning as the archive burnt it: burn = min(1, 1.3 t)",
+   "frames": 49,
+   "face": "wide",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "chest",
+    "humerus_FL",
+    "humerus_FR"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": [
+      [
+       0.7667,
+       0.8
+      ]
+     ]
+    },
+    "FR": {
+     "intervals": [
+      [
+       0.7,
+       0.8
+      ]
+     ]
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 19.45,
+   "rootSpeedCurve": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "burn": [
+    0.0,
+    0.0271,
+    0.0542,
+    0.0812,
+    0.1083,
+    0.1354,
+    0.1625,
+    0.1896,
+    0.2167,
+    0.2437,
+    0.2708,
+    0.2979,
+    0.325,
+    0.3521,
+    0.3792,
+    0.4062,
+    0.4333,
+    0.4604,
+    0.4875,
+    0.5146,
+    0.5417,
+    0.5688,
+    0.5958,
+    0.6229,
+    0.65,
+    0.6771,
+    0.7042,
+    0.7313,
+    0.7583,
+    0.7854,
+    0.8125,
+    0.8396,
+    0.8667,
+    0.8938,
+    0.9208,
+    0.9479,
+    0.975,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  "look_l": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.look(1): STAND to the head turned to the watcher on its left",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "chest"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": []
+    },
+    "FR": {
+     "intervals": []
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.05
+  },
+  "look_r": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "deer.look(-1): STAND to the head turned to the watcher on its right",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "pelvis",
+    "spine",
+    "chest"
+   ],
+   "feet": {
+    "FL": {
+     "intervals": []
+    },
+    "FR": {
+     "intervals": []
+    },
+    "HL": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "HR": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.05
+  }
+ },
+ "material": {
+  "base": "texture \"base\": rgb film base colour (sRGB), alpha film ambient occlusion",
+  "shade": "texture \"shade\": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend",
+  "color0": "COLOR_0: r film ink weight (outline strength), g face decal mask, b film burn threshold nz (deer.glsl surf, 0..1 at the bind pose)",
+  "classes": {
+   "1": "matte (skin, cloth, stone)",
+   "2": "gold leaf",
+   "3": "gem",
+   "4": "emissive",
+   "5": "hair or fur",
+   "6": "flat painted",
+   "7": "dark steel",
+   "8": "silk or wet"
+  },
+  "burn": {
+   "uniforms": "burn 0..1, burnAt (xyz in metres, w 1 to burn from that point outward, 0 for all at once), dark 0..1",
+   "threshold": "th = .93 * (burnAt.w > .5 ? mix(nz, clamp(|p - burnAt.xyz| / (7.5 * metresPerFilmUnit), 0, 1), .62) : nz) + .05, nz = COLOR_0.b",
+   "edge": "e = th - 1.03 * burn; discard if e < 0; e < .035: class 4 (emissive), base = mix((3.2, 1.5, .35), (1.6, .28, .03), e / .035) linear, no ink; e < .10: k = smoothstep(.10, .035, e), base *= mix(1, (.22, .10, .06), k), shadow *= 1 - .8 k",
+   "dark": "base = mix(base, (.04, .02, .03), dark); shadow = mix(shadow, (.02, .01, .015), dark); class 1 where dark > .5",
+   "note": "the film evaluates its noise at the posed point, so its pattern slides over the moving body; here it is fixed to the body at the bind pose",
+   "unread": 0
+  }
+ },
+ "face": {
+  "texture": "face",
+  "grid": [
+   4,
+   4
+  ],
+  "cellPx": 128,
+  "cells": {
+   "neutral": 0,
+   "blink": 1,
+   "half": 2,
+   "wide": 3,
+   "glow": 4,
+   "look_fwd": 5,
+   "look_back": 6
+  },
+  "uv": "TEXCOORD_1: 0..1 across the decal, v down; outside it (-1), no decal",
+  "blend": "deer.glsl: where decal.a * mask > .35 the decal replaces base (shadow = decal.rgb * shadowTint), flat painted (class 6), ink .25; elsewhere no decal",
+  "shadowTint": [
+   0.62,
+   0.55,
+   0.62
+  ],
+  "flatAbove": 0.35
+ },
+ "palette": {
+  "1": {
+   "base": "#fff0c8",
+   "shadow": "#8a4a1a",
+   "cls": 2
+  },
+  "2": {
+   "base": "#fff8ea",
+   "shadow": "#c8a89a",
+   "cls": 1
+  },
+  "3": {
+   "base": "#ffffff",
+   "shadow": "#805030",
+   "cls": 2
+  },
+  "4": {
+   "base": "#d81838",
+   "shadow": "#54081c",
+   "cls": 3
+  },
+  "5": {
+   "base": "#12a074",
+   "shadow": "#063a34",
+   "cls": 3
+  },
+  "6": {
+   "base": "#f6f4ff",
+   "shadow": "#a8a2c8",
+   "cls": 8
+  },
+  "7": {
+   "base": "#2e1c18",
+   "shadow": "#120a0c",
+   "cls": 7
+  },
+  "8": {
+   "base": "#ffe9b4",
+   "shadow": "#8a5a2a",
+   "cls": 2
+  },
+  "9": {
+   "base": "#e89a86",
+   "shadow": "#9a4a4a",
+   "cls": 1
+  },
+  "10": {
+   "base": "#1a0e12",
+   "shadow": "#0a0508",
+   "cls": 8
+  },
+  "11": {
+   "base": "#2456c8",
+   "shadow": "#0c1c5a",
+   "cls": 3
+  }
+ },
+ "feetNote": "four hooves, each with its own key (FL FR HL HR); feet.L and feet.R are the hind pair (HL, HR), which carry the weight and the push and are what a camera behind the deer sees land",
+ "budget": {
+  "triangles": 11000,
+  "vertices": 7969,
+  "bones": 27,
+  "textures": {
+   "base": [
+    1024,
+    1024
+   ],
+   "shade": [
+    1024,
+    1024
+   ],
+   "face": [
+    512,
+    512
+   ]
+  },
+  "materialVariants": null,
+  "atlasCoverage": 0.519,
+  "glbBytes": 1417616,
+  "unpackedBytes": 2207724,
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
+  "sdfTriangles": 11000,
+  "meshTriangles": {},
+  "mcTriangles": 451570,
+  "grid": [
+   168,
+   478,
+   391
+  ]
+ }
+}
