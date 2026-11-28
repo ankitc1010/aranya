@@ -10,13 +10,17 @@ import { withSidecarRules } from './standin';
  * Dev-only harness: the clearing and the hero without the game. The hero stands at the spawn and turns slowly, with a
  * camera close behind and a little above him. `?still=<radians>` freezes the turn for screenshots, `?game` sizes the
  * canvas to the game's centre 60%, `?manual` leaves the drawing to the caller, `?clip=<name>&t=<seconds>` poses him
- * from a clip (rest pose without), and `?face=<expression>` sets his face.
+ * from a clip (rest pose without), `?face=<expression>` sets his face, and `?proof` hands the page to proof.ts.
  * Reads public/chars/rama.glb and rama.json, which belong to the seam worker and are never committed here.
  */
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const [glb, sidecar] = await Promise.all([fetch('chars/rama.glb').then((r) => r.arrayBuffer()), fetch('chars/rama.json').then((r) => r.json() as Promise<unknown>)]);
+  if (params.has('proof')) {
+    await (await import('./proof')).proofPage(canvas, glb, sidecar);
+    return;
+  }
   const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
   const character: Character = { ...parsed.value, look: withSidecarRules(parsed.value.look, sidecar) };
