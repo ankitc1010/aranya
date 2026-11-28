@@ -21,7 +21,10 @@ interface Rec {
 const MOVE: Action = { kind: 'move', sprint: false };
 
 function record(tick: number, r: Rec = {}): TickRecord {
-  const foot = (f: [number, boolean] | undefined) => ({ at: [f?.[0] ?? 0, 0, 0] as Vec3, planted: f?.[1] ?? false });
+  const foot = (f: [number, boolean] | undefined) => {
+    const at: Vec3 = [f?.[0] ?? 0, 0, 0];
+    return { at, source: at, planted: f?.[1] ?? false, locked: f?.[1] ?? false };
+  };
   return {
     input: input(tick, r.pad),
     wish: r.wish ?? [0, 0],

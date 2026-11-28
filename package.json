@@ -8,7 +8,9 @@
     "build": "npm run check && vite build",
     "check": "tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "seam": "vitest run test/seam",
+    "drive": "node test/browser/drive.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
