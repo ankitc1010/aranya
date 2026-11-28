@@ -119,7 +119,7 @@ def build(cid, spec):
         ts, caps, Us, G, args = sample(spec, m, rig, keep, soles); c = AN.clip(m, rig, G, ts, unit, bind_t); clips.append(c)
         prof = spec['speed'](m) if spec.get('speed') else None; profile = [prof(min(u, 1.)) for u in AN.frames(m)[1]] if prof else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
-                            face=(face.get('clipFace', {}).get(m.name, 'neutral') if face else None), events=m.events, translatedBones=[rig.bones[b].name for b in c.trans])
+                            face=(face.get('clipFace', {}).get(m.name, 'neutral') if face else None), events=m.events, translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant)
         if soles is not None:
             feet = {sd: [spec['sole'](g, rig, soles, sd) - [0, soles['floor'], 0] for g in G] for sd in spec['feet']}
             ct = AN.contacts(m, feet, ts, unit, profile); a, b = spec['planted']
@@ -127,6 +127,8 @@ def build(cid, spec):
         elif prof: meta[m.name].update(rootSpeed=round(float(np.mean(profile)), 4), rootSpeedCurve=[round(float(x), 4) for x in profile])
         if spec.get('clip_extra'): meta[m.name].update(spec['clip_extra'](m, AN.frames(m)[1]))
         meta[m.name].update(m.link)
+        # a figure that never touches the ground still gives the keys the runtime parses for every clip: no contacts, no stride
+        for k, v in (('feet', dict(L=dict(intervals=[]), R=dict(intervals=[]))), ('rootSpeed', 0.), ('stride', None)): meta[m.name].setdefault(k, v)
 
     J4 = np.argsort(-wall, 1)[:, :4]; W4 = np.take_along_axis(wall, J4, 1); W4 /= W4.sum(1, keepdims=True); J4[W4 == 0] = 0
     ink = np.concatenate([S['ink'], np.concatenate([np.full(len(keep[n]['P']), keep[n]['ink']) for n in names]) if names else np.zeros(0)])

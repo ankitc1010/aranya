@@ -162,6 +162,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -201,6 +202,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -249,6 +251,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -289,6 +292,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -333,6 +337,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -377,6 +382,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -460,6 +466,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -539,6 +546,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -624,6 +632,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -711,6 +720,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -798,6 +808,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -836,6 +847,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -877,6 +889,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -918,6 +931,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -961,6 +975,7 @@
     "bow_nock",
     "arrow"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -1179,6 +1194,10 @@
    565,
    115
   ],
+  "surfaceErrorUnits": {
+   "mean": 0.00364,
+   "p95": 0.01033
+  },
   "quiverTriangles": 700,
   "bowTriangles": 909,
   "bow_drawnTriangles": 658,

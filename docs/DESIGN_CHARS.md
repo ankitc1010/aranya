@@ -10,7 +10,7 @@ The owner's film draws every character by ray-marching signed distance functions
 
 | Choice | Result | Kept |
 | --- | --- | --- |
-| Marching cubes on a .03-unit grid of `map()`, then quadric decimation (`fast_simplification`) | Grid .3 s, marching cubes .4 s, 556k triangles; at 15k triangles the surface sits .0027 units (.3 mm) off the SDF on average, .0078 at p95 | yes |
+| Marching cubes on a .03-unit grid of `map()`, then quadric decimation (`fast_simplification`) | Grid .3 s, marching cubes .4 s, 556k triangles; Ram's 14k-triangle body sits .0036 units (.4 mm) off the film's surface on average and .010 (1.2 mm) at p95, sampled on its faces (`budget.surfaceErrorUnits` in each sidecar) | yes |
 | The same at 8k and 30k triangles | .0040 and .0018 mean | 14k body + 2.5k gear chosen |
 | Dual contouring | not built: the decimated marching-cubes error is already under a millimetre, and dual contouring's gain is sharp edges the film's smooth unions do not have | no |
 
@@ -121,7 +121,7 @@ The string (.028 units, under a pixel at game size) is not meshed. Its ends ride
 
 | Item | Ram | Why |
 | --- | --- | --- |
-| Triangles | 16,507 (body 14,000, quiver 700, two bows about 900 each, arrow 240) | Under the 20k hero ceiling; the surface error is .3 mm at this count |
+| Triangles | 16,507 (body 14,000, quiver 700, two bows about 900 each, arrow 240) | Under the 20k hero ceiling; the body's surface error is .4 mm mean, 1.2 mm p95 at this count |
 | Draw calls | 1 (plus the runtime's ink pass) | One mesh, one material |
 | Bones | 55 | three.js skins through a bone texture, so there is no uniform limit |
 | Textures | base 1024², shade 1024², face 1024² (12 cells of 256²) | At about 460 texels per metre, Ram 200 px tall on a 390 px screen samples the 256 mip; the 1024 level serves close-ups |
@@ -166,3 +166,11 @@ Two delegates baked the rest of the cast on this pipeline (`docs/CAST_RECIPE.md`
   - The deer has four planted hooves (`feet.FL/FR/HL/HR`). `feet.L/R` is the hind pair.
   - Its `burn` is a per-vertex threshold in COLOR_0.b, read from deer.glsl, so it costs no extra bytes.
 - **The Pushpaka** keeps 24k triangles, because at 12k the hamsa's head and the finials go and IoU falls from .932/.924 to .872/.854. It ships only Ravana's mood, the one the Aranya story shows. Dropping the benign mood took it from 4.77 to 2.46 MB.
+
+## Reading the sidecar
+
+- **`clips.<name>.planted`** says whether the bake planted that clip's feet. `maxPlantedSlideCm` measures the slide only where it is true. On falls, the spin and the deer's collapse, the film's feet travel by design (20 to 230 cm), so the value there is a measurement, not a defect.
+- **`rootSpeed`** is signed metres per second along the figure's facing. A soldier's fall reads -0.8 to -1.0, because he topples backward. `rootSpeedCurve` gives the speed per frame where it varies: run_start, run_stop and the deer's leap.
+- **Flying figures.** Jatayu and the Pushpaka never touch the ground. Every clip still carries `feet.L/R.intervals` (empty), `rootSpeed` 0 and `stride` null.
+- **Roles follow the body.** Humans name `foot_L` and `foot_R`. The deer's roles are its own: a pelvis, a neck chain, and four legs ending in hooves. It plants `feet.L/R` as its hind pair and gives all four in `feet.FL/FR/HL/HR`. A runtime that looks up humanoid roles on a creature has to map them.
+- **Determinism.** `bake/rebake_check.sh` rebakes every character, fails if any GLB or sidecar differs from the committed one, and validates them all.

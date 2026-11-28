@@ -150,6 +150,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -185,6 +186,7 @@
     "hips",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -229,6 +231,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -265,6 +268,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -305,6 +309,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -345,6 +350,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -424,6 +430,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -499,6 +506,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -580,6 +588,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -663,6 +672,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -746,6 +756,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -780,6 +791,7 @@
    "translatedBones": [
     "hips"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -818,6 +830,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -889,6 +902,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -960,6 +974,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -1219,6 +1234,10 @@
    565,
    115
   ],
+  "surfaceErrorUnits": {
+   "mean": 0.00364,
+   "p95": 0.01033
+  },
   "quiverTriangles": 700,
   "bow_slungTriangles": 909,
   "swordTriangles": 700

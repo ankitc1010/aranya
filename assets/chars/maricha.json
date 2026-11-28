@@ -143,6 +143,7 @@
     "hips",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -178,6 +179,7 @@
     "hips",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -264,6 +266,7 @@
     "hips",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -464,6 +467,10 @@
    482,
    618,
    148
-  ]
+  ],
+  "surfaceErrorUnits": {
+   "mean": 0.00538,
+   "p95": 0.01492
+  }
  }
 }

@@ -144,6 +144,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -180,6 +181,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -218,6 +220,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -287,6 +290,7 @@
     "chest",
     "head"
    ],
+   "planted": true,
    "feet": {
     "L": {
      "intervals": [
@@ -366,6 +370,7 @@
     "chest",
     "head"
    ],
+   "planted": false,
    "feet": {
     "L": {
      "intervals": [
@@ -545,6 +550,10 @@
    561,
    562,
    215
-  ]
+  ],
+  "surfaceErrorUnits": {
+   "mean": 0.00562,
+   "p95": 0.01715
+  }
  }
 }

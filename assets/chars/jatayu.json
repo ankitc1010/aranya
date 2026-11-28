@@ -237,7 +237,18 @@
     "stub0_L",
     "stub1_L",
     "stub2_L"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "flap": {
    "seconds": 0.5,
@@ -295,7 +306,18 @@
     "tail3",
     "tail4",
     "tail5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "dive": {
    "seconds": 0.5,
@@ -357,7 +379,18 @@
     "tail3",
     "tail4",
     "tail5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "brake": {
    "seconds": 0.25,
@@ -419,7 +452,18 @@
     "tail3",
     "tail4",
     "tail5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "strike": {
    "seconds": 0.6,
@@ -481,7 +525,18 @@
     "tail3",
     "tail4",
     "tail5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "wing_lost": {
    "seconds": 0.7,
@@ -538,7 +593,18 @@
     "tail3",
     "tail4",
     "tail5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   },
   "lying": {
    "seconds": 3.9333,
@@ -601,8 +667,19 @@
     "tail4",
     "tail5"
    ],
+   "planted": false,
    "groundM": -0.2597,
-   "groundNote": "jatayu.lying: the film puts his origin about 2.3 units above the ground"
+   "groundNote": "jatayu.lying: the film puts his origin about 2.3 units above the ground",
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   }
  },
  "material": {
@@ -781,6 +858,10 @@
    505,
    632
   ],
+  "surfaceErrorUnits": {
+   "mean": 0.00901,
+   "p95": 0.02296
+  },
   "meshFitRmsCm": {
    "ruff": {
     "mean": 0.27,

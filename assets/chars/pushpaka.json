@@ -156,7 +156,18 @@
     "streamer_3_3",
     "streamer_3_4",
     "streamer_3_5"
-   ]
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": []
+    },
+    "R": {
+     "intervals": []
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null
   }
  },
  "material": {
@@ -291,6 +302,10 @@
    232,
    352
   ],
+  "surfaceErrorUnits": {
+   "mean": 0.00746,
+   "p95": 0.02928
+  },
   "meshFitRmsCm": {
    "pennon_0": {
     "mean": 1.12,

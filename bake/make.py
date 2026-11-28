@@ -45,7 +45,9 @@ def surface(probe, U, tx, tris, region=((-9., -1, -6), (9., 19, 6)), grid=GRID):
     Vg = probe.grid(U, bmin, grid, dims, tx); v, f, _, _ = marching_cubes(Vg, ISO, spacing=(grid,) * 3); v += bmin
     V, F = fast_simplification.simplify(v, f, target_count=tris)
     V = probe.project(U, V, tx, level=ISO).astype(np.float64)
-    return V, F.astype(np.int64), dict(mcTriangles=len(f), grid=list(dims))
+    rng = np.random.default_rng(0); k = rng.integers(0, len(F), 100000); b = rng.dirichlet((1, 1, 1), 100000)
+    e = np.abs(probe.dist(U, (V[F[k]] * b[:, :, None]).sum(1), tx)[0] - ISO)     # how far the decimated surface lies from the film's, sampled on its faces
+    return V, F.astype(np.int64), dict(mcTriangles=len(f), grid=list(dims), surfaceErrorUnits=dict(mean=round(float(e.mean()), 5), p95=round(float(np.percentile(e, 95)), 5)))
 
 
 def jaw_morph(probe, fig, bind, V, tx):
@@ -129,7 +131,7 @@ def build(cid, spec):
         prof = [m.speed(min(u, 1.)) * ref for u in AN.frames(m)[1]] if m.speed else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
                             face=next((k for k, f in exprs.items() if f == (m.face or Face())), 'neutral'), events=m.events,
-                            translatedBones=[rig.bones[b].name for b in c.trans], **AN.contacts(m, feet, ts, K, prof))
+                            translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant, **AN.contacts(m, feet, ts, K, prof))
         meta[m.name].update(m.link)
         if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
         for k in (m.curves(0.) if m.curves else {}): meta[m.name][k] = [round(float(m.curves(min(u, 1.))[k]), 4) for u in AN.frames(m)[1]]
