@@ -28,13 +28,13 @@ export function createInertializer(joints: number): Inertializer {
   //   x_j = log(q)                                                         offset as a rotation vector, rad
   //   v_j = log(shown[j] * conj(shownPrev[j])) / dt - log(next[j] * conj(nextPrev[j])) / dt
   //                                                                         what was shown's angular velocity minus the new source's
-  //   hips translation: x_h = shown.hips - next.hips, v_h likewise from the two previous ticks.
+  //   translations: x_t = shown.pos - next.pos per joint (most are rest offsets and stay 0), v_t likewise.
   //   A transition while an offset is alive measures from `shown`, which already includes it, so offsets never stack.
   //
   // apply, per joint and component (a critically damped spring decaying to zero, Holden's "dead blending" form):
   //   y = 2 ln2 / halflife; e = exp(-y dt)
   //   j1 = v + x y;  x = e (x + j1 dt);  v = e (v - j1 y dt)
-  //   out.rot[j] = exp(x_j) * source.rot[j];  out.hips = source.hips + x_h
+  //   out.rot[j] = exp(x_j) * source.rot[j];  out.pos[j] = source.pos[j] + x_t[j]
   //   alive = max |x| > 1e-4 rad or max |v| > 1e-3; when not alive the loop is skipped and source is copied.
   throw new Error('not implemented');
 }

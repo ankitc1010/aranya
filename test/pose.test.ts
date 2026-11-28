@@ -22,7 +22,7 @@ function clip(frames: number[][], loop: boolean): Clip {
   const rot = new Float32Array(frames.flat());
   const n = frames.length;
   return {
-    name: 't', frames: n, duration: loop ? n / 60 : (n - 1) / 60, loop, rot, hips: new Float32Array(n * 3),
+    name: 't', frames: n, duration: loop ? n / 60 : (n - 1) / 60, loop, rot, pos: new Float32Array(n * (rot.length / n / 4) * 3),
     travel: new Float32Array(n), turn: new Float32Array(n), speed: 0, stride: null, maxStepDeg: 0, phase0: 0,
     contacts: { l: [], r: [] }, events: {},
   };
@@ -45,9 +45,9 @@ describe('pose', () => {
     const turned = [0, 0, s, s, 0, 0, 0, 1, 0, 0, 0, 1];
     const c = clip([id, turned], true);
     const out = createPose(3);
-    sampleClip(rig, c, 1.5 / 60, out);
+    sampleClip(c, 1.5 / 60, out);
     expect(out.rot[2]!).toBeCloseTo(Math.sin(Math.PI / 8), 5);
-    sampleClip(rig, c, 2 / 60, out);
+    sampleClip(c, 2 / 60, out);
     expect(out.rot[3]!).toBeCloseTo(1, 5);
   });
 

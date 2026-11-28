@@ -1,14 +1,14 @@
 import { defineHero } from '../sim/hero';
 
 /**
- * Ram. Until C1 delivers, public/chars/ram.glb and ram.json are the placeholder, baked to the same seam with its
- * clips renamed to these names (source and licence in public/chars/CREDITS.md). Swapping Ram in is replacing
- * those two files; this one does not change.
+ * Ram. Until C1 delivers, public/chars/rama.glb and rama.json are the placeholder, baked by tools/placeholder to the
+ * sidecar shape C1's bake writes (C1 names Ram `rama`). Swapping Ram in is copying C1's two files over them; this
+ * file does not change.
  *
  * A tap of A draws and looses. A dash cuts the draw anywhere and the release once the arrow has gone.
  */
 export default defineHero({
-  file: 'ram',
+  file: 'rama',
   clips: {
     bow_draw: { need: 'required' },
     bow_release: { need: 'required' },

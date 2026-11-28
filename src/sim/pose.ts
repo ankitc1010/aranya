@@ -34,10 +34,10 @@ export function copyPose(from: Pose, to: Pose): void {
 }
 
 /**
- * Samples `clip` at `t` into `out`: two 60 Hz frames and one nlerp per joint, wrapping on loops and clamping
- * otherwise. Writes every rotation and the hips' translation; other translations keep what `out` holds.
+ * Samples `clip` at `t` into `out`: two 60 Hz frames, one nlerp and one lerp per joint, wrapping on loops and clamping
+ * otherwise. Writes every joint's rotation and translation.
  */
-export function sampleClip(rig: Rig, clip: Clip, t: Seconds, out: Pose): void {
+export function sampleClip(clip: Clip, t: Seconds, out: Pose): void {
   const n = clip.frames;
   let f: number;
   if (clip.loop) {
@@ -55,8 +55,9 @@ export function sampleClip(rig: Rig, clip: Clip, t: Seconds, out: Pose): void {
   for (let j = 0; j < joints; j += 1) {
     nlerpAt(r, o0 + j * 4, r, o1 + j * 4, w, out.rot, j * 4);
   }
-  const h = rig.hips * 3;
-  for (let k = 0; k < 3; k += 1) out.pos[h + k] = clip.hips[i0 * 3 + k]! + (clip.hips[i1 * 3 + k]! - clip.hips[i0 * 3 + k]!) * w;
+  const p = clip.pos;
+  const p0 = i0 * joints * 3, p1 = i1 * joints * 3;
+  for (let k = 0; k < joints * 3; k += 1) out.pos[k] = p[p0 + k]! + (p[p1 + k]! - p[p0 + k]!) * w;
 }
 
 /** out = a toward b by w, per joint, shortest arc. `out` may alias `a` or `b`. */

@@ -130,8 +130,12 @@ export interface Clip {
   readonly loop: boolean;
   /** frames × joints × 4 local rotations. Joints the clip leaves alone hold their rest rotation. */
   readonly rot: Float32Array;
-  /** frames × 3 hips translation, with the travel and turn lifted out into `travel` and `turn`. */
-  readonly hips: Float32Array;
+  /**
+   * frames × joints × 3 local translations. C1's clips translate more than the hips (chest, head, upper arms: the
+   * sidecar's `translatedBones`); joints a clip leaves alone hold their rest offsets. The hips' travel and turn are
+   * lifted out into `travel` and `turn`.
+   */
+  readonly pos: Float32Array;
   /** Cumulative root distance along the clip's forward per frame, metres. Distance matching reads it. */
   readonly travel: Float32Array;
   /** Cumulative root yaw per frame, radians. Angle matching reads it. */
@@ -197,7 +201,7 @@ export type Parsed<T> =
  */
 export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar: unknown, heroClips: N): Promise<Parsed<Character<N>>> {
   // TODO root extraction for `baked` clips: low-pass the hips' XZ path (0.25 s window); the smooth part becomes
-  // travel (projected on the clip's mean heading) and turn (its heading), the residue stays in `hips` so the sway
+  // travel (projected on the clip's mean heading) and turn (its heading), the residue stays in `pos` so the sway
   // survives. `in_place` clips get travel = root_speed_mps * t and turn = 0.
   throw new Error('not implemented');
 }
