@@ -27,8 +27,6 @@ export type Reach =
 export interface AttackStep<C extends string> {
   readonly clip: C | CoreClip;
   readonly rate?: number;
-  /** The body's blend halflife into this step; the animator's act default when absent. */
-  readonly blend?: Seconds;
   /** When the hit is tested, once. Null for a step that only winds up. */
   readonly active: Moment | null;
   readonly reach?: Reach;
@@ -206,7 +204,6 @@ export interface ResolvedHero {
   readonly attack: readonly {
     readonly clip: Clip;
     readonly rate: number;
-    readonly blend: Seconds | undefined;
     readonly length: Seconds;
     readonly active: Seconds | null;
     readonly reach: Reach | null;
@@ -262,7 +259,6 @@ export function resolveHero<C extends string>(def: HeroDef<C>, ch: Character<Her
       return {
         clip,
         rate: s.rate ?? 1,
-        blend: s.blend,
         length: clip.duration,
         active: s.active === null ? null : at(s.active, clip, where),
         reach: s.reach ?? null,
@@ -541,7 +537,7 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
       const st = def.attack[a.step]!;
       want = moveVelocity(m, ground, [0, 0], 0, s.facing, aloft);
       faceGoal = w.look !== null ? Math.atan2(w.look[0] - w.pos[0], w.look[2] - w.pos[2]) : push > CENTRED ? heading : null;
-      act = st.blend === undefined ? { clip: st.clip, t: a.t, id: a.id } : { clip: st.clip, t: a.t, id: a.id, blend: st.blend };
+      act = { clip: st.clip, t: a.t, id: a.id };
       if (!a.hit && st.active !== null && st.reach !== null && a.t >= st.active - EPS) {
         hit = aim(st.reach, w, def, faceGoal ?? s.facing);
         a = { ...a, hit: true };

@@ -15,8 +15,7 @@ export default defineHero({
   },
   dash: { distance: 4.2, duration: 0.3, iframes: [0.02, 0.22], cooldown: 0.12 },
   attack: [
-    // The arm comes up over the draw's third of a second, so the body takes a tenth to blend into it, not a dash's twentieth.
-    { clip: 'bow_draw', blend: 0.1, active: null, dashCancel: [0, 'end'], moveCancel: 'end', next: { on: 'auto' } },
+    { clip: 'bow_draw', active: null, dashCancel: [0, 'end'], moveCancel: 'end', next: { on: 'auto' } },
     {
       clip: 'bow_release',
       active: { event: 'release' },

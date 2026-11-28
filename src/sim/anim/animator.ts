@@ -61,8 +61,6 @@ export interface ActClip {
    * and falls on a ballistic arc over that time and plants no foot.
    */
   readonly flight?: Seconds;
-  /** The blend halflife into the act; BLEND_HALFLIFE.act when absent. A slow wind-up can take longer than a dash. */
-  readonly blend?: Seconds;
 }
 
 export interface AnimSample {
@@ -125,6 +123,19 @@ const CYCLE: Loco = { kind: 'cycle' };
  * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
  */
 const NATURAL_FLOOR_DEG = 0.25;
+/**
+ * The shortest halflife that blends away an offset of `offsetDeg` without a leap: a critically damped offset's speed
+ * changes by y² · x · dt² on its first tick, and that is held to SETTLE_SHARE of the motion the clips allow
+ * (`naturalDeg` a tick). A small offset blends at the kind's own halflife; a large one into a slow clip takes longer.
+ */
+function settleHalflife(offsetDeg: number, naturalDeg: number, dt: Seconds): Seconds {
+  if (offsetDeg <= 0) return 0;
+  const y = Math.sqrt((SETTLE_SHARE * Math.max(naturalDeg, NATURAL_FLOOR_DEG)) / (offsetDeg * dt * dt));
+  return (2 * Math.LN2) / y;
+}
+
+const SETTLE_SHARE = 0.4;
+
 /** A flight's body is in the air once the arc has lifted it this far, metres. */
 const AIR_LIFT = 0.03;
 /** A blend whose largest body-joint offset is under this no longer shows the source it left. */
@@ -185,7 +196,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
         actT = d.act.t;
         landing = d.act.flight === undefined ? null : d.act.clip;
         loco = CYCLE;
-        halflife = d.act.blend ?? BLEND_HALFLIFE.act;
+        halflife = BLEND_HALFLIFE.act;
       } else {
         if (landing !== null) landFrom(gait, landing, table);
         landing = null;
@@ -205,7 +216,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
         copyPose(src, shown);
       } else if (changed) {
         sampleMix(mix, 1, dt, srcPrev, scratch);
-        inert.transition(shown, shownPrev, src, srcPrev, halflife, dt);
+        inert.transition(shown, shownPrev, src, srcPrev, Math.max(halflife, settleHalflife(maxJointAngle(shown, src, rig.body), Math.max(naturalOf(mix), playing), dt)), dt);
         carried = playing;
       }
       const t = shownPrev;
