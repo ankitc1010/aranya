@@ -35,16 +35,32 @@ export const STICK = {
   thumbFull: 0.75,
 } as const;
 
+const NAMES = Object.keys(BUTTONS) as readonly Button[];
+const BIT = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Readonly<Record<Button, number>>;
+const VERB_BITS = new Map<Verb, number>();
+for (const n of NAMES) {
+  const verb = BUTTONS[n].verb;
+  if (verb !== null) VERB_BITS.set(verb, (VERB_BITS.get(verb) ?? 0) | BIT[n]);
+}
+const KEY_BUTTON = new Map<string, Button>();
+const PAD_BUTTON = new Map<number, Button>();
+for (const n of NAMES) {
+  for (const k of BUTTONS[n].keys as readonly string[]) KEY_BUTTON.set(k, n);
+  for (const i of BUTTONS[n].pad as readonly number[]) PAD_BUTTON.set(i, n);
+}
+
 /** Buttons as a bitmask; bit i is the i-th key of BUTTONS. */
 export type ButtonSet = number & { readonly __buttonSet: unique symbol };
 
+const NONE = 0 as ButtonSet;
+
 export function has(set: ButtonSet, b: Button): boolean {
-  throw new Error('not implemented');
+  return (set & BIT[b]) !== 0;
 }
 
 /** Whether any button bound to `verb` is in `set`. */
 export function hasVerb(set: ButtonSet, verb: Verb): boolean {
-  throw new Error('not implemented');
+  return (set & (VERB_BITS.get(verb) ?? 0)) !== 0;
 }
 
 /** What the simulation reads each tick, and all it knows of devices. */
@@ -54,9 +70,11 @@ export interface InputFrame {
   readonly stick: Vec2;
   /** Analog camera orbit from a right stick, -1..1. L and R held orbit at full rate through `held`. */
   readonly look: number;
+  /** Down at the end of the tick, plus any button tapped inside it, so a sub-tick tap is held for one tick. */
   readonly held: ButtonSet;
   /** Went down since the previous frame. A tap that went down and up inside one tick is still here. */
   readonly pressed: ButtonSet;
+  /** Held in the previous frame and not in this one. */
   readonly released: ButtonSet;
 }
 
@@ -76,29 +94,86 @@ export interface Latch {
   frame(tick: number): InputFrame;
 }
 
+const DEVICES: readonly Device[] = ['touch', 'keys', 'pad'];
+const ZERO: Vec2 = [0, 0];
+
 export function createLatch(): Latch {
-  throw new Error('not implemented');
+  const holds: Record<Device, number> = { touch: 0, keys: 0, pad: 0 };
+  const sticks: Record<Device, Vec2> = { touch: ZERO, keys: ZERO, pad: ZERO };
+  const looks: Record<Device, number> = { touch: 0, keys: 0, pad: 0 };
+  let down = 0;
+  let reported = 0;
+  const live = () => holds.touch | holds.keys | holds.pad;
+
+  return {
+    press(device, b) {
+      const before = live();
+      holds[device] |= BIT[b];
+      if ((before & BIT[b]) === 0) down |= BIT[b];
+    },
+    release(device, b) {
+      holds[device] &= ~BIT[b];
+    },
+    stick(device, v) {
+      sticks[device] = v;
+    },
+    look(device, v) {
+      looks[device] = v;
+    },
+    frame(tick) {
+      const held = live() | down;
+      const frame: InputFrame = {
+        tick,
+        stick: longest(DEVICES.map((d) => sticks[d])),
+        look: DEVICES.map((d) => looks[d]).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0),
+        held: held as ButtonSet,
+        pressed: down as ButtonSet,
+        released: (reported & ~held) as ButtonSet,
+      };
+      reported = held;
+      down = 0;
+      return frame;
+    },
+  };
+}
+
+function longest(vs: readonly Vec2[]): Vec2 {
+  let best = ZERO;
+  for (const v of vs) if (Math.hypot(v[0], v[1]) > Math.hypot(best[0], best[1])) best = v;
+  return best;
 }
 
 export function buttonOfKey(code: string): Button | null {
-  throw new Error('not implemented');
+  return KEY_BUTTON.get(code) ?? null;
 }
 
 export function buttonOfPad(index: number): Button | null {
-  throw new Error('not implemented');
+  return PAD_BUTTON.get(index) ?? null;
+}
+
+/** Radial deadzone with the live range rescaled so the edge of the deadzone reads 0 and `full` reads 1. */
+function radial(x: number, z: number, full: number): Vec2 {
+  const m = Math.min(1, Math.hypot(x, z) / full);
+  if (m < STICK.deadzone) return ZERO;
+  const gain = (m - STICK.deadzone) / (1 - STICK.deadzone);
+  const len = Math.hypot(x, z);
+  return [(x / len) * gain + 0, (z / len) * gain + 0];
 }
 
 /** Thumb offset in CSS px from the D-pad's centre (screen y grows down) to a stick (z forward): radial deadzone, full at `thumbFull`. */
 export function stickOfThumb(dx: number, dy: number, radius: number): Vec2 {
-  throw new Error('not implemented');
+  return radial(dx, -dy, radius * STICK.thumbFull);
 }
 
 /** Four keys to a stick; diagonals have length 1. */
 export function stickOfKeys(up: boolean, down: boolean, left: boolean, right: boolean): Vec2 {
-  throw new Error('not implemented');
+  const x = Number(right) - Number(left);
+  const z = Number(up) - Number(down);
+  const len = Math.hypot(x, z);
+  return len === 0 ? ZERO : [x / len + 0, z / len + 0];
 }
 
-/** Pad axes to a stick: radial deadzone, rescaled so the rim still reads 1. */
+/** Pad axes (y grows down, as the Gamepad API reports it) to a stick: radial deadzone, rescaled so the rim still reads 1. */
 export function stickOfAxes(x: number, y: number): Vec2 {
-  throw new Error('not implemented');
+  return radial(x, -y, 1);
 }
