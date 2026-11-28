@@ -20,14 +20,18 @@ const dir = (a) => v3(a).normalize();
 
 const skinVS = `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 attribute vec2 uv1;
 varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw;
 void main(){
-  #include <skinbase_vertex>
-  #include <begin_vertex>
   #include <beginnormal_vertex>
+  #include <morphinstance_vertex>
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
   #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
   vUv = uv; vUv1 = uv1; vC = color;
   vN = normalize(mat3(modelMatrix) * objectNormal);
@@ -87,13 +91,17 @@ void main(){
 
 const inkVS = `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 uniform float px; uniform vec2 res;
 void main(){
-  #include <skinbase_vertex>
-  #include <begin_vertex>
   #include <beginnormal_vertex>
+  #include <morphinstance_vertex>
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
   #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
   vec4 cp = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
   vec3 vn = normalize(normalMatrix * objectNormal);
@@ -118,7 +126,7 @@ const inkMat = new THREE.ShaderMaterial({
   vertexShader: inkVS, fragmentShader: inkFS, vertexColors: true, side: THREE.BackSide,
   uniforms: { px: { value: L.ink * cfg.h / 1080 }, res: { value: new THREE.Vector2(cfg.w, cfg.h) }, inkCol: { value: v3(L.inkCol) } },
 });
-const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const white = new THREE.ShaderMaterial({ vertexShader: skinVS, fragmentShader: 'void main(){ gl_FragColor = vec4(1.); }', vertexColors: true, side: THREE.DoubleSide });
 
 let body; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) body = o; });
 body.material = toon; body.frustumCulled = false;
@@ -145,8 +153,14 @@ const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));
   for (const [row, mask] of [[1, false], [0, true]]) {
     renderer.setViewport(i * cfg.w, row * cfg.h, cfg.w, cfg.h); renderer.setScissor(i * cfg.w, row * cfg.h, cfg.w, cfg.h);
-    ink.visible = !mask; strLine.visible = !mask; scene.overrideMaterial = mask ? white : null; renderer.render(scene, cam);
+    ink.visible = !mask; strLine.visible = !mask; body.material = mask ? white : toon; renderer.render(scene, cam);
   }
 }); };
-renderAll(); await new Promise(requestAnimationFrame); renderAll(); await new Promise(requestAnimationFrame);   // a first pass may meet programs still compiling
+// A pass can come back with a viewport left empty (seen one run in two while programs compile): read every viewport back, redraw until all hold pixels.
+const gl = renderer.getContext();
+const filled = (x, y) => { const px = new Uint8Array(cfg.w * cfg.h * 4); gl.readPixels(x, y, cfg.w, cfg.h, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let k = 3; k < px.length; k += 4) if (px[k]) return true; return false; };
+const covered = () => shots.every((c, i) => filled(i * cfg.w, 0) && filled(i * cfg.w, cfg.h));
+let tries = 0;
+do { renderAll(); await new Promise(requestAnimationFrame); tries++; } while (!covered() && tries < 8);
+if (!covered()) throw new Error('a viewport stayed empty after 8 passes');
 document.title = 'done';
