@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 bake/out/
 *.log
@@ -6,3 +6,4 @@ bake/out/
 out/
 todo.md
 proto/
+.dev.pid
