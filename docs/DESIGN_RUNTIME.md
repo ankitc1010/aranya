@@ -244,6 +244,44 @@ Integration (orchestrator):
 - Test fixtures and mocks written before a neighbour landed were moved onto the real code once it did: the hero tests read the shell's `hasVerb`, the anim tests the seam's `planted()`.
 - `test/play.test.ts` plays the touch driver's script on the real game in Node and breaks the probe's numbers down by action and tick. Its first run found that dash contacts, a 7g reversal skid and a 5g swerve produced the large slide and lean numbers, and that C1's prop bones popped the pose-jump measure.
 
+Tune and fidelity (after Ram was swapped in):
+
+- The probe's definitions are written in `src/sim/probe.ts`'s header and gate what a player sees: walking and running contacts are gated, contacts that touch a dash, an attack or a hurt are reported separately, the pose jump is measured over body joints (C1's prop bones are skipped), and lean is judged against clamp(atan(a_lat/g), the lean limit) from the push of his own feet (source: tune worker).
+- The hero's sideways and braking pushes are capped at 2.5 g (braking floor 1 g); a 180 degree reversal is a planted pivot on the stop clip of about 0.4 s; the dash is an airborne lunge on a ballistic arc with the landing foot pinned; each blend's halflife grows with the gap it closes (source: tune worker, measured).
+- `Clip.scl` and `Pose.scl` carry C1's per-joint xyz scale, so props hide and show; `Clip.locksFeet` is the sidecar's `planted`, and a clip that says false gets no world locks; `Clip.face` names its expression and the animator puts it in `Frame.hero.face` (source: C1's sidecar rules, via the coordinator).
+- `Look` carries `face.alphaRamp`, `material`, `string` (the bow string) and `metresPerFilmUnit`, read once by the seam; `src/render/standin.ts` reads them only for C1's non-human cast in the proof harness (source: orchestrator, after the fidelity worker found the game's Ram had no string).
+- The renderer draws Ram with C1's proof shader logic: base and shade textures, the film class by texelFetch, eight class branches, the face atlas through TEXCOORD_1, the jaw morph, the bow string as two inked ribbons (source: fidelity worker).
+- The physics heightfield sits a fraction of a millimetre off the grid, because Rapier 0.21 loses a move or a ray that starts exactly on a vertex and the spawn sits on one; that removed a one-tick delay on the first push (source: tune worker found it, orchestrator fixed it at its cause).
+
+
+## Measurements
+
+All on this desktop (RTX 2060 SUPER, Chrome headless through ANGLE on Vulkan), measured in JS. The CPU throttle stands in for a phone's CPU; nothing here measures a phone's GPU.
+
+Animation, from `test/browser/drive.mjs` pressing only the on-screen touch controls at 844x390 on the production build, with C1's final Ram (two runs, identical to two decimals unless shown):
+
+| Measure | Gate | First integrated run | Final |
+| --- | --- | --- | --- |
+| Foot slide while planted, walking and running, max / p95 | 5 / 2 cm | 96.8 / 70.7 cm (every contact, dashes included) | 1.57 / 1.56 cm over 36 contacts |
+| Foot slide, dash contacts | reported | counted above | 1.34 to 1.50 cm |
+| Foot slide, attack contacts | reported | counted above | 33 to 35 cm (a dash cancelling the bow draw; open) |
+| Largest pose jump in a blend, worst ratio to the clips' own motion | 1.5 | 5.69 | 1.08 |
+| Ticks from input to motion, max over 8 inputs | 0 | 1 | 0 |
+| Lean against lateral acceleration, RMS error / lag | 3 deg / 6 ticks | 12.7 deg / 6 ticks | 1.83 deg / 3 ticks, gain 1.1, 14% of ticks at the lean limit |
+
+Frame and size, same runs, 10 s at 4x CPU throttle:
+
+| Measure | Budget | Placeholder (before the swap) | C1's Ram (final) |
+| --- | --- | --- | --- |
+| Frame interval, median / p95 | 16.7 ms | 16.7 / 16.7 ms | 16.7 / 16.7 to 16.8 ms |
+| Our main-thread work a frame, median / p95 | | 2.1 / 3.1 ms | 2.4 / 3.2 to 3.3 ms |
+| Draw calls | under 120 | 17 | 18 |
+| Triangles | under 250k | 144k | 180k |
+| GPU memory (scene total / hero alone) | under 128 MB | 39.3 MB / not counted | 56.6 MB / 17.6 MB |
+| Download for first play | under 6 MB | 2.36 MB | 3.55 MB |
+
+The interval sits on the display's 60 Hz cap, so the work time is the headroom: about five times at 4x. Fidelity, from `test/browser/proof.mjs` against C1's 18 film stills of Ram: silhouette IoU 0.943 (C1's own three.js render 0.935) and mean colour difference 28.0 (C1's 31.1).
+
 ## Open questions and risks
 
 - Is sprint by holding B through the dash the control the owner wants? The alternative is sprinting after a second of full stick.
