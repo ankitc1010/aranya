@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/character', async (orig) => ({ ...(await orig<typeof import('../src/sim/character')>()), planted: (await import('./fixtures/biped')).plantedRule }));
 import { ANIM, JointOverlap, createAnimator, type AnimTuning } from '../src/sim/anim/animator';
 import { twoBoneIk } from '../src/sim/anim/feet';
+import { mirrorClip } from '../src/sim/anim/locomotion';
 import { MOVE } from '../src/sim/hero';
 import { DT, type Vec2 } from '../src/sim/math';
-import { copyPose, createPose, forward } from '../src/sim/pose';
-import { biped, BONE } from './fixtures/biped';
+import { copyPose, createPose, forward, sampleClip } from '../src/sim/pose';
+import { biped, BONE, plantedRule } from './fixtures/biped';
 import { flat, leanFit, max, measure, p95, scripted, slope, type Script } from './fixtures/drive';
 
 const ch = biped();
@@ -51,6 +52,29 @@ describe('locomotion: stride matching', () => {
       log(`cadenceShare ${s}: ${landings} left landings in ${(r.samples.length / 60).toFixed(2)} s, expected ${want.toFixed(2)} (cycle ${(ch.clips.run.stride! * warp / MOVE.run).toFixed(3)} s against the clip's ${ch.clips.run.duration.toFixed(3)} s)`);
       expect(Math.abs(landings - want)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('the mirrored stop plays the other foot first, with every planted foot still held in place', () => {
+    const stop = ch.clips.run_stop!, m = mirrorClip(stop, ch.rig)!;
+    expect(m.contacts.l).toEqual(stop.contacts.r);
+    const pose = createPose(ch.rig.names.length), model = createPose(ch.rig.names.length);
+    const foot = (clip: typeof stop, f: number, j: number) => {
+      sampleClip(clip, f / 60, pose);
+      forward(ch.rig, pose, model);
+      return [model.pos[j * 3]!, model.pos[j * 3 + 1]!, model.pos[j * 3 + 2]! + clip.travel[f]!];
+    };
+    for (let f = 0; f < stop.frames; f += 1) {
+      const a = foot(stop, f, BONE.foot_L), b = foot(m, f, BONE.foot_R);
+      expect(Math.hypot(a[0]! + b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)).toBeLessThan(1e-4);
+    }
+    let held = 0;
+    for (let f = 1; f < m.frames; f += 1) {
+      if (!plantedRule(m, 'r', (f - 1) / 60) || !plantedRule(m, 'r', f / 60)) continue;
+      const p = foot(m, f, BONE.foot_R), q = foot(m, f - 1, BONE.foot_R);
+      expect(Math.hypot(p[0]! - q[0]!, p[2]! - q[2]!)).toBeLessThan(1e-3);
+      held += 1;
+    }
+    expect(held).toBeGreaterThan(5);
   });
 
   it('walk and run blend in phase: between their speeds the feet still land left, right, left', () => {
@@ -101,9 +125,10 @@ describe('transitions: inertialized, matched, never gating the capsule', () => {
   });
 
   it('a start, a stop and a turn on the spot each report how far the source alone slid its planted feet', () => {
+    const stops = [1.95, 2, 2.05, 2.1, 2.15].map((at) => max(measure(createAnimator(ch), scripted((t) => ({ stick: t < at ? N : Z }), at + 1, flat, ch.clips.dash), Math.round(at * 60)).slideCm));
+    log(`stop, released at five points of one stride: planted slide ${stops.map((x) => x.toFixed(1)).join(', ')} cm`);
     const cases: Record<string, [Script, number, number]> = {
       start: [(t) => ({ stick: t < 0.5 ? Z : N }), 1.1, 30],
-      stop: [(t) => ({ stick: t < 2 ? N : Z }), 3, 120],
       'turn 135 deg': [(t) => ({ stick: t < 0.5 ? Z : [Math.sin(2.36) * 0.3, Math.cos(2.36) * 0.3] }), 1.5, 30],
     };
     for (const [name, [script, seconds, from]] of Object.entries(cases)) {

@@ -117,7 +117,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const rig = ch.rig;
   checkOwnership(rig);
   const joints = rig.names.length;
-  const table = gaits(ch.clips, tuning.loco);
+  const table = gaits(ch.clips, rig, tuning.loco);
   const gait: Gait = { phase: 0, weights: new Float32Array(table.clips.length), idleT: 0 };
   const mix = createMix(ch.clips.idle);
   const contact: Contact = { l: 1, r: 1 };

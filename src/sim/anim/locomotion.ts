@@ -1,5 +1,5 @@
 import { stopDistance, wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
-import { planted, type Character, type Clip } from '../character';
+import { planted, type Character, type Clip, type Rig } from '../character';
 import { blendInto, sampleClip, type Pose } from '../pose';
 import type { AnimDrive } from './animator';
 
@@ -12,7 +12,7 @@ import type { AnimDrive } from './animator';
 export type Loco =
   | { readonly kind: 'cycle' }
   | { readonly kind: 'start'; t: Seconds; readonly from: Vec3 }
-  | { readonly kind: 'stop'; t: Seconds }
+  | { readonly kind: 'stop'; readonly clip: Clip; t: Seconds }
   | { readonly kind: 'turn'; readonly clip: Clip; t: Seconds; readonly fromYaw: Radians; readonly total: Radians };
 
 /** Gait state shared by every cycle clip. Owned by the animator. */
@@ -78,12 +78,13 @@ export interface Gaits {
   readonly warp: number;
   readonly run: Clip;
   readonly start: Clip | null;
-  readonly stop: Clip | null;
+  /** The stop clip and its mirror image, so a stop's next landing is on the foot the cycle lands next. */
+  readonly stop: { readonly clip: Clip; readonly mirror: Clip | null } | null;
   readonly turnL: Clip | null;
   readonly turnR: Clip | null;
 }
 
-export function gaits(clips: Character['clips'], t: LocoTuning): Gaits {
+export function gaits(clips: Character['clips'], rig: Rig, t: LocoTuning): Gaits {
   const ratio = t.runAt / clips.run.speed;
   const list: Clip[] = [clips.idle];
   for (const c of [clips.walk, clips.run, clips.sprint]) {
@@ -92,8 +93,66 @@ export function gaits(clips: Character['clips'], t: LocoTuning): Gaits {
   }
   return {
     clips: list, anchors: Float32Array.from(list, (c) => c.speed * ratio), ratio, warp: ratio ** (1 - t.cadenceShare),
-    run: clips.run, start: clips.run_start, stop: clips.run_stop, turnL: clips.turn_l, turnR: clips.turn_r,
+    run: clips.run, start: clips.run_start, turnL: clips.turn_l, turnR: clips.turn_r,
+    stop: clips.run_stop && { clip: clips.run_stop, mirror: mirrorClip(clips.run_stop, rig) },
   };
+}
+
+/** The foot that lands next in a one-shot after clip time t. */
+function landsAfter(clip: Clip, t: Seconds): 'l' | 'r' {
+  const at = (f: 'l' | 'r') => Math.min(...clip.contacts[f].map(([down]) => (down > t ? down : Infinity)));
+  return at('l') <= at('r') ? 'l' : 'r';
+}
+
+/**
+ * The clip reflected through the character's sagittal plane: each `_L` joint plays its `_R` twin's motion and the
+ * reverse, with rotations (x, y, z, w) -> (x, -y, -z, w) and offsets x -> -x. That is exact when each twin pair's
+ * rest frames are mirror images, which is checked; a joint with no twin whose rest is not symmetric (a prop such
+ * as a bow) keeps its own local motion. Null when the rig has no twins or a pair is not mirror-symmetric.
+ */
+export function mirrorClip(clip: Clip, rig: Rig): Clip | null {
+  const names = rig.names, J = names.length, rest = rig.rest;
+  const twin = names.map((n) => names.indexOf(n.endsWith('_L') ? `${n.slice(0, -2)}_R` : n.endsWith('_R') ? `${n.slice(0, -2)}_L` : n));
+  const mirrors = (j: number, k: number) => {
+    const a = j * 4, b = k * 4;
+    return Math.abs(rest.rot[a]! - rest.rot[b]!) + Math.abs(rest.rot[a + 1]! + rest.rot[b + 1]!) + Math.abs(rest.rot[a + 2]! + rest.rot[b + 2]!) + Math.abs(rest.rot[a + 3]! - rest.rot[b + 3]!) < 1e-3
+      && Math.abs(rest.pos[j * 3]! + rest.pos[k * 3]!) + Math.abs(rest.pos[j * 3 + 1]! - rest.pos[k * 3 + 1]!) + Math.abs(rest.pos[j * 3 + 2]! - rest.pos[k * 3 + 2]!) < 1e-3;
+  };
+  const mirrored = new Uint8Array(J);
+  let pairs = 0;
+  for (let j = 0; j < J; j += 1) {
+    const k = twin[j]!;
+    if (k < 0) return null;
+    if (k !== j) {
+      if (!mirrors(j, k)) return null;
+      pairs += 1;
+    }
+    mirrored[j] = k !== j || mirrors(j, j) ? 1 : 0;
+  }
+  if (pairs === 0) return null;
+  const rot = new Float32Array(clip.rot.length), pos = new Float32Array(clip.pos.length);
+  for (let f = 0; f < clip.frames; f += 1) {
+    for (let j = 0; j < J; j += 1) {
+      const k = mirrored[j] ? twin[j]! : j, s = mirrored[j] ? -1 : 1;
+      const a = (f * J + k) * 4, b = (f * J + j) * 4, p = (f * J + k) * 3, q = (f * J + j) * 3;
+      rot[b] = clip.rot[a]!; rot[b + 1] = s * clip.rot[a + 1]!; rot[b + 2] = s * clip.rot[a + 2]!; rot[b + 3] = clip.rot[a + 3]!;
+      pos[q] = s * clip.pos[p]!; pos[q + 1] = clip.pos[p + 1]!; pos[q + 2] = clip.pos[p + 2]!;
+    }
+  }
+  return { ...clip, name: `${clip.name}~mirror`, rot, pos, turn: clip.turn.map((x) => -x), contacts: { l: clip.contacts.r, r: clip.contacts.l } };
+}
+
+/** Which foot the cycle lands next, from its phase: the left lands at 0, the right at its own landing phase. */
+function nextToLand(gait: Gait, g: Gaits): 'l' | 'r' {
+  const ahead = (u: number) => { const x = u - gait.phase; return x - Math.floor(x); };
+  return ahead(0) <= ahead(landingPhase(g.run, 'r')) ? 'l' : 'r';
+}
+
+function enterStop(gait: Gait, d: AnimDrive, g: Gaits, dt: Seconds): Loco {
+  const { clip, mirror } = g.stop!;
+  const t0 = stopTime(clip, d, g, dt);
+  const pick = mirror && landsAfter(clip, t0) !== nextToLand(gait, g) ? mirror : clip;
+  return { kind: 'stop', clip: pick, t: t0 - dt };
 }
 
 /** One clip at one time with a weight, and how fast its time moved this tick (clip seconds per second). */
@@ -208,7 +267,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
         const from: Vec3 = [d.root.pos[0] - d.root.vel[0] * dt, d.root.pos[1], d.root.pos[2] - d.root.vel[2] * dt];
         return { kind: 'start', t: -dt, from };
       }
-      if (g.stop && !asking(d) && v > t.stopAbove) return { kind: 'stop', t: stopTime(g.stop, d, g, dt) - dt };
+      if (g.stop && !asking(d) && v > t.stopAbove) return enterStop(gait, d, g, dt);
       if (asking(d) && v < t.turnBelow) {
         const off = wrapAngle(headingOf(d) - d.root.facing);
         const clip = off > 0 ? g.turnL : g.turnR;
@@ -217,7 +276,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
       return prev;
     }
     case 'start': {
-      if (!asking(d)) return g.stop && v > t.stopAbove ? { kind: 'stop', t: stopTime(g.stop, d, g, dt) - dt } : CYCLE;
+      if (!asking(d)) return g.stop && v > t.stopAbove ? enterStop(gait, d, g, dt) : CYCLE;
       if (prev.t >= t.startHandOff * g.start!.duration) {
         gait.phase = phaseAfterStart(g.start!, prev.t, g);
         return CYCLE;
@@ -225,7 +284,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
       return prev;
     }
     case 'stop':
-      if (asking(d) || (v < 0.05 && prev.t >= lastLanding(g.stop!))) return CYCLE;
+      if (asking(d) || (v < 0.05 && prev.t >= lastLanding(prev.clip))) return CYCLE;
       return prev;
     case 'turn': {
       const turned = Math.abs(wrapAngle(d.root.facing - prev.fromYaw));
@@ -277,7 +336,7 @@ export function evalLoco(loco: Loco, gait: Gait, d: AnimDrive, g: Gaits, mix: Mi
       return playOne(mix, clip, loco.t, rate, g.warp);
     }
     case 'stop': {
-      const clip = g.stop!;
+      const clip = loco.clip;
       const rate = advance(loco, stopTime(clip, d, g, dt), clip.duration, dt, t);
       return playOne(mix, clip, loco.t, rate, g.warp);
     }
