@@ -81,28 +81,9 @@ const m = await page.evaluate(() => __aranya.metrics());
 // m.footSlideCm, m.poseJumpDeg, m.inputToMotion, m.lean
 ```
 
-**C1's Ram drops in.** C1 replaces `public/chars/ram.glb` and `public/chars/ram.json`, runs `npm test -- seam`, and reloads. No code changes. The seam test parses every pair in `public/chars`, applies the clip policy, and checks the sidecar's gait figures against the motion measured from the clips. The sidecar this design proposes to C1:
+**C1's Ram drops in.** Copy C1's `assets/chars/rama.glb` and `rama.json` over `public/chars/rama.glb` and `rama.json`, run `npm run seam`, and reload. No code changes. The seam test parses every pair in `public/chars`, applies the clip policy, and checks the sidecar's gait figures against the motion measured from the clips' sole vertices.
 
-```json
-{
-  "format": "aranya-character/1",
-  "name": "ram",
-  "height_m": 1.78,
-  "rig": { "hips": "hips", "spine": ["spine", "chest"], "neck": "neck", "head": "head",
-           "leg_l": { "thigh": "thigh.L", "shin": "shin.L", "foot": "foot.L", "toe": "toe.L" },
-           "leg_r": { "thigh": "thigh.R", "shin": "shin.R", "foot": "foot.R", "toe": "toe.R" } },
-  "clips": {
-    "run": { "loop": true, "root_speed_mps": 5.4, "stride_m": 2.7, "root_motion": "in_place",
-             "contacts": { "l": [[0.0, 0.14]], "r": [[0.25, 0.39]] } },
-    "run_stop": { "loop": false, "root_speed_mps": 2.1, "stride_m": null, "root_motion": "baked",
-                  "contacts": { "l": [[0.12, 0.9]], "r": [[0.3, 0.9]] }, "authored": true },
-    "bow_release": { "loop": false, "root_speed_mps": 0, "stride_m": null, "root_motion": "in_place",
-                     "contacts": { "l": [[0, 0.6]], "r": [[0, 0.6]] }, "events": { "release": 0.1 } }
-  },
-  "face": { "material": "face", "image": "face_atlas", "uv_rect": [0, 0, 0.25, 0.5] },
-  "palette": { "skin": { "base": [0.36, 0.52, 0.78], "shade": [0.2, 0.3, 0.55], "ink": [0.05, 0.06, 0.12] } }
-}
-```
+The sidecar is C1's own shape, as its bake writes it (`aranya-chars` `bake/make.py` `build()` and `bake/anim.py` `contacts()`). The arena proposed a schema of its own; by the time the sketch landed C1 had already baked Ram, so the writer's shape became the contract and the placeholder bake (`tools/placeholder/bake.py`) writes the same one. Its load-bearing keys: `heightM`; `skeleton { bones, parents, roles }` with C1's bone names (`hips`, `spine`, `chest`, `neck`, `head`, `thigh_L`, `shin_L`, `foot_L` and the right twins); per clip `seconds`, `loop`, `frames`, `events` (seconds), `feet.L/R.intervals` (seconds), `rootSpeed`, `stride`, `rootSpeedCurve` on starts and stops, `rootYawDeg` on turns, `translatedBones`; `face` (an expression atlas); `palette` by film class; `gear` (the prop bones C1 shows and hides by scale).
 
 A missing clip follows `CORE_CLIPS` in `sim/character.ts`. `idle` and `run` are required, and without them Ram does not load. `walk`, `sprint` and `dash` fall back to `run` at a speed-matched rate. `run_start`, `run_stop`, `turn_l`, `turn_r` and `hurt` are optional, and each row says what its layer does without it. Each fallback and absence is a warning in the dev overlay and in `__aranya.state()`.
 
@@ -113,7 +94,7 @@ A missing clip follows `CORE_CLIPS` in `sim/character.ts`. `idle` and `run` are 
 - `InputFrame` (`sim/input.ts`). A camera-relative stick, an analog orbit value, and `held`, `pressed` and `released` as branded bitmasks over the button table.
 - `Action` (`sim/hero.ts`). A union of `move`, `dash`, `attack` and `hurt`, each with its own clock. The transition table is in the file's header.
 - `Character` (`sim/character.ts`). A `Rig` with joints branded `Joint` (the glb skin's order, which the renderer's bones share), and `Clip`s resampled to 60 Hz into dense arrays, with travel and turn curves lifted out of the hips. Its `clips` type derives from the need table, so a required clip is `Clip` and an optional one is `Clip | null`.
-- `Pose` (`sim/anim/pose.ts`). Two Float32Arrays of local rotations and translations, preallocated and written in place.
+- `Pose` (`sim/pose.ts`). Float32Arrays of local rotations and translations for every joint, preallocated and written in place.
 - `CameraRig` (`sim/camera.ts`). A dozen numbers of spring state.
 - `Frame` (`sim/game.ts`). What the renderer reads: hero root and pose, camera view, prop poses and cues. The game keeps the last two.
 
@@ -234,7 +215,34 @@ These are the gates the measurement driver checks. Each is justified by its line
 
 ## Implementation reconciliation
 
-Empty until Phase D.
+Five workers built the sketch in their own worktrees (seam, anim and hero on Opus, shell and render on Sonnet), and the orchestrator merged each after reading its diff and re-running the suite. Each line is a place where the code differs from the sketch, with its source.
+
+Seam and shared types:
+
+- The sidecar is C1's real shape, not the arena's `SidecarV1` (source: C1's bake had already written `rama.json`). The wire types are private to `sim/character.ts`, and `Look` carries C1's face atlas and class palette.
+- `Pose` lives in `sim/pose.ts`, not `sim/anim/pose.ts`, because the seam's gait audit and the animator both need sampling and forward kinematics (source: orchestrator, before fan-out). `sampleClip` writes every joint.
+- `Clip.pos` holds every joint's translation per frame, because C1's clips translate the chest, head and upper arms as well as the hips.
+- `auditGait` measures contact on the feet's sole vertices, C1's own rule. The sketch's ankle rule read C1's rolling feet 8.6% slow (source: seam worker, measured).
+- `SeamWarning` gains `droppedChannel`, and `GaitDisagreement` uses C1's key names.
+
+Simulation:
+
+- `Frame.hero` gains `action` and `vel`, which the page hook and the driver read (source: shell and hero workers).
+- The hero's velocity law separates steering from speed: `MoveTuning` gains `steerHalflife` and `pivotFrom`. With one damper a 90 degree turn lost 29% of the speed (source: hero worker, measured).
+- On the ground the capsule's vertical velocity is 0 and physics moves it along the slope; the sketch's -2 m/s cost 9% of speed up a 10 degree slope.
+- The camera stores how much of its arm is clear rather than a length, loses `minArm`, looks sideways ahead only, and frames the hero with a 4.6 m arm at pitch -0.24, which puts his feet 78% down the view and the horizon at 26%, as in the owner's reference frames.
+- `createAnimator(ch, tuning)` takes an optional tuning, and `AnimSample.naturalDeg` includes the stride warp and the source left during a blend, floored at 0.25 degrees a tick (source: anim worker).
+- Gait speed is matched by cadence alone on Ram (`cadenceShare` 1): Ram's run already reaches 99.6% of the leg at toe-off, so any stride warp cost reach uphill (source: anim worker, measured on C1's file).
+
+Shell and render:
+
+- Face-button hit areas are the arms of a cross, not squares, so 44 px targets fit the diamond without overlap. The layout needs 660 px of viewport width; 667x375 fits by one pixel.
+- Props are built in code (`render/props.ts`), and `PROP_ART` became `buildPropArt()` with the same `satisfies` check. The film's light is turned half a turn about Y, because the film's camera looks down -Z and the game's camera sits behind a hero facing +Z.
+
+Integration (orchestrator):
+
+- Test fixtures and mocks written before a neighbour landed were moved onto the real code once it did: the hero tests read the shell's `hasVerb`, the anim tests the seam's `planted()`.
+- `test/play.test.ts` plays the touch driver's script on the real game in Node and breaks the probe's numbers down by action and tick. Its first run found that dash contacts, a 7g reversal skid and a 5g swerve produced the large slide and lean numbers, and that C1's prop bones popped the pose-jump measure.
 
 ## Open questions and risks
 
