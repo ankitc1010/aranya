@@ -41,7 +41,8 @@ def png(a):
 
 def surface(probe, U, tx, tris, region=((-9., -1, -6), (9., 19, 6))):
     lo = np.array(region[0], float); h0 = .1; dims = tuple(int(x) for x in np.ceil((np.array(region[1]) - lo) / h0))
-    V0 = probe.grid(U, lo, h0, dims, tx); ix = np.argwhere(V0 < 0); bmin = lo + ix.min(0) * h0 - .3; bmax = lo + ix.max(0) * h0 + .3
+    V0 = probe.grid(U, lo, h0, dims, tx); ix = np.argwhere(V0 < ISO + h0); bmin = lo + ix.min(0) * h0 - .3; bmax = lo + ix.max(0) * h0 + .3
+    if (ix.min(0) == 0).any() or (ix.max(0) == np.array(dims) - 1).any(): raise SystemExit(f'the figure reaches the edge of its search region {region}: it would be cut open')
     dims = tuple(int(x) for x in np.ceil((bmax - bmin) / GRID) + 1)
     Vg = probe.grid(U, bmin, GRID, dims, tx); v, f, _, _ = marching_cubes(Vg, ISO, spacing=(GRID,) * 3); v += bmin
     V, F = fast_simplification.simplify(v, f, target_count=tris)
@@ -99,7 +100,7 @@ def build(cid, spec):
     ns, ink = S['ns'], S['ink']; parts = [dict(probe=probe, U=U0, texs=tx, M=np.eye(4), lo=0, hi=len(V))]; nbody = len(V)
     jaw = jaw_morph(probe, fig, bind, V, tx) if fig.human else None
     for part in (gear.parts() if gear else []):                  # each prop meshed in its own space, set on its bone's bind
-        pp = Probe(part.fig); Up = fig_uniforms(part.fig, None, u=part.u); c = np.array(part.fig.bound[:3]); r = part.fig.bound[3] + .5
+        pp = Probe(part.fig); Up = fig_uniforms(part.fig, None, u=part.u); b = part.fig.u.get('bound', part.fig.bound); c = np.array(b[:3]); r = b[3] + .5     # arrow_of keeps its bound in u
         Vl, Fl, pinfo = surface(pp, Up, {}, spec['propTris'][part.name], (c - r, c + r))
         if part.drop_part >= 0:
             keep = ~(np.abs(pp.dist(Up, Vl)[1][Fl] - part.drop_part) < .5).any(1); Fl = Fl[keep]
