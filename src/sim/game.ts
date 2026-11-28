@@ -179,7 +179,7 @@ export async function createGame<C extends string>(stage: StageDef<C>, character
       rig = stepCamera(rig, { pos, vel, facing: hero.facing, height: def.height }, input, physics, CAMERA, DT);
 
       animator.step(
-        { root: { pos, vel, facing: hero.facing, facingVel: hero.facingVel, grounded }, intent: step.intent, act: step.act, look, stopDistance: coastDistance(def.move, Math.hypot(vel[0], vel[2])) },
+        { root: { pos, vel, push: [step.want[0], step.want[2]], facing: hero.facing, facingVel: hero.facingVel, grounded }, intent: step.intent, act: step.act, look, stopDistance: coastDistance(def.move, Math.hypot(vel[0], vel[2])) },
         physics,
         DT,
       );

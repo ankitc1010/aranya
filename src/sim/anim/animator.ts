@@ -36,8 +36,11 @@ import { subtree } from './quat';
  */
 
 export interface AnimDrive {
-  /** The capsule as physics left it this tick. */
-  readonly root: { readonly pos: Vec3; readonly vel: Vec3; readonly facing: Radians; readonly facingVel: number; readonly grounded: boolean };
+  /**
+   * The capsule as physics left it this tick, and `push`: the ground velocity the hero's own feet asked for this tick,
+   * before anything stopped him. Lean answers the push, so a bump into a tree is not read as a lean.
+   */
+  readonly root: { readonly pos: Vec3; readonly vel: Vec3; readonly push: Vec2; readonly facing: Radians; readonly facingVel: number; readonly grounded: boolean };
   /** The stick in world space and the speed it asks for: what starts, stops and turns anticipate. */
   readonly intent: { readonly dir: Vec2; readonly speed: number };
   /** The action machine's one-shot, or null for locomotion. */
@@ -154,7 +157,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const lean = createLean(), look = createLook(rig), feet = createFeet(rig);
   const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false, stepping: false });
   const feetOut: FeetOut = { l: foot(), r: foot() };
-  const leanOut = { appliedDeg: 0, physicalDeg: 0, targetDeg: 0, limitDeg: 0 };
+  const leanOut = { appliedDeg: 0, physicalDeg: 0, targetDeg: 0, limitDeg: 0, airborne: false };
   const sample = { blending: false, jumpDeg: 0, jumpJoint: '', naturalDeg: 0, source: 'cycle', from: 'cycle', face: ch.clips.idle.face, feet: feetOut as FeetSample, lean: leanOut as LeanSample };
   const worst = { joint: -1 };
   let loco: Loco = CYCLE;

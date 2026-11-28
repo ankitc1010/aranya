@@ -15,7 +15,7 @@ interface Rec {
   readonly lastVel?: Vec3;
   readonly feet?: { readonly l?: [x: number, planted: boolean, stepping?: boolean]; readonly r?: [x: number, planted: boolean, stepping?: boolean] };
   readonly blend?: { readonly jump: number; readonly natural: number; readonly from?: string; readonly to?: string; readonly joint?: string };
-  readonly lean?: { readonly applied: number; readonly physical: number };
+  readonly lean?: { readonly applied: number; readonly physical: number; readonly air?: boolean };
 }
 
 /** The lean limit these records carry, degrees. */
@@ -56,6 +56,7 @@ function record(tick: number, r: Rec = {}): TickRecord {
         physicalDeg: r.lean?.physical ?? 0,
         targetDeg: Math.max(-LIMIT, Math.min(LIMIT, r.lean?.physical ?? 0)),
         limitDeg: LIMIT,
+        airborne: r.lean?.air ?? false,
       },
     },
   };
@@ -185,6 +186,11 @@ describe('lean', () => {
     expect(m.saturated).toBe(0.5);
     expect(m.gain).toBeCloseTo(0.5, 6);
     expect(m.rmsErrorDeg).toBeCloseTo(Math.sqrt(12.5), 6);
+  });
+
+  it('leaves the air out of the fit, and counts it', () => {
+    const m = feed(40, (t) => (t >= 10 && t < 20 ? { lean: { physical: 60, applied: 0, air: true } } : { lean: { physical: 5, applied: 5 } })).read().lean;
+    expect([m.airborne, m.rmsErrorDeg, m.saturated]).toEqual([10, 0, 0]);
   });
 });
 

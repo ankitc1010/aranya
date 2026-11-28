@@ -44,7 +44,9 @@ import type { AnimSample } from './anim/animator';
  *                  of the applied series, 0 to 12 ticks later, that fits the target best; the RMS and worst error are
  *                  taken at that lag. The gain is the least-squares slope of applied on target over the ticks whose
  *                  physical lean is inside the limit, and `saturated` is the share of ticks whose physical lean is
- *                  past it, where the target is the limit and the body shows less than physics asks.
+ *                  past it, where the target is the limit and the body shows less than physics asks. Ticks in the air
+ *                  (a dash's flight, its push-off tick included) are counted in `airborne` and left out of the fit:
+ *                  no ground pushes him there, so nothing asks for a lean.
  */
 export interface SimMetrics {
   readonly ticks: number;
@@ -74,6 +76,7 @@ export interface SimMetrics {
     readonly lagTicks: number;
     readonly gain: number;
     readonly saturated: number;
+    readonly airborne: number;
   };
 }
 
@@ -141,6 +144,7 @@ interface LeanTick {
   readonly applied: number;
   readonly target: number;
   readonly inside: boolean;
+  readonly air: boolean;
 }
 
 const foot = (): Foot => ({ planted: false, from: [0, 0], slide: 0, touched: 'loco', grew: 'loco', held: false });
@@ -227,7 +231,7 @@ export function createProbe(): Probe {
       }
       lastJump = a.jumpDeg;
       const l = r.anim.lean;
-      lean.push({ applied: l.appliedDeg, target: l.targetDeg, inside: Math.abs(l.physicalDeg) < l.limitDeg });
+      lean.push({ applied: l.appliedDeg, target: l.targetDeg, inside: Math.abs(l.physicalDeg) < l.limitDeg, air: l.airborne });
     },
 
     read() {
@@ -269,23 +273,27 @@ function summarize(contacts: readonly Closed[]): Slide {
 }
 
 function fitLean(s: readonly LeanTick[]): SimMetrics['lean'] {
-  let best = { samples: s.length, maxDeg: 0, rmsErrorDeg: s.length === 0 ? 0 : Infinity, lagTicks: 0 };
+  const airborne = s.filter((t) => t.air).length;
+  const ground = (i: number, lag: number) => !s[i]!.air && !s[i + lag]!.air;
+  let best = { samples: s.length, maxDeg: 0, rmsErrorDeg: s.length === airborne ? 0 : Infinity, lagTicks: 0 };
   for (let lag = 0; lag <= MAX_LAG && lag < s.length; lag += 1) {
-    let sq = 0, worst = 0;
-    const n = s.length - lag;
-    for (let i = 0; i < n; i += 1) {
+    let sq = 0, worst = 0, n = 0;
+    for (let i = 0; i + lag < s.length; i += 1) {
+      if (!ground(i, lag)) continue;
       const e = s[i + lag]!.applied - s[i]!.target;
       sq += e * e;
       worst = Math.max(worst, Math.abs(e));
+      n += 1;
     }
-    const rms = Math.sqrt(sq / n);
+    const rms = n === 0 ? 0 : Math.sqrt(sq / n);
     if (rms < best.rmsErrorDeg) best = { samples: s.length, maxDeg: worst, rmsErrorDeg: rms, lagTicks: lag };
   }
   let xy = 0, xx = 0;
   for (let i = 0; i + best.lagTicks < s.length; i += 1) {
-    if (!s[i]!.inside) continue;
+    if (!s[i]!.inside || !ground(i, best.lagTicks)) continue;
     xy += s[i + best.lagTicks]!.applied * s[i]!.target;
     xx += s[i]!.target * s[i]!.target;
   }
-  return { ...best, gain: xx > 0 ? xy / xx : 0, saturated: s.length === 0 ? 0 : 1 - s.filter((t) => t.inside).length / s.length };
+  const onGround = s.filter((t) => !t.air);
+  return { ...best, gain: xx > 0 ? xy / xx : 0, saturated: onGround.length === 0 ? 0 : 1 - onGround.filter((t) => t.inside).length / onGround.length, airborne };
 }

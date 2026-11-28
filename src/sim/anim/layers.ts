@@ -38,14 +38,16 @@ export function createLean(): LeanState {
 
 /**
  * What the probe compares, in degrees, positive leaning to his right: the roll applied, the physical lean atan(a / g)
- * for this tick's lateral acceleration, and the lean the body is meant to show, that physical lean clamped to the
- * limit (`LeanTuning.maxRoll`).
+ * for the lateral acceleration his own feet push for this tick, and the lean the body is meant to show, that lean
+ * clamped to the limit (`LeanTuning.maxRoll`).
  */
 export interface LeanSample {
   readonly appliedDeg: number;
   readonly physicalDeg: number;
   readonly targetDeg: number;
   readonly limitDeg: number;
+  /** In the air (an act's flight): no ground pushes him, so nothing asks for a lean, and the body eases upright. */
+  readonly airborne: boolean;
 }
 
 /** The joints whose rotation lean writes: the hips and every spine joint but the last, which look owns. */
@@ -57,22 +59,23 @@ const DEG = 180 / Math.PI;
 /**
  * Tilts the whole body over its support: the hips turn about a pivot on the ground between the feet, by a roll from
  * lateral acceleration and a pitch from forward acceleration, and the spine takes back `counter` of the roll. The
- * feet layer runs later and re-plants the soles. `model` must be current for `pose`; on return only the hips and
- * the lean's spine joints are.
+ * acceleration is his own feet's: the push this tick (AnimDrive.root.push) against the velocity he had last tick, so
+ * a collision's jolt is not read as a lean. The feet layer runs later and re-plants the soles. `model` must be
+ * current for `pose`; on return only the hips and the lean's spine joints are.
  */
-export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: number }): void {
-  const vx = d.root.vel[0], vz = d.root.vel[2];
-  if (!s.primed) { s.lastVel[0] = vx; s.lastVel[1] = vz; s.primed = true; }
-  const rx = (vx - s.lastVel[0]!) / dt, rz = (vz - s.lastVel[1]!) / dt;
-  s.lastVel[0] = vx; s.lastVel[1] = vz;
+export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: LeanSample[K] }): void {
+  if (!s.primed) { s.lastVel[0] = d.root.vel[0]; s.lastVel[1] = d.root.vel[2]; s.primed = true; }
+  const rx = (d.root.push[0] - s.lastVel[0]!) / dt, rz = (d.root.push[1] - s.lastVel[1]!) / dt;
+  s.lastVel[0] = d.root.vel[0]; s.lastVel[1] = d.root.vel[2];
   const keep = Math.exp((-Math.LN2 * dt) / t.accelHalflife);
   s.ax = rx + (s.ax - rx) * keep;
   s.az = rz + (s.az - rz) * keep;
   // Character right is -X: at facing f it is (-cos f, sin f) in the world; forward is (sin f, cos f).
   const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
   const lat = -s.ax * c + s.az * sn, fwd = s.ax * sn + s.az * c;
-  const rollGoal = clamp(t.k * Math.atan(lat / GRAVITY), t.maxRoll);
-  const pitchGoal = clamp(t.k * Math.atan(fwd / GRAVITY), t.maxPitch);
+  const air = d.act?.flight !== undefined;
+  const rollGoal = air ? 0 : clamp(t.k * Math.atan(lat / GRAVITY), t.maxRoll);
+  const pitchGoal = air ? 0 : clamp(t.k * Math.atan(fwd / GRAVITY), t.maxPitch);
   [s.roll, s.rollVel] = spring(s.roll, s.rollVel, rollGoal, t.halflife, dt);
   [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, t.halflife, dt);
 
@@ -102,6 +105,7 @@ export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose
   out.physicalDeg = Math.atan((-rx * c + rz * sn) / GRAVITY) * DEG;
   out.limitDeg = t.maxRoll * DEG;
   out.targetDeg = clamp(out.physicalDeg, out.limitDeg);
+  out.airborne = air;
 }
 
 const ONE = new Uint16Array(1);

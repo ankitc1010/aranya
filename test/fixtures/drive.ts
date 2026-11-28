@@ -74,7 +74,7 @@ export function scripted(script: Script, seconds: number, ground: Ground, dashCl
     const hl = MOVE.turnHalflife.still + (MOVE.turnHalflife.run - MOVE.turnHalflife.still) * Math.min(1, speed / MOVE.run);
     [facing, facingVel] = springAngle(facing, facingVel, heading, hl, DT);
     drives.push({
-      root: { pos: [x, y, z], vel: [vel[0], vy, vel[1]], facing, facingVel, grounded: true },
+      root: { pos: [x, y, z], vel: [vel[0], vy, vel[1]], push: vel, facing, facingVel, grounded: true },
       intent: { dir, speed: speedFor(m, cue.sprint ?? false) },
       act, look: cue.look ?? null, stopDistance: coastDistance(MOVE, speed),
     });

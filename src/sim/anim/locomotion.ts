@@ -50,6 +50,11 @@ export interface LocoTuning {
    */
   readonly reverseFrom: Radians;
   readonly pivotDone: Radians;
+  /**
+   * Physics took this much more off the capsule's velocity than his feet pushed for (he ran into a tree), m/s: the
+   * gait's weights would jump with the speed, so the cycle restarts as a new source and the blend carries it.
+   */
+  readonly bump: number;
   /** A turn clip plays when the stick asks for more than this off his facing while he is slower than `turnBelow`. */
   readonly turnFrom: Radians;
   readonly turnBelow: number;
@@ -72,7 +77,7 @@ export interface LocoTuning {
 }
 
 export const LOCO: LocoTuning = {
-  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, reverseFrom: 2, pivotDone: 0.8, turnFrom: 1.75, turnBelow: 0.75, rateClamp: [0.5, 2],
+  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, reverseFrom: 2, pivotDone: 0.8, bump: 0.3, turnFrom: 1.75, turnBelow: 0.75, rateClamp: [0.5, 2],
   runAt: 5.6, cadenceShare: 1,
 };
 
@@ -307,6 +312,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
         return { kind: 'start', t: -dt, from };
       }
       if (g.stop && (!asking(d) || reversing(d, t)) && v > t.stopAbove) return enterStop(gait, d, g, dt);
+      if (Math.hypot(d.root.vel[0] - d.root.push[0], d.root.vel[2] - d.root.push[1]) > t.bump) return { kind: 'cycle' };
       return enterTurn(d, g, t) ?? prev;
     }
     case 'start': {
