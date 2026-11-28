@@ -101,11 +101,13 @@ def human_bones():
 class Rig:
     """bones of a film human, bound in the pose whose solved uniforms are U0"""
 
-    def __init__(self, U0, dim=None, bones=None):
-        self.D = {**DIM, **(dim or {})}; self.bones = bones or human_bones(); self.index = {b.name: i for i, b in enumerate(self.bones)}
+    def __init__(self, U0, dim=None, bones=None, gear=None):
+        """gear: (bones, fn(U, state) -> {bone: 4x4 figure-space transform}) for props carried on the skeleton (props.py)"""
+        self.gear = gear[1] if gear else None
+        self.D = {**DIM, **(dim or {})}; self.bones = (bones or human_bones()) + (gear[0] if gear else []); self.index = {b.name: i for i, b in enumerate(self.bones)}
         self.parent = np.array([self.index[b.parent] if b.parent else -1 for b in self.bones])
         self.children = [[j for j, p in enumerate(self.parent) if p == i] for i in range(len(self.bones))]
-        self.G0 = None; self.G0 = self.globals(U0)
+        self.G0 = None; self.G0 = self.globals(U0, dict(bind=True))
 
     def subtree(self, i):
         out = [i]
@@ -115,12 +117,13 @@ class Rig:
     def _pt(self, U, ref):
         k, i = ref; return np.asarray(U['J'][i] if k == 'J' else U['HF'][i][:3], float)
 
-    def globals(self, U):
-        """(n, 4, 4) bone -> figure transforms for one set of solved uniforms"""
+    def globals(self, U, state=None):
+        """(n, 4, 4) bone -> figure transforms for one set of solved uniforms; state says what the gear is doing (props.py)"""
         n = len(self.bones); G = np.zeros((n, 4, 4)); G[:, 3, 3] = 1; C = self.D['chest']
         pr, cr, hr = np.asarray(U['Bp']).T, np.asarray(U['Bc']).T, np.asarray(U['Bh']).T
         for i, b in enumerate(self.bones):
             P = G[self.parent[i], :3, :3] if self.parent[i] >= 0 else np.eye(3)
+            if b.rule == 'prop': continue
             if b.rule == 'root': R, o = np.eye(3), np.zeros(3)
             elif b.rule == 'spine': R, o = slerp(pr, cr, .5), self._pt(U, ('J', 0)) + pr @ Y * C * .42
             elif b.rule == 'chest':
@@ -145,6 +148,8 @@ class Rig:
                     e0 = P0.T @ B0[:, 1]; e = P.T @ d; R = P @ swing(e0, e) @ (P0.T @ B0)
             else: raise ValueError(b.rule)
             G[i, :3, :3] = R; G[i, :3, 3] = o
+        if self.gear:
+            for k, M in self.gear(U, state or {}).items(): G[self.index[k]] = M
         return G
 
     def perturb(self, U, i, R):

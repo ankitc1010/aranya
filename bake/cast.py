@@ -30,6 +30,7 @@ class Motion:
     speed: Callable[[float], float] = None   # with plant: root speed by t, as a fraction of the clip named in speed_of
     speed_of: str = 'run'
     link: dict = field(default_factory=dict)  # where the clip joins a cycle: {'exitClip': 'run', 'exitPhase': 0..1} or entry
+    gear: Callable[[float], dict] = None   # what the props do by t: {'bow': 'hand' | 'drawn', 'arrow': bool, 'release': 0..1}
 
 
 def keys(t, K):
@@ -195,7 +196,7 @@ def hero_motions():
 def archer_motions():
     """Ram's bow: the film's archer pose, bow toward the figure's +x"""
     return [
-        Motion('bow_draw', lambda t: PZ.archer(t), 4 / 12, face=DRAW, turn=-90, note='lau.poses.archer(draw 0..1)'),
-        Motion('bow_aim', lambda t: PZ.archer(1. + .03 * math.sin(TAU * t)), 1.0, loop=True, face=AIM, turn=-90, note='archer at full draw, a small tremble'),
-        Motion('bow_release', lambda t: PZ.archer(1. - .7 * t), 4 / 12, face=LOOSE, turn=-90, events=dict(release=0.), note='archer letting go'),
+        Motion('bow_draw', lambda t: PZ.archer(t), 4 / 12, face=DRAW, turn=-90, gear=lambda t: dict(bow='drawn', arrow=True), note='lau.poses.archer(draw 0..1)'),
+        Motion('bow_aim', lambda t: PZ.archer(1. + .03 * math.sin(TAU * t)), 1.0, loop=True, face=AIM, turn=-90, gear=lambda t: dict(bow='drawn', arrow=True), note='archer at full draw, a small tremble'),
+        Motion('bow_release', lambda t: PZ.archer(1. - .7 * t), 4 / 12, face=LOOSE, turn=-90, events=dict(release=0.), gear=lambda t: dict(bow='drawn', release=min(1., .3 + t)), note='archer letting go: the string snaps back, the arrow is gone'),
     ]

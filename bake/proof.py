@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from film import OUT, HERE, Stage, Cam, Light, Face, fig_uniforms
 import lau.cam
 from make import chars, BIND
-import anim as AN
+import anim as AN, props as PP
 from skeleton import Rig
 
 ROOT = os.path.dirname(HERE); PORT = 5310; W, H = 420, 560; DIST = 130.; HALF = 9.4; AT = (0, 8.2, 0)
@@ -27,10 +27,12 @@ def light(name='morning'):
     L = dict(LIGHTS[name]['light']); L.update(pts=[], fog=(0, 0, 0, 0), fogCol=(0, 0, 0)); return L
 
 
-def film(fig, pose, yaw, face, cs, L):
+def film(fig, pose, yaw, face, cs, L, gear=None):
     lau.cam.W, lau.cam.H = W, H; st = Stage(ss=2, w=W, h=H); out = []
     for c in cs:
-        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); st.fig(fig, pose, yaw=yaw, face=face); st.close()
+        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); S = st.fig(fig, pose, yaw=yaw, face=face)
+        if gear is not None: PP.draw_gear(st, S, gear)
+        st.close()
         A = np.frombuffer(st.L.color_attachments[0].read(), np.float16).reshape(H, W, 4)[::-1].astype(np.float32)
         a = np.clip(A[..., 3:], 0, 1); rgb = np.where(a > 1e-4, A[..., :3] / np.maximum(a, 1e-4), 0) ** (1 / 2.2)
         g1 = np.frombuffer(st.gt[1].read(), np.float16).reshape(st.sh, st.sw, 4)[::-1].astype(np.float32)
@@ -87,7 +89,7 @@ def run(cid, pairs):
         for clip, t in pairs:
             m = M[clip]; u = t / m.period; face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
             pose = baked_pose(cid, spec, m, t)
-            F = film(fig, pose, yaw, face, cs, L)
+            F = film(fig, pose, yaw, face, cs, L, (m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None)
             cfg = dict(glb=f'/assets/chars/{cid}.glb?v={stamp(cid)}', sidecar=f'/assets/chars/{cid}.json?v={stamp(cid)}', clip=clip, t=t, w=W, h=H, light=L,
                        cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs])
             tag = f'{cid}_{clip}_{t:g}'; json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))

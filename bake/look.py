@@ -51,15 +51,18 @@ def dilate(img, filled, n=12):
 def srgb8(x): return np.clip(np.round(np.clip(x, 0, 1) ** (1 / 2.2) * 255), 0, 255).astype(np.uint8)
 
 
-def bake(probe, U, texs, V, N, F2, UV, vmap, size):
-    """the two atlases: base rgb + ao, shade rgb + class/8.  V, N are per source vertex; F2/UV/vmap from atlas()"""
+def bake(parts, V, F2, UV, vmap, size):
+    """the two atlases: base rgb + ao, shade rgb + class/8.  parts: dicts of probe, U, texs, M (figure -> the part's own space) and the
+    range [lo, hi) of source vertices it owns; each texel is read from the part its triangle belongs to.  F2/UV/vmap from atlas()"""
     tri, bc = raster(F2, UV, size); m = tri >= 0
-    f = tri[m]; b = bc[m]; corners = vmap[F2[f]]
-    P = (V[corners] * b[..., None]).sum(1)
-    P = probe.project(U, P, texs)
-    S = probe.surf(U, P, texs)
-    base = np.zeros((size, size, 4), np.float32); shade = np.zeros((size, size, 4), np.float32)
-    base[m, :3] = S['base']; base[m, 3] = S['ao']; shade[m, :3] = S['sh']; shade[m, 3] = S['cls']
+    f = tri[m]; b = bc[m]; corners = vmap[F2[f]]; P = (V[corners] * b[..., None]).sum(1); owner = corners[:, 0]
+    base = np.zeros((size, size, 4), np.float32); shade = np.zeros((size, size, 4), np.float32); ix = np.argwhere(m)
+    for pt in parts:
+        k = (owner >= pt['lo']) & (owner < pt['hi'])
+        if not k.any(): continue
+        Q = P[k] @ pt['M'][:3, :3].T + pt['M'][:3, 3]; Q = pt['probe'].project(pt['U'], Q, pt['texs']); S = pt['probe'].surf(pt['U'], Q, pt['texs'])
+        r, c = ix[k, 0], ix[k, 1]
+        base[r, c, :3] = S['base']; base[r, c, 3] = S['ao']; shade[r, c, :3] = S['sh']; shade[r, c, 3] = S['cls']
     base, _ = dilate(base, m); shade, _ = dilate(shade, m)
     A = np.concatenate([srgb8(base[..., :3]), np.round(np.clip(base[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
     B = np.concatenate([srgb8(shade[..., :3]), np.round(np.clip(shade[..., 3:] / CLASS_SCALE, 0, 1) * 255).astype(np.uint8)], -1)

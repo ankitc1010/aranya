@@ -41,6 +41,7 @@ def subtree_shares(probe, rig, U0, V, texs):
     g = grad(probe, U0, V, texs); nb = len(rig.bones); W = np.full((nb, len(V)), np.nan); W[0] = 1; W[1] = 1
     G0 = rig.globals(U0)
     for b in range(2, nb):
+        if rig.bones[b].rule == 'prop': continue
         o = G0[b, :3, 3]; reach = max(np.linalg.norm(G0[rig.subtree(b), :3, 3] - o, axis=1).max(), .3) + 1.
         t = STEP / reach; deg = math.degrees(t); num = np.zeros(len(V)); den = np.zeros(len(V)); dd2 = np.zeros(len(V)); fits = []
         for a in np.eye(3):

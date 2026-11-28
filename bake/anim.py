@@ -103,7 +103,7 @@ def sample(m, fig, rig, S, ref=None):
     if m.plant:
         sp = None if m.speed is None else [m.speed(min(u, 1.)) * (ref or 0.) / K for u in us]
         poses, Us, Gs = map(list, zip(*[grounded(p, fig, rig, S) for p in plant(poses, Gs, rig, S, 1 / FPS, m.loop, sp)]))
-    feet = dict(L=[], R=[])
+    feet = dict(L=[], R=[]); Gs = [rig.globals(U, m.gear(min(u, 1.)) if m.gear else {}) if rig.gear else G for U, G, u in zip(Us, Gs, us)]
     for G, u in zip(Gs, us):
         yaw = m.turn + (m.yaw(min(u, 1.)) if m.yaw else 0.)
         if yaw:
@@ -114,16 +114,20 @@ def sample(m, fig, rig, S, ref=None):
 
 
 def local(rig, G, k):
-    """local (translation in metres, rotation quaternion) of each bone; G (bones, 4, 4) in figure units"""
+    """local (translation in metres, rotation quaternion, scale) of each bone; G (bones, 4, 4) in figure units.  Props carry scale
+    (zero hides one, the arrow stretches along its shaft); a body bone's scale is one."""
     L = np.empty_like(G)
     for i, p in enumerate(rig.parent): L[i] = G[i] if p < 0 else np.linalg.inv(G[p]) @ G[i]
-    return L[:, :3, 3] * k, np.array([quat(L[i, :3, :3]) for i in range(len(L))])
+    S = np.linalg.norm(L[:, :3, :3], axis=1); R = L[:, :3, :3] / np.where(S > 1e-9, S, 1)[:, None, :]
+    R[(S <= 1e-9).any(1)] = np.eye(3)
+    return L[:, :3, 3] * k, np.array([quat(r) for r in R]), np.where(S > 1e-9, S, 0.)
 
 
 def clip(m, rig, G, ts, k, bind_t, tol=1e-4):
-    T, Q = zip(*[local(rig, g, k) for g in G]); T = np.array(T); Q = np.array(Q)
+    T, Q, S = map(np.array, zip(*[local(rig, g, k) for g in G]))
     trans = {b: T[:, b] for b in range(len(rig.bones)) if np.abs(T[:, b] - bind_t[b]).max() > tol}
-    return Clip(m.name, ts, Q, trans)
+    scale = {b: S[:, b] for b in range(len(rig.bones)) if np.abs(S[:, b] - 1).max() > tol}
+    return Clip(m.name, ts, Q, trans, scale)
 
 
 def contacts(m, feet, ts, k, profile=None):

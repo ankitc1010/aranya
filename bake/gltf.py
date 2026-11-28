@@ -15,6 +15,7 @@ class Clip:
     times: np.ndarray                    # (k,) seconds
     rot: np.ndarray                      # (k, bones, 4) local quaternions x y z w
     trans: dict = field(default_factory=dict)   # bone index -> (k, 3) local translations, only for bones that move
+    scale: dict = field(default_factory=dict)   # bone index -> (k, 3) local scale, only for bones that scale (props)
 
 
 class Writer:
@@ -88,8 +89,9 @@ def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, l
         q = continuous(np.asarray(c.rot, np.float64))
         for b in range(nb):
             sm.append(dict(input=tin, output=w.accessor(q[:, b], FLOAT), interpolation='LINEAR')); ch.append(dict(sampler=len(sm) - 1, target=dict(node=b, path='rotation')))
-        for b, t in sorted(c.trans.items()):
-            sm.append(dict(input=tin, output=w.accessor(t, FLOAT), interpolation='LINEAR')); ch.append(dict(sampler=len(sm) - 1, target=dict(node=b, path='translation')))
+        for kind, d in (('translation', c.trans), ('scale', c.scale)):
+            for b, t in sorted(d.items()):
+                sm.append(dict(input=tin, output=w.accessor(t, FLOAT), interpolation='LINEAR')); ch.append(dict(sampler=len(sm) - 1, target=dict(node=b, path=kind)))
         j['animations'].append(dict(name=c.name, samplers=sm, channels=ch))
     j['extras'] = extras
     open(path, 'wb').write(w.glb())

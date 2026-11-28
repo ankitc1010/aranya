@@ -124,23 +124,28 @@ let body; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) body = o; });
 body.material = toon; body.frustumCulled = false;
 const ink = new THREE.SkinnedMesh(body.geometry, inkMat); ink.bind(body.skeleton, body.bindMatrix); ink.frustumCulled = false; body.parent.add(ink);
 const scene = new THREE.Scene(); scene.add(gltf.scene);
+const str = side.gear?.string; const strLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([0, 1, 2].map(() => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: str?.colour ?? '#fff' }));
+strLine.frustumCulled = false; if (str) scene.add(strLine);
+const placeString = () => { if (!str) return; scene.updateMatrixWorld(true); const p = strLine.geometry.attributes.position;
+  str.bones.forEach((b, i) => { const v = body.skeleton.getBoneByName(b).localToWorld(v3(str.points[i])); p.setXYZ(i, v.x, v.y, v.z); }); p.needsUpdate = true; };
 const mixer = new THREE.AnimationMixer(gltf.scene);
 const action = (name) => mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name));
 const shots = cfg.shots ?? cfg.cams.map((c) => ({ ...c, clip: cfg.clip, t: cfg.t }));
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(cfg.w * shots.length, cfg.h * 2); renderer.setClearColor(0x000000, 0);
-document.body.appendChild(renderer.domElement); renderer.setScissorTest(true); renderer.clear();
-shots.forEach((c, i) => {
+document.body.appendChild(renderer.domElement); renderer.setScissorTest(true);
+const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   mixer.stopAllAction(); const name = c.clip ?? cfg.clip; const a = action(name);
   if (!side.clips[name].loop) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
-  a.play(); mixer.setTime(c.t);
+  a.play(); mixer.setTime(c.t); placeString();
   toon.uniforms.faceCell.value = side.face.cells[c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'];
   const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, 200);
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));
   for (const [row, mask] of [[1, false], [0, true]]) {
     renderer.setViewport(i * cfg.w, row * cfg.h, cfg.w, cfg.h); renderer.setScissor(i * cfg.w, row * cfg.h, cfg.w, cfg.h);
-    ink.visible = !mask; scene.overrideMaterial = mask ? white : null; renderer.render(scene, cam);
+    ink.visible = !mask; strLine.visible = !mask; scene.overrideMaterial = mask ? white : null; renderer.render(scene, cam);
   }
-});
+}); };
+renderAll(); await new Promise(requestAnimationFrame); renderAll(); await new Promise(requestAnimationFrame);   // a first pass may meet programs still compiling
 document.title = 'done';
