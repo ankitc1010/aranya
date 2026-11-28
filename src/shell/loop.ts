@@ -13,8 +13,36 @@ export interface LoopHooks {
   paused(): boolean;
 }
 
+export const DT_MS = 1000 / 60;
+export const MAX_STEPS = 4;
+const MAX_FRAME_MS = 250;
+
 export function startLoop(h: LoopHooks): () => void {
-  // acc += min(now - last, 250 ms); beforeTicks(); while (acc >= DT && ran < 4) { tick(n++); acc -= DT }
-  // if (ran === 4) acc = 0; draw(acc / DT)
-  throw new Error('not implemented');
+  let acc = 0;
+  let last: number | null = null;
+  let n = 0;
+  let id = 0;
+  const frame = (now: number) => {
+    id = requestAnimationFrame(frame);
+    const first = last === null;
+    const dt = first ? 0 : now - (last as number);
+    last = now;
+    if (h.paused()) {
+      acc = 0;
+      return;
+    }
+    if (!first) h.frame(dt);
+    acc += Math.min(dt, MAX_FRAME_MS);
+    h.beforeTicks();
+    let ran = 0;
+    while (acc >= DT_MS && ran < MAX_STEPS) {
+      h.tick(n++);
+      acc -= DT_MS;
+      ran += 1;
+    }
+    if (ran === MAX_STEPS) acc = 0;
+    h.draw(acc / DT_MS);
+  };
+  id = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(id);
 }
