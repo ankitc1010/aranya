@@ -3,3 +3,5 @@ dist/
 bake/out/
 *.log
 .cache/
+bake/.pydeps/
+__pycache__/

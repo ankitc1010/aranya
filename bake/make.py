@@ -1,0 +1,123 @@
+"""Bake a film character into a skinned, animated glTF for the game.
+
+    flock ~/Projects/Games/.gpu.lock ~/Projects/Movies/ramayana/.mm/env/bin/python bake/make.py rama
+
+writes assets/chars/<id>.glb and assets/chars/<id>.json (the sidecar the runtime plants feet and swaps faces with), and keeps the
+intermediate pictures under bake/out/<id>/."""
+import os, io, sys, json, time
+import numpy as np
+from PIL import Image
+from film import OUT, HERE, Probe, fig_uniforms, face_texture, face_tex, Pose, Face     # first: it puts the film and bake/.pydeps on the path
+from skimage.measure import marching_cubes
+import fast_simplification
+import skin as SK, look as LK, anim as AN, gltf as GL
+from skeleton import Rig
+import cast as CA
+
+ROOT = os.path.dirname(HERE)
+ASSETS = os.path.join(ROOT, 'assets', 'chars')
+FILM_HEIGHT = 15.5                    # film units an adult stands (ENGINE.md)
+ADULT_M = 1.75                        # metres the game gives that adult
+K = ADULT_M / FILM_HEIGHT             # metres per film unit
+GRID = .03                            # figure units between SDF samples (3.4 mm)
+# The film's ray-march stops when the field falls under .0008 x the ray's length, so it draws every figure a little fat: .07 units on
+# average (.11 at p90) from a camera 130 units out (bake/proof.py, silhouettes against the film's G-buffer).  The game's surface is cut
+# at the level a medium shot (about 85 units out) sees.
+ISO = .05
+
+# the bind pose: arms out and down, elbows a little bent, fingers open, feet apart, so no two limbs touch and the SDF's smooth unions
+# never weld an arm to the body
+BIND = Pose(lh=(4.87, 8.6, .13), rh=(-4.87, 8.6, .13), lel=(0, -.3, -1), rel=(0, -.3, -1), lhand='open', rhand='open', lf=(1.2, .75, .1), rf=(-1.2, .75, .1))
+
+EXPRESSIONS = dict(neutral=Face(), blink=Face(lid=0.), determined=CA.DRAW, fierce=CA.AIM, hurt=Face(frown=.5, squint=.5), sad=Face(sad=.5, lid=.6),
+                   smile=Face(smile=.55), shout=Face(frown=.4, mouth=.6, teeth=.5), surprise=Face(brow=.7, lid=1.15, mouth=.25), grief=Face(sad=.8, lid=.5, tear=.6))
+CLASSES = {1: 'matte (skin, cloth, stone)', 2: 'gold leaf', 3: 'gem', 4: 'emissive', 5: 'hair or fur', 6: 'flat painted', 7: 'dark steel', 8: 'silk or wet'}
+
+
+def hexs(c): return '#%02x%02x%02x' % tuple(int(round(max(0, min(1, x)) ** (1 / 2.2) * 255)) for x in c)
+
+
+def png(a):
+    b = io.BytesIO(); Image.fromarray(a).save(b, 'PNG', optimize=True); return b.getvalue()
+
+
+def surface(probe, U, tx, tris):
+    lo = np.array([-9., -1, -6]); h0 = .1; dims = (180, 200, 120)
+    V0 = probe.grid(U, lo, h0, dims, tx); ix = np.argwhere(V0 < 0); bmin = lo + ix.min(0) * h0 - .3; bmax = lo + ix.max(0) * h0 + .3
+    dims = tuple(int(x) for x in np.ceil((bmax - bmin) / GRID) + 1)
+    Vg = probe.grid(U, bmin, GRID, dims, tx); v, f, _, _ = marching_cubes(Vg, ISO, spacing=(GRID,) * 3); v += bmin
+    V, F = fast_simplification.simplify(v, f, target_count=tris)
+    V = probe.project(U, V, tx, level=ISO).astype(np.float64)
+    return V, F.astype(np.int64), dict(mcTriangles=len(f), grid=list(dims))
+
+
+def face_atlas(fig, cell=256, grid=4):
+    A = np.zeros((cell * grid, cell * grid, 4), np.uint8); cells = {}
+    for i, (nm, F) in enumerate(EXPRESSIONS.items()):
+        a = face_texture(fig, F).astype(np.float32); al = a[..., 3:] / 255.
+        rgb = np.where(al > 0, a[..., :3] / np.maximum(al, 1e-6), 0)          # cairo paints premultiplied; the atlas keeps straight alpha
+        im = Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), a[..., 3:]], -1).astype(np.uint8)).resize((cell, cell), Image.LANCZOS)
+        r, c = divmod(i, grid); A[r * cell:(r + 1) * cell, c * cell:(c + 1) * cell] = np.asarray(im); cells[nm] = i
+    return A, cells
+
+
+def build(cid, spec):
+    t0 = time.time(); out = os.path.join(OUT, cid); os.makedirs(out, exist_ok=True); os.makedirs(ASSETS, exist_ok=True)
+    fig = spec['fig']; U0 = fig_uniforms(fig, BIND); tx = dict(tFace=face_tex(fig, Face())); probe = Probe(fig)
+    V, F, info = surface(probe, U0, tx, spec['tris'])
+    rig = Rig(U0, fig.dim)
+    W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
+    fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
+    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4)
+    S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)
+    h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
+    uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)
+    vmap, F2, UV = LK.atlas(V, F, spec['tex'])
+    A, B, cover = LK.bake(probe, U0, tx, V, S['ns'], F2, UV, vmap, spec['tex'])
+    FA, cells = face_atlas(fig)
+    for nm, im in (('base', A), ('shade', B), ('face', FA)): Image.fromarray(im).save(os.path.join(out, nm + '.png'))
+
+    G0 = rig.G0; bind_t, bind_q = AN.local(rig, G0, K)
+    ibm = np.array([np.linalg.inv(np.block([[G0[i, :3, :3], G0[i, :3, 3:] * K], [np.zeros((1, 3)), np.ones((1, 1))]])) for i in range(len(G0))])
+    clips, meta = [], {}
+    for m in spec['motions']:
+        ts, Us, G = AN.sample(m, fig, rig); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
+        meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
+                            face=next((k for k, f in EXPRESSIONS.items() if f == (m.face or Face())), 'neutral'), events=m.events,
+                            translatedBones=[rig.bones[b].name for b in c.trans], **AN.contacts(m, Us, G, ts, K))
+        if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
+
+    J4 = np.argsort(-w, 1)[:, :4]; W4 = np.take_along_axis(w, J4, 1); W4 /= W4.sum(1, keepdims=True); J4[W4 == 0] = 0     # unused slots point at joint 0 (the validator asks)
+    C0 = np.stack([S['ink'], mask, np.zeros(len(V)), np.ones(len(V))], 1)
+    pal = {int(i): dict(base=hexs(fig.Pb[i]), shadow=hexs(fig.Ps[i]), cls=int(fig.Pc[i])) for i in range(len(fig.Pb)) if fig.Pc[i] > 0}
+    height = float(V[:, 1].max() * K)
+    side = dict(id=cid, film=dict(figure=spec['name'], bindPose='bake/make.py BIND'), metresPerFilmUnit=K, heightM=round(height, 4),
+                skeleton=dict(bones=[b.name for b in rig.bones], parents=[int(p) for p in rig.parent], roles={b.role: b.name for b in rig.bones if b.role}),
+                clips=meta,
+                material=dict(base='texture "base": rgb film base colour (sRGB), alpha film ambient occlusion',
+                              shade='texture "shade": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend',
+                              color0='COLOR_0: r film ink weight (outline strength), g face decal mask', classes=CLASSES),
+                face=dict(texture='face', grid=[4, 4], cellPx=256, cells=cells, box=list(fig.box), uv='TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal',
+                          blend='base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove',
+                          shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
+                palette=pal)
+    path = os.path.join(ASSETS, cid + '.glb')
+    GL.write(path, name=cid, P=V[vmap] * K, N=S['ns'][vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
+             names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
+             textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'))
+    side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2])),
+                          atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), **info)
+    json.dump(side, open(os.path.join(ASSETS, cid + '.json'), 'w'), indent=1)
+    np.savez(os.path.join(out, 'bind.npz'), V=V, F=F, w=w, vmap=vmap)
+    print(cid, 'tris', len(F2), 'verts', len(vmap), 'glb', os.path.getsize(path), 'bytes', 's', round(time.time() - t0, 1))
+    return side
+
+
+def chars():
+    from chars import rama as RA
+    return dict(rama=dict(name='chars.rama.EXILE', fig=RA.EXILE, tris=15000, tex=1024, motions=CA.hero_motions() + CA.archer_motions()))
+
+
+if __name__ == '__main__':
+    C = chars()
+    for cid in sys.argv[1:] or list(C): build(cid, C[cid])

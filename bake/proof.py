@@ -1,0 +1,87 @@
+"""The baked character in three.js beside the film engine's own render of the same pose, from the same cameras, under the same light.
+
+    flock ~/Projects/Games/.gpu.lock ~/Projects/Movies/ramayana/.mm/env/bin/python bake/proof.py rama run 0.1667 idle 1.5
+
+For each (clip, time) it writes bake/out/proof/<id>_<clip>_<t>.png: film front, three.js front, film side, three.js side, and prints the
+silhouette IoU per view (film G-buffer coverage against the three.js silhouette, ink left out of both) and the mean colour difference
+where both cover.  Neither picture is graded (linear light to display gamma), so the comparison is of shape and shading only."""
+import os, sys, json, math, subprocess, time, socket
+import numpy as np
+from PIL import Image, ImageDraw
+from film import OUT, HERE, Stage, Cam, Light, Face, fig_uniforms
+import lau.cam
+from make import chars, K, EXPRESSIONS
+import anim as AN
+
+ROOT = os.path.dirname(HERE); PORT = 5310; W, H = 420, 560; DIST = 130.; HALF = 9.4; AT = (0, 8.2, 0)
+LIGHTS = json.load(open(os.path.join(HERE, 'lights.json')))
+
+
+def cams():
+    fov = math.degrees(2 * math.atan(HALF / DIST))
+    return [dict(name='front', eye=(0, AT[1], DIST), at=AT, fov=fov), dict(name='side', eye=(DIST, AT[1], 0), at=AT, fov=fov)]
+
+
+def light(name='morning'):
+    L = dict(LIGHTS[name]['light']); L.update(pts=[], fog=(0, 0, 0, 0), fogCol=(0, 0, 0)); return L
+
+
+def film(fig, pose, yaw, face, cs, L):
+    lau.cam.W, lau.cam.H = W, H; st = Stage(ss=2, w=W, h=H); out = []
+    for c in cs:
+        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); st.fig(fig, pose, yaw=yaw, face=face); st.close()
+        A = np.frombuffer(st.L.color_attachments[0].read(), np.float16).reshape(H, W, 4)[::-1].astype(np.float32)
+        a = np.clip(A[..., 3:], 0, 1); rgb = np.where(a > 1e-4, A[..., :3] / np.maximum(a, 1e-4), 0) ** (1 / 2.2)
+        g1 = np.frombuffer(st.gt[1].read(), np.float16).reshape(st.sh, st.sw, 4)[::-1].astype(np.float32)
+        cov = (np.floor(g1[..., 3]) >= 1).reshape(H, 2, W, 2).mean((1, 3)) >= .5
+        out.append((np.concatenate([np.clip(rgb, 0, 1), a], -1), cov))
+    return out
+
+
+def server():
+    s = socket.socket()
+    if s.connect_ex(('127.0.0.1', PORT)) == 0: s.close(); return None
+    s.close(); p = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(.6); return p
+
+
+def chrome(url, path):
+    prof = os.path.join(OUT, 'chrome-profile'); os.makedirs(prof, exist_ok=True)
+    r = subprocess.run(['node', os.path.join(HERE, 'proof', 'shoot.mjs'), url, path, prof], capture_output=True, text=True, timeout=120)
+    if r.stdout.strip(): print(r.stdout.strip())
+    if r.returncode: raise SystemExit('shoot failed: ' + url)
+    return np.asarray(Image.open(path).convert('RGBA')).astype(np.float32) / 255
+
+
+def over(rgba, bg=(.93, .91, .86)):
+    return (rgba[..., :3] * rgba[..., 3:] + np.array(bg) * (1 - rgba[..., 3:]))
+
+
+def run(cid, pairs):
+    spec = chars()[cid]; fig = spec['fig']; M = {m.name: m for m in spec['motions']}; cs = cams(); L = light(); srv = server()
+    d = os.path.join(OUT, 'proof'); os.makedirs(d, exist_ok=True); report = []
+    try:
+        for clip, t in pairs:
+            m = M[clip]; u = t / m.period; pose = m.at(u % 1 if m.loop else min(u, 1)); face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
+            F = film(fig, pose, yaw, face, cs, L)
+            cfg = dict(glb=f'/assets/chars/{cid}.glb', sidecar=f'/assets/chars/{cid}.json', clip=clip, t=t, w=W, h=H, light=L,
+                       cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs])
+            tag = f'{cid}_{clip}_{t:g}'; json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))
+            shot = chrome(f'http://127.0.0.1:{PORT}/bake/proof/index.html?cfg=/bake/out/proof/{tag}.json', os.path.join(d, tag + '_three.png'))
+            tiles, row = [], dict(clip=clip, t=t)
+            for i, c in enumerate(cs):
+                th = shot[:H, i * W:(i + 1) * W]; tm = shot[H:, i * W:(i + 1) * W, 0] > .5; fr, fm = F[i]
+                iou = (tm & fm).sum() / max((tm | fm).sum(), 1); both = tm & fm
+                de = float(np.abs(over(th)[both] - fr[..., :3][both]).mean() * 255) if both.any() else float('nan')
+                row[c['name']] = dict(iou=round(float(iou), 4), meanAbsRgb=round(de, 1), filmPx=int(fm.sum()), threePx=int(tm.sum()))
+                tiles += [(over(fr), f'film {c["name"]}'), (over(th), f'three.js {c["name"]}  IoU {iou:.3f}')]
+            im = Image.fromarray((np.concatenate([a for a, _ in tiles], 1) * 255).astype(np.uint8)); dr = ImageDraw.Draw(im)
+            for i, (_, s) in enumerate(tiles): dr.text((i * W + 8, 8), f'{cid} {clip} t={t:g}s  ' + s, fill=(30, 20, 30))
+            im.save(os.path.join(d, tag + '.png')); report.append(row); print(json.dumps(row))
+    finally:
+        if srv: srv.terminate(); srv.wait()
+    return report
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]; run(a[0], [(a[i], float(a[i + 1])) for i in range(1, len(a), 2)])
