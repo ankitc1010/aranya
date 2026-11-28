@@ -1,0 +1,6 @@
+{
+  "//": "Everything, with the browser. `npm run check` runs the sim config first, then this one.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["vite/client", "node"] },
+  "include": ["src", "test"]
+}

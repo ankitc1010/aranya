@@ -1,0 +1,137 @@
+import type { Frame, Game } from '../sim/game';
+import type { SeamWarning } from '../sim/character';
+import type { SimMetrics } from '../sim/probe';
+import type { Renderer, RenderStats } from '../render/renderer';
+import { BUTTONS, has, type Button, type InputFrame } from '../sim/input';
+import type { Layout } from './layout';
+
+/** The shell's half of the measurements. */
+export interface ShellMetrics {
+  readonly frameMs: { readonly count: number; readonly median: number; readonly p95: number };
+  /**
+   * Main-thread time a display frame spends in our code: pad polling, the ticks it owes and the draw. The frame
+   * interval is capped by the display (16.7 ms at 60 Hz), so this is the number that shows the headroom.
+   */
+  readonly workMs: { readonly count: number; readonly median: number; readonly p95: number };
+  readonly render: RenderStats & {
+    /** Sum of transferSize over performance's resource entries: what the phone downloaded. */
+    readonly downloadBytes: number;
+  };
+}
+
+export type Metrics = SimMetrics & ShellMetrics;
+
+/**
+ * `window.__aranya`, present with `?probe`. The headless driver reads the control rects from `layout()`, presses
+ * them with CDP touch events, and reads `metrics()`. Beyond `reset()` between segments it never calls into the game,
+ * so what it measures is what a thumb gets.
+ */
+export interface AranyaHook {
+  layout(): Layout;
+  metrics(): Metrics;
+  reset(): void;
+  state(): { readonly tick: number; readonly action: Frame['hero']['action']; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+}
+
+declare global {
+  interface Window {
+    __aranya?: AranyaHook | ControlsHook;
+  }
+}
+
+const DT = 1 / 60;
+
+export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout, frameTimes: () => readonly number[], workTimes: () => readonly number[]): void {
+  let from = 0;
+  let workFrom = 0;
+  const stats = (all: readonly number[]) => {
+    const ms = [...all].sort((a, b) => a - b);
+    const at = (q: number) => ms[Math.min(ms.length - 1, Math.floor(q * ms.length))] ?? 0;
+    return { count: ms.length, median: at(0.5), p95: at(0.95) };
+  };
+  const hook: AranyaHook = {
+    layout,
+    metrics() {
+      const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+      return {
+        ...game.probe.read(),
+        frameMs: stats(frameTimes().slice(from)),
+        workMs: stats(workTimes().slice(workFrom)),
+        render: { ...renderer.stats(), downloadBytes: entries.reduce((n, e) => n + e.transferSize, 0) },
+      };
+    },
+    reset() {
+      from = frameTimes().length;
+      workFrom = workTimes().length;
+      game.probe.reset();
+    },
+    state() {
+      const { cur, prev } = game.frames;
+      const dx = cur.hero.pos[0] - prev.hero.pos[0];
+      const dz = cur.hero.pos[2] - prev.hero.pos[2];
+      return { tick: cur.tick, action: cur.hero.action, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
+    },
+  };
+  window.__aranya = hook;
+}
+
+/** An InputFrame with its bitmasks spelled as button names, so a driver needs no knowledge of the bit order. */
+export interface FrameView {
+  readonly tick: number;
+  readonly stick: readonly [number, number];
+  readonly look: number;
+  readonly held: readonly Button[];
+  readonly pressed: readonly Button[];
+  readonly released: readonly Button[];
+}
+
+/**
+ * `window.__aranya` in `?controls` mode, where there is no game. `log` holds every frame that carried news since
+ * `clear()`: a changed stick, look or held set, or any press or release edge. The controls proof reads it, so it
+ * sees a tap that began and ended inside one tick.
+ */
+export interface ControlsHook {
+  layout(): Layout;
+  frame(): FrameView;
+  log(): readonly FrameView[];
+  clear(): void;
+}
+
+export interface FrameLog {
+  push(f: InputFrame): void;
+  last(): InputFrame;
+  all(): readonly InputFrame[];
+  clear(): void;
+}
+
+export function createFrameLog(): FrameLog {
+  const rows: InputFrame[] = [];
+  let last: InputFrame = { tick: -1, stick: [0, 0], look: 0, held: 0 as InputFrame['held'], pressed: 0 as InputFrame['pressed'], released: 0 as InputFrame['released'] };
+  let kept = last;
+  return {
+    push(f) {
+      last = f;
+      const news = f.pressed !== 0 || f.released !== 0 || f.held !== kept.held || f.look !== kept.look || f.stick[0] !== kept.stick[0] || f.stick[1] !== kept.stick[1];
+      if (!news) return;
+      kept = f;
+      rows.push(f);
+      if (rows.length > 4000) rows.shift();
+    },
+    last: () => last,
+    all: () => rows,
+    clear() {
+      rows.length = 0;
+    },
+  };
+}
+
+const NAMES = Object.keys(BUTTONS) as readonly Button[];
+
+function view(f: InputFrame): FrameView {
+  const names = (set: InputFrame['held']) => NAMES.filter((b) => has(set, b));
+  return { tick: f.tick, stick: f.stick, look: f.look, held: names(f.held), pressed: names(f.pressed), released: names(f.released) };
+}
+
+export function exposeControlsHook(layout: () => Layout, log: FrameLog): void {
+  window.__aranya = { layout, frame: () => view(log.last()), log: () => log.all().map(view), clear: log.clear };
+}

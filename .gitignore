@@ -1,7 +1,11 @@
-node_modules/
+node_modules
 dist/
 bake/out/
 *.log
 .cache/
 bake/.pydeps/
 __pycache__/
+out/
+todo.md
+proto/
+.dev.pid

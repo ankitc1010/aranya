@@ -1,0 +1,112 @@
+import { BUTTONS, type Button, type ButtonSet, type InputFrame } from '../src/sim/input';
+import type { Character, Clip, Joint, Leg, Rig } from '../src/sim/character';
+import { createPose } from '../src/sim/pose';
+import type { Vec2 } from '../src/sim/math';
+import type ram from '../src/heroes/ram';
+
+/* Shared by the hero, camera, probe and game tests: a character with C1's real clip timings, and input frames. */
+
+const NAMES = Object.keys(BUTTONS) as Button[];
+
+/** input.ts's documented contract: bit i of a ButtonSet is the i-th key of BUTTONS. */
+export function bits(...bs: readonly Button[]): ButtonSet {
+  return bs.reduce((m, b) => m | (1 << NAMES.indexOf(b)), 0) as ButtonSet;
+}
+
+export interface Pad {
+  readonly stick?: Vec2;
+  readonly held?: readonly Button[];
+  readonly pressed?: readonly Button[];
+  readonly look?: number;
+}
+
+/** One tick's input. A pressed button is also held, as the latch reports it. */
+export function input(tick: number, p: Pad = {}): InputFrame {
+  const pressed = p.pressed ?? [];
+  return {
+    tick,
+    stick: p.stick ?? [0, 0],
+    look: p.look ?? 0,
+    held: bits(...(p.held ?? []), ...pressed),
+    pressed: bits(...pressed),
+    released: bits(),
+  };
+}
+
+const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const;
+const PARENT = [-1, 0, 1, 2, 3, 0, 5, 6, 0, 8, 9];
+const j = (name: (typeof JOINTS)[number]) => JOINTS.indexOf(name) as Joint;
+
+/** C1's rama.json as of 2026-11-28: seconds, loop, events and the face per clip. */
+const CLIPS: Readonly<Record<string, { seconds: number; loop: boolean; speed?: number; stride?: number; events?: Record<string, number>; face?: string }>> = {
+  idle: { seconds: 3, loop: true },
+  walk: { seconds: 1, loop: true, speed: 0.7677, stride: 0.7677 },
+  run: { seconds: 0.6667, loop: true, speed: 3.059, stride: 2.0394 },
+  sprint: { seconds: 0.6, loop: true, speed: 5.5198, stride: 3.3119 },
+  dash: { seconds: 0.25, loop: false, speed: 3.208, face: 'set' },
+  hurt: { seconds: 0.6, loop: false, face: 'hurt' },
+  run_start: { seconds: 0.5, loop: false, speed: 2.0223 },
+  run_stop: { seconds: 0.6, loop: false, speed: 1.0338 },
+  turn_l: { seconds: 0.6, loop: false },
+  turn_r: { seconds: 0.6, loop: false },
+  bow_draw: { seconds: 0.3333, loop: false },
+  bow_release: { seconds: 0.3333, loop: false, events: { release: 0 } },
+};
+
+function clip(name: string, over: Partial<(typeof CLIPS)[string]> = {}): Clip {
+  const c = { ...CLIPS[name]!, ...over };
+  const frames = c.loop ? Math.round(c.seconds * 60) : Math.round(c.seconds * 60) + 1;
+  const rest = createPose(JOINTS.length);
+  const rot = new Float32Array(frames * JOINTS.length * 4);
+  for (let f = 0; f < frames; f += 1) rot.set(rest.rot, f * JOINTS.length * 4);
+  return {
+    name,
+    frames,
+    duration: c.loop ? frames / 60 : (frames - 1) / 60,
+    loop: c.loop,
+    rot,
+    pos: new Float32Array(frames * JOINTS.length * 3),
+    scl: new Float32Array(frames * JOINTS.length * 3).fill(1),
+    travel: new Float32Array(frames),
+    turn: new Float32Array(frames),
+    speed: c.speed ?? 0,
+    stride: c.stride ?? null,
+    maxStepDeg: 1,
+    phase0: 0,
+    contacts: { l: [], r: [] },
+    locksFeet: true,
+    face: c.face ?? 'neutral',
+    events: c.events ?? {},
+  };
+}
+
+function leg(side: 'L' | 'R'): Leg {
+  return { thigh: j(`thigh_${side}`), shin: j(`shin_${side}`), foot: j(`foot_${side}`), toe: null, upper: 0.45, lower: 0.43, ankle: 0.08 };
+}
+
+export type RamCharacter = Character<(typeof ram)['clips']>;
+
+/** Ram as C1 ships him, minus the mesh: 1.82 m, every core clip, and the bow. `events` overrides clip events. */
+export function character(over: Readonly<Record<string, Partial<(typeof CLIPS)[string]>>> = {}): RamCharacter {
+  const rig: Rig = {
+    names: JOINTS,
+    parent: Int16Array.from(PARENT),
+    order: Uint16Array.from(JOINTS.map((_, i) => i)),
+    rest: createPose(JOINTS.length),
+    gear: new Uint16Array(0),
+    body: Uint16Array.from(JOINTS, (_, i) => i),
+    hips: j('hips'),
+    spine: [j('spine'), j('chest')],
+    neck: j('neck'),
+    head: j('head'),
+    legs: { l: leg('L'), r: leg('R') },
+  };
+  const clips = Object.fromEntries(Object.keys(CLIPS).map((n) => [n, clip(n, over[n])]));
+  return {
+    name: 'rama',
+    height: 1.8225,
+    rig,
+    clips: clips as unknown as RamCharacter['clips'],
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, jawMorph: null, shadowTint: [1, 1, 1], flatAbove: 1, alphaRamp: null }, palette: {}, material: { emissiveScale: 1, cutout: false, burn: false, gild: false }, string: null, metresPerFilmUnit: null },
+  };
+}
