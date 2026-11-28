@@ -11,10 +11,12 @@ import { axisAngle, fromTo, orientJoint, placeJoint, refresh, turnJoint } from '
  * until the clip lifts it, so stride error, lean and terrain never show as a sliding sole.
  */
 export interface FeetTuning {
-  /** A lock is let go early when the animated foot strays this far from it (a turn on the spot outran the plant). */
+  /** A lock steps to the clip's foot when the clip's foot strays this far from it (a turn on the spot outran the plant). */
   readonly maxSlack: number;
   /** How long a released foot takes to rejoin the clip's foot. */
   readonly release: Seconds;
+  /** How high a foot lifts at the middle of a step back under the clip. */
+  readonly stepLift: number;
   /** The hips drop this fast when a foot cannot reach, and rise back at `pelvisRise`, so a stride does not bob them. */
   readonly pelvisHalflife: Seconds;
   readonly pelvisRise: Seconds;
@@ -31,34 +33,46 @@ export interface FeetTuning {
   readonly warpHalflife: Seconds;
   /** An act's feet lock only while its clip's ground speed is within this of the capsule's, m/s. */
   readonly lockGap: number;
-  /** A planted foot locks once the clip's foot moves over the ground slower than this, m/s. */
-  readonly settle: number;
 }
 
 export const FEET: FeetTuning = {
-  maxSlack: 0.25, release: 0.12, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, soft: 0.97, maxTilt: 0.52,
-  warpHalflife: 0.1, lockGap: 1, settle: 2,
+  maxSlack: 0.25, release: 0.12, stepLift: 0.07, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, soft: 0.97,
+  maxTilt: 0.52, warpHalflife: 0.1, lockGap: 1,
 };
 
 /**
- * A foot's hold on the ground. A locked foot is pinned at `at` in the world. A foot locks once the source calls it
- * planted and the foot it shows has come to rest (a blend can carry a landing foot on for a few ticks), and lets go
- * when the source lifts it or the clip's foot strays past slack. On letting go, the gap between where the foot was
- * shown and where the clip has it becomes `off`, in the character's frame, and fades over `release`: a lifting foot
- * follows the clip at once, and a dash carries its feet along instead of dragging them over the ground.
+ * How the body may hold its feet this tick.
+ *   lock   a foot the source plants is pinned to the ground
+ *   carry  an act outruns its clip on the ground (a knockback): the feet go with the body, and a planted one slides
+ *   air    the body is in the air (a dash's lunge): no foot is planted
+ */
+export type Hold = 'lock' | 'carry' | 'air';
+
+/**
+ * A foot's hold on the ground. A locked foot is pinned at `at` in the world. A foot locks on the tick the source
+ * plants it, where it is shown, and lets go when the source lifts it. When the clip's foot strays past slack from the
+ * lock, the foot steps: it lets go, lifts, and rejoins the clip's foot over `release` before it may lock again. On
+ * letting go, the gap between where the foot was shown and where the clip has it becomes `off`, in the character's
+ * frame, and fades over `release`: a lifting foot follows the clip at once, and a dash carries its feet along instead
+ * of dragging them over the ground.
  */
 export interface FootLock {
   locked: boolean;
+  /** From a slack release until the foot has rejoined the clip: shown lifted, and not planted. */
+  stepping: boolean;
   /** World x and z of the lock. */
   readonly at: Float64Array;
   /** Character x and z offset from the clip's foot, fading after a release. */
   readonly off: Float64Array;
-  /** Last tick's world x and z of the clip's foot, for its speed. */
-  readonly prev: Float64Array;
   /** Last tick's goal in the character's frame: where a foot carried by the body (a dash) continues from. */
   readonly shown: Float64Array;
   /** 1 while locked, falling to 0 over `release` after it lets go. */
   blend: number;
+  /**
+   * How far the foot has settled into its plant: rising to 1 over `release` while locked and falling over `release`
+   * after, so a landing foot stops dropping with the hips smoothly rather than in one tick.
+   */
+  plant: number;
 }
 
 export interface FeetState {
@@ -70,10 +84,12 @@ export interface FeetState {
   pelvisVel: number;
   warp: number;
   warpVel: number;
+  /** False until the first tick, which starts the springs at rest on their goals instead of easing in from zero. */
+  primed: boolean;
 }
 
 export function createFeet(rig: Rig): FeetState {
-  const lock = (): FootLock => ({ locked: false, at: new Float64Array(2), off: new Float64Array(2), prev: new Float64Array([NaN, NaN]), shown: new Float64Array(2), blend: 0 });
+  const lock = (): FootLock => ({ locked: false, stepping: false, at: new Float64Array(2), off: new Float64Array(2), shown: new Float64Array(2), blend: 0, plant: 0 });
   const rest = createPose(rig.names.length);
   forward(rig, rig.rest, rest);
   // A standing character's knees point along his forward, +Z.
@@ -83,15 +99,16 @@ export function createFeet(rig: Rig): FeetState {
     rotateVec(q, 0, 0, 0, 1, v3, 0);
     return Float64Array.from(v3);
   };
-  return { l: lock(), r: lock(), knee: { l: knee(rig.legs.l), r: knee(rig.legs.r) }, pelvis: 0, pelvisVel: 0, warp: 1, warpVel: 0 };
+  return { l: lock(), r: lock(), knee: { l: knee(rig.legs.l), r: knee(rig.legs.r) }, pelvis: 0, pelvisVel: 0, warp: 1, warpVel: 0, primed: false };
 }
 
 const v3 = new Float32Array(3);
 
 /**
- * Final world positions of both foot joints and whether the source calls them planted: the probe's foot slide.
- * `source` is where the source alone, stride warp included, put the foot before locks, ground and IK: its slide
- * while planted is the stride-matching error the locks are hiding. `locked` is whether the foot is pinned now.
+ * Final world positions of both foot joints and whether each is planted: the source calls it planted, the body is not
+ * in the air, and the foot is not stepping. The probe's foot slide reads these. `source` is where the source alone,
+ * stride warp included, put the foot before locks, ground and IK: its slide while planted is the stride-matching
+ * error the locks are hiding. `locked` is whether the foot is pinned now.
  */
 export interface FeetSample {
   readonly l: FootSample;
@@ -103,6 +120,8 @@ export interface FootSample {
   readonly source: Vec3;
   readonly planted: boolean;
   readonly locked: boolean;
+  /** Stepping back under the clip's foot after its plant could not hold (FootLock.stepping). */
+  readonly stepping: boolean;
 }
 
 interface FootOut {
@@ -110,6 +129,7 @@ interface FootOut {
   readonly source: [number, number, number];
   planted: boolean;
   locked: boolean;
+  stepping: boolean;
 }
 
 /** The animator's own copy of the sample, written in place each tick. */
@@ -128,15 +148,15 @@ const floor = new Float64Array(2);
 const q = new Float32Array(8);
 
 /**
- * Locks, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look: the soles keep its orientation,
- * so a leaning body never rolls a planted foot onto its edge. `model` must be current for `pose` on entry.
- * `lockable` is false while the source's own ground speed is far from the capsule's (a dash outrunning its clip):
- * locks then let go and the feet follow the clip.
+ * Locks, steps, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look: the soles keep its
+ * orientation, so a leaning body never rolls a planted foot onto its edge. `model` must be current for `pose` on
+ * entry. Unless `hold` is `lock`, locks let go and the feet follow the clip.
  */
 export function applyFeet(
-  s: FeetState, rig: Rig, d: AnimDrive, contact: Contact, warpGoal: number, lockable: boolean, ground: Ground,
+  s: FeetState, rig: Rig, d: AnimDrive, contact: Contact, warpGoal: number, hold: Hold, ground: Ground,
   pre: ModelPose, pose: Pose, model: ModelPose, below: Uint16Array, t: FeetTuning, dt: Seconds, out: FeetOut,
 ): void {
+  if (!s.primed) s.warp = warpGoal;
   [s.warp, s.warpVel] = spring(s.warp, s.warpVel, warpGoal, t.warpHalflife, dt);
   const [px, py, pz] = d.root.pos;
   const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
@@ -149,31 +169,32 @@ export function applyFeet(
     const ax = model.pos[j]!, ay = model.pos[j + 1]!, az = model.pos[j + 2]! * s.warp;
     const wx = px + ax * c + az * sn, wy = py + ay, wz = pz - ax * sn + az * c;
     out[f].source[0] = wx; out[f].source[1] = wy; out[f].source[2] = wz;
-    const isPlanted = contact[f] > 0.5;
-    const still = Math.hypot(wx - lock.prev[0]!, wz - lock.prev[1]!) < t.settle * dt;
-    lock.prev[0] = wx; lock.prev[1] = wz;
+    const holds = hold === 'lock' && contact[f] > 0.5;
     const was = lock.locked;
-    if (!lockable || !isPlanted) {
+    if (!holds) {
       lock.locked = false;
-    } else if (!was && still) {
+      lock.stepping = false;
+    } else if (was && Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack) {
+      lock.locked = false;
+      lock.stepping = true;
+    } else if (!was && !lock.stepping) {
       // Lock where the foot is shown, so a foot caught mid-release does not jump to the clip's foot.
       const k = smooth(lock.blend);
       const sx = ax + lock.off[0]! * k, sz = az + lock.off[1]! * k;
       lock.at[0] = px + sx * c + sz * sn;
       lock.at[1] = pz - sx * sn + sz * c;
       lock.locked = true;
-    } else if (was && Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack) {
-      lock.locked = false;
     }
     // The lock in the character's frame.
     const lx = lock.at[0]! - px, lz = lock.at[1]! - pz;
     const cx = lx * c - lz * sn, cz = lx * sn + lz * c;
     if (was && !lock.locked) {
       // A lift lets go where the foot is in the world; an act that outruns its clip carries the foot with the body.
-      lock.off[0] = (lockable ? cx : lock.shown[0]!) - ax;
-      lock.off[1] = (lockable ? cz : lock.shown[1]!) - az;
+      lock.off[0] = (hold === 'lock' ? cx : lock.shown[0]!) - ax;
+      lock.off[1] = (hold === 'lock' ? cz : lock.shown[1]!) - az;
     }
     let gx: number, gz: number;
+    lock.plant = Math.max(0, Math.min(1, lock.plant + (lock.locked ? dt : -dt) / t.release));
     if (lock.locked) {
       lock.blend = 1;
       gx = cx;
@@ -184,7 +205,14 @@ export function applyFeet(
       gx = ax + lock.off[0]! * k;
       gz = az + lock.off[1]! * k;
     }
-    let gy = ay;
+    let gy = ay + (lock.stepping ? 4 * t.stepLift * lock.blend * (1 - lock.blend) : 0);
+    if (lock.stepping && lock.blend <= 0) {
+      // The step has landed on the clip's foot: it holds from here, on this tick.
+      lock.stepping = false;
+      lock.locked = true;
+      lock.at[0] = px + gx * c + gz * sn;
+      lock.at[1] = pz - gx * sn + gz * c;
+    }
     const g = ground.ground(px + gx * c + gz * sn, pz - gx * sn + gz * c, py + gy + 0.6);
     let nx = 0, ny = 1, nz = 0;
     if (g) {
@@ -215,9 +243,11 @@ export function applyFeet(
     const gap = model.pos[h + 1]! - goal[i * 3 + 1]!;
     const across = Math.min(Math.hypot(dx, dz), reach * 0.995);
     const drop = gap - Math.sqrt(reach * reach - across * across);
-    need = Math.max(need, Math.max(0, drop) * contact[f]);
+    need = Math.max(need, Math.max(0, drop) * (hold === 'air' ? 0 : contact[f]));
   }
   const target = -Math.min(need, t.pelvisMax);
+  if (!s.primed) s.pelvis = target;
+  s.primed = true;
   [s.pelvis, s.pelvisVel] = spring(s.pelvis, s.pelvisVel, target, target < s.pelvis ? t.pelvisHalflife : t.pelvisRise, dt);
   const hp = rig.hips * 3;
   placeJoint(rig, rig.hips, model.pos[hp]!, model.pos[hp + 1]! + s.pelvis, model.pos[hp + 2]!, pose, model);
@@ -225,7 +255,7 @@ export function applyFeet(
   // A swinging foot belongs to the body: it drops with the hips, so its knee does not fold to hold it up, but it
   // never goes into the ground. A locked foot stays where it is.
   for (let i = 0; i < 2; i += 1) {
-    const free = 1 - smooth(s[FEET_KEYS[i]!].blend);
+    const free = 1 - smooth(s[FEET_KEYS[i]!].plant);
     const y = goal[i * 3 + 1]!;
     goal[i * 3 + 1] = Math.max(y + s.pelvis * free, Math.min(y, floor[i]!));
   }
@@ -248,8 +278,9 @@ export function applyFeet(
     o.at[0] = px + x * c + z * sn;
     o.at[1] = py + y;
     o.at[2] = pz - x * sn + z * c;
-    o.planted = contact[f] > 0.5;
+    o.planted = hold !== 'air' && contact[f] > 0.5 && !s[f].stepping;
     o.locked = s[f].locked;
+    o.stepping = s[f].stepping;
   }
 }
 

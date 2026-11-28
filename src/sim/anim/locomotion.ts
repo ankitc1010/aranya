@@ -1,4 +1,4 @@
-import { stopDistance, wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
+import { wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
 import { planted, type Character, type Clip, type Rig } from '../character';
 import { blendInto, sampleClip, type Pose } from '../pose';
 import type { AnimDrive } from './animator';
@@ -38,8 +38,13 @@ export interface LocoTuning {
   readonly startAsk: number;
   /** A start hands over to the cycle once this share of it has played. */
   readonly startHandOff: number;
-  /** A stop begins when the stick lets go above this speed. */
+  /** A stop begins when the stick lets go above this speed, or asks for a reversal. */
   readonly stopAbove: number;
+  /**
+   * A stick further than this from his velocity asks for a reversal (the hero's MoveTuning.pivotFrom): the capsule
+   * brakes along its heading as a stop does, so the stop clip plays, then the turn clip pivots him where he halts.
+   */
+  readonly reverseFrom: Radians;
   /** A turn clip plays when the stick asks for more than this off his facing while he is slower than `turnBelow`. */
   readonly turnFrom: Radians;
   readonly turnBelow: number;
@@ -62,7 +67,7 @@ export interface LocoTuning {
 }
 
 export const LOCO: LocoTuning = {
-  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, turnFrom: 1.75, turnBelow: 1.5, rateClamp: [0.5, 2],
+  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, reverseFrom: 2, turnFrom: 1.75, turnBelow: 1.5, rateClamp: [0.5, 2],
   runAt: 5.6, cadenceShare: 1,
 };
 
@@ -249,6 +254,13 @@ function landingPhase(clip: Clip, foot: 'l' | 'r'): number {
   return u - Math.floor(u);
 }
 
+/** After a lunge, the cycle picks up on the foot the act's clip lands on last, at the moment that foot lands. */
+export function landFrom(gait: Gait, act: Clip, g: Gaits): void {
+  let best = -1, foot: 'l' | 'r' = 'l';
+  for (const f of ['l', 'r'] as const) for (const [down] of act.contacts[f]) if (down > best) { best = down; foot = f; }
+  if (best >= 0) gait.phase = landingPhase(g.run, foot);
+}
+
 /** The cycle phase that continues a start: the foot that landed last in it is the one the cycle shows planted. */
 function phaseAfterStart(start: Clip, t: Seconds, g: Gaits): number {
   let best = -1, foot: 'l' | 'r' = 'l';
@@ -257,6 +269,20 @@ function phaseAfterStart(start: Clip, t: Seconds, g: Gaits): number {
   const travelAt = (s: Seconds) => start.travel[Math.min(start.frames - 1, Math.round(s * 60))]!;
   const u = (travelAt(t) - travelAt(best)) / (g.run.stride ?? 1) + landingPhase(g.run, foot);
   return u - Math.floor(u);
+}
+
+/** The stick asks for the way he came from: the capsule is braking to pivot, not carving. */
+function reversing(d: AnimDrive, t: LocoTuning): boolean {
+  const v = speedOf(d);
+  return asking(d) && v > 1e-3 && (d.intent.dir[0] * d.root.vel[0] + d.intent.dir[1] * d.root.vel[2]) / v < Math.cos(t.reverseFrom);
+}
+
+/** A turn clip when the stick asks him to turn on the spot: slow, and far enough off his facing. */
+function enterTurn(d: AnimDrive, g: Gaits, t: LocoTuning): Loco | null {
+  if (!asking(d) || speedOf(d) >= t.turnBelow) return null;
+  const off = wrapAngle(headingOf(d) - d.root.facing);
+  const clip = off > 0 ? g.turnL : g.turnR;
+  return clip && Math.abs(off) > t.turnFrom ? { kind: 'turn', clip, t: -1 / 60, fromYaw: d.root.facing, total: Math.abs(off) } : null;
 }
 
 /** Chooses the next locomotion source. A new object is a new source, which the animator inertializes. */
@@ -268,13 +294,8 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
         const from: Vec3 = [d.root.pos[0] - d.root.vel[0] * dt, d.root.pos[1], d.root.pos[2] - d.root.vel[2] * dt];
         return { kind: 'start', t: -dt, from };
       }
-      if (g.stop && !asking(d) && v > t.stopAbove) return enterStop(gait, d, g, dt);
-      if (asking(d) && v < t.turnBelow) {
-        const off = wrapAngle(headingOf(d) - d.root.facing);
-        const clip = off > 0 ? g.turnL : g.turnR;
-        if (clip && Math.abs(off) > t.turnFrom) return { kind: 'turn', clip, t: -dt, fromYaw: d.root.facing, total: Math.abs(off) };
-      }
-      return prev;
+      if (g.stop && (!asking(d) || reversing(d, t)) && v > t.stopAbove) return enterStop(gait, d, g, dt);
+      return enterTurn(d, g, t) ?? prev;
     }
     case 'start': {
       if (!asking(d)) return g.stop && v > t.stopAbove ? enterStop(gait, d, g, dt) : CYCLE;
@@ -285,7 +306,8 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
       return prev;
     }
     case 'stop':
-      if (asking(d) || (v < 0.05 && prev.t >= lastLanding(prev.clip))) return CYCLE;
+      if (asking(d)) return reversing(d, t) ? enterTurn(d, g, t) ?? prev : CYCLE;
+      if (v < 0.05 && prev.t >= lastLanding(prev.clip)) return CYCLE;
       return prev;
     case 'turn': {
       const turned = Math.abs(wrapAngle(d.root.facing - prev.fromYaw));
@@ -297,7 +319,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
 
 /** The stop clip's time whose remaining travel, widened by the stride warp, is where the capsule will halt. */
 function stopTime(clip: Clip, d: AnimDrive, g: Gaits, dt: Seconds): Seconds {
-  const remaining = stopDistance(speedOf(d), d.brakeHalflife, dt) / g.warp;
+  const remaining = d.stopDistance / g.warp;
   return inverse(clip.travel, clip.travel[clip.frames - 1]! - remaining, false);
 }
 

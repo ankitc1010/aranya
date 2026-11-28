@@ -2,13 +2,28 @@ import { describe, expect, it } from 'vitest';
 
 
 import ram from '../src/heroes/ram';
-import { defineHero, initHero, resolveHero, stepHero, type HeroState, type HeroStep, type ResolvedHero, type Strike } from '../src/sim/hero';
-import { DT, stopDistance, wrapAngle, type Radians, type Vec3 } from '../src/sim/math';
+import { coastDistance, defineHero, initHero, resolveHero, stepHero, type HeroState, type HeroStep, type ResolvedHero, type Strike } from '../src/sim/hero';
+import { DT, wrapAngle, type Radians, type Vec3 } from '../src/sim/math';
 import { character, input, type Pad } from './hero-fixture';
 
 const RAM = resolveHero(ram, character());
 const deg = (d: number) => (d * Math.PI) / 180;
 const speedOf = (v: Vec3) => Math.hypot(v[0], v[2]);
+const G = 9.81;
+
+/** The largest braking and sideways accelerations over a run of rows, in g, from tick-to-tick velocity. */
+function accelG(rows: readonly Row[]): { brake: number; side: number } {
+  let brake = 0, side = 0;
+  for (let i = 1; i < rows.length; i += 1) {
+    const a = rows[i - 1]!.step.want, b = rows[i]!.step.want;
+    const s = speedOf(a);
+    if (s < 1e-6) continue;
+    const ax = (b[0] - a[0]) / DT, az = (b[2] - a[2]) / DT;
+    brake = Math.max(brake, -(ax * a[0] + az * a[2]) / s / G);
+    side = Math.max(side, Math.abs(ax * a[2] - az * a[0]) / s / G);
+  }
+  return { brake, side };
+}
 
 interface Script {
   readonly pad?: (tick: number) => Pad;
@@ -74,29 +89,36 @@ describe('running', () => {
     expect(speedOf(held.at(-1)!.step.want)).toBeCloseTo(7.8, 3);
   });
 
-  it('stops in exactly math.stopDistance, under 0.8 m from a run', () => {
-    const rows = play(240, { pad: (t) => (t < 90 ? forward : {}) });
-    const slid = rows.at(-1)!.pos[2] - rows[89]!.pos[2];
-    expect(slid).toBeCloseTo(stopDistance(RAM.move.run, RAM.move.brakeHalflife, DT), 3);
-    expect(slid).toBeLessThan(0.8);
+  it('stops from a run in coastDistance, about 0.63 m, within 0.3 s, braking no harder than 2.5 g, and comes to rest', () => {
+    const rows = play(240, { pad: (t) => (t < 90 ? forward : {}) }).slice(89);
+    const slid = rows.at(-1)!.pos[2] - rows[0]!.pos[2];
+    expect(slid).toBeCloseTo(coastDistance(RAM.move, RAM.move.run), 6);
+    expect(slid).toBeGreaterThan(0.55);
+    expect(slid).toBeLessThan(0.7);
+    expect(rows.findIndex((r) => speedOf(r.step.want) === 0) * DT).toBeLessThanOrEqual(0.3);
+    expect(accelG(rows).brake).toBeLessThanOrEqual(2.5 + 1e-9);
   });
 
-  it('reverses 180 degrees: skids through a stop, faces back in 0.1 to 0.25 s, runs back at 90% in under 0.35 s', () => {
-    const rows = play(180, { pad: (t) => (t < 90 ? forward : { stick: [0, -1] }) }).slice(90);
-    const back = rows.findIndex((r) => -r.step.want[2] >= 0.9 * RAM.move.run) + 1;
-    const faced = rows.findIndex((r) => Math.abs(wrapAngle(r.step.state.facing - Math.PI)) < deg(10)) + 1;
-    expect(Math.min(...rows.map((r) => Math.abs(r.step.want[0])))).toBeLessThan(1e-9);
-    expect(back * DT).toBeLessThan(0.35);
-    expect(faced * DT).toBeGreaterThanOrEqual(0.1);
-    expect(faced * DT).toBeLessThanOrEqual(0.25);
+  it('reverses 180 degrees by planting: brakes along his heading at 2.5 g, pivots as he stops, faces back by 0.35 s, runs back at 90% by 0.55 s', () => {
+    const rows = play(180, { pad: (t) => (t < 90 ? forward : { stick: [0, -1] }) }).slice(89);
+    const braking = rows.slice(0, rows.findIndex((r) => r.step.want[2] <= 0));
+    expect(Math.max(...braking.map((r) => Math.abs(r.step.want[0])))).toBeLessThan(1e-9);
+    expect(accelG(braking).brake).toBeLessThanOrEqual(2.5 + 1e-9);
+    const faced = rows.findIndex((r) => Math.abs(wrapAngle(r.step.state.facing - Math.PI)) < deg(10));
+    const back = rows.findIndex((r) => -r.step.want[2] >= 0.9 * RAM.move.run);
+    expect(braking.length * DT).toBeGreaterThan(0.2);
+    expect(faced * DT).toBeLessThanOrEqual(0.35);
+    expect(back * DT).toBeLessThanOrEqual(0.55);
   });
 
-  it('carves a 90 degree turn at full speed and faces the new way within 0.3 s', () => {
-    const rows = play(180, { pad: (t) => (t < 90 ? forward : { stick: [1, 0] }) }).slice(90);
+  it('carves a 90 degree turn at full speed inside 2.5 g sideways, on a 1.3 m radius, and faces the new way within 0.45 s', () => {
+    const rows = play(180, { pad: (t) => (t < 90 ? forward : { stick: [1, 0] }) }).slice(89);
     expect(Math.min(...rows.map((r) => speedOf(r.step.want)))).toBeGreaterThan(0.99 * RAM.move.run);
-    const faced = rows.findIndex((r) => Math.abs(wrapAngle(r.step.state.facing + Math.PI / 2)) < deg(10)) + 1;
-    expect(faced * DT).toBeGreaterThan(0.1);
-    expect(faced * DT).toBeLessThanOrEqual(0.3);
+    expect(accelG(rows).side).toBeLessThanOrEqual(2.5 + 1e-6);
+    expect(RAM.move.run ** 2 / RAM.move.maxTurn).toBeCloseTo(1.28, 2);
+    const faced = rows.findIndex((r) => Math.abs(wrapAngle(r.step.state.facing + Math.PI / 2)) < deg(10));
+    expect(faced * DT).toBeGreaterThan(0.25);
+    expect(faced * DT).toBeLessThanOrEqual(0.45);
   });
 
   it('the stick reads against the camera: right is the camera’s right, forward is away from it', () => {

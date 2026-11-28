@@ -165,7 +165,9 @@ describe('the game', () => {
     const d = body.drives.at(-1)!;
     expect(d.root.vel[2]).toBeGreaterThan(5);
     expect(d.intent).toEqual({ dir: [0, 1], speed: 5.6 });
-    expect(d.brakeHalflife).toBe(0.09);
+    // The hero's own braking from a run: about 0.63 m.
+    expect(d.stopDistance).toBeGreaterThan(0.55);
+    expect(d.stopDistance).toBeLessThan(0.7);
     expect(Math.abs(wrapAngle(d.root.facing))).toBeLessThan(deg(1));
   });
 });

@@ -20,6 +20,7 @@ import { parseCharacter } from '../src/sim/character';
 import { createGame } from '../src/sim/game';
 import { createLatch, type Button } from '../src/sim/input';
 import type { Vec2 } from '../src/sim/math';
+import { heightAt } from '../src/sim/stage';
 
 /** The browser driver's script (test/browser/drive.mjs) as ticks: what a thumb does, in order. */
 type Beat = { readonly name: string; readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button };
@@ -47,6 +48,7 @@ async function play(dir: string) {
   const game = await createGame(clearing, parsed.value, parsed.warnings);
   const latch = createLatch();
   const beats: string[] = [];
+  const at: number[][] = [];
   let tick = 0;
   for (const beat of SCRIPT) {
     latch.stick('touch', beat.stick ?? [0, 0]);
@@ -56,10 +58,11 @@ async function play(dir: string) {
       if (beat.tap && i === 1) latch.release('touch', beat.tap);
       game.tick(latch.frame(tick++));
       beats.push(beat.name);
+      at.push([...game.frames.cur.hero.pos]);
     }
     if (beat.hold) latch.release('touch', beat.hold);
   }
-  return { metrics: game.probe.read(), records: [...records], beats };
+  return { metrics: game.probe.read(), records: [...records], beats, at, ground: (x: number, z: number) => heightAt(game.world.ground, x, z), ankle: parsed.value.rig.legs.l.ankle };
 }
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -116,24 +119,20 @@ describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => 
   if (!present) console.log(`skipping ${name}: no rama.glb and rama.json in ${dir} (set ARANYA_C1_DIR to point elsewhere)`);
 
   it.skipIf(!present)('reports where each number comes from', async () => {
-    const { metrics, records: recs, beats } = await play(dir);
+    const { metrics, records: recs, beats, at, ground, ankle } = await play(dir);
     const glb = statSync(resolve(dir, 'rama.glb'));
     const jumps = recs
-      .map((r, t) => ({ t, beat: beats[t], from: r.anim.from, to: r.anim.source, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), ratio: r.anim.blending ? r1(r.anim.jumpDeg / r.anim.naturalDeg) : 0 }))
-      .filter((j) => j.ratio > 1.5);
-    const steady = recs
-      .map((r, t) => ({ t, beat: beats[t], source: r.anim.source, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), ratio: r.anim.blending ? 0 : r1(r.anim.jumpDeg / r.anim.naturalDeg) }))
-      .filter((j) => j.ratio > 1.5);
+      .map((r, t) => ({ t, beat: beats[t], from: r.anim.from, to: r.anim.source, blending: r.anim.blending, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), last: r1(recs[t - 1]?.anim.jumpDeg ?? 0), ratio: r1(r.anim.jumpDeg / Math.max(r.anim.naturalDeg, recs[t - 1]?.anim.jumpDeg ?? 0)) }))
+      .filter((j) => j.ratio > 1.2);
     const report = {
       character: `${name}: ${dir}/rama.glb, ${glb.size} bytes, modified ${glb.mtime.toISOString()}`,
       metrics,
       motion: motion(recs, beats),
       contacts: contacts(recs, beats).filter((c) => c.cm > 1),
       jumps,
-      steady,
     };
     mkdirSync(resolve(import.meta.dirname, '..', 'out'), { recursive: true });
-    writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.hero.state.action.kind, vel: r.vel, anim: r.anim })) }));
+    writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.hero.state.action.kind, want: r.hero.want, facing: r.hero.state.facing, pos: at[t], vel: r.vel, anim: r.anim, sole: (['l', 'r'] as const).map((f) => r.anim.feet[f].at[1] - ankle - ground(r.anim.feet[f].at[0], r.anim.feet[f].at[2])) })) }));
     console.log(JSON.stringify(report, null, 1));
     expect(recs.length).toBe(SCRIPT.reduce((n, b) => n + b.ticks, 0));
   });

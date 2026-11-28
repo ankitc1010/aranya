@@ -6,7 +6,7 @@ import type { Cue, HeroView, MechanicRun, PropPose } from './mechanic';
 import { CAMERA, initCamera, stepCamera, viewOf, type CameraView } from './camera';
 import { copyPose, createPose, type Pose } from './pose';
 import { createProbe, type Probe } from './probe';
-import { initHero, resolveHero, stepHero, type Action, type HeroEvent, type Strike } from './hero';
+import { coastDistance, initHero, resolveHero, stepHero, type Action, type HeroEvent, type Strike } from './hero';
 import { createPhysics } from './physics';
 import { createAnimator } from './anim/animator';
 
@@ -179,7 +179,7 @@ export async function createGame<C extends string>(stage: StageDef<C>, character
       rig = stepCamera(rig, { pos, vel, facing: hero.facing, height: def.height }, input, physics, CAMERA, DT);
 
       animator.step(
-        { root: { pos, vel, facing: hero.facing, facingVel: hero.facingVel, grounded }, intent: step.intent, act: step.act, look, brakeHalflife: def.move.brakeHalflife },
+        { root: { pos, vel, facing: hero.facing, facingVel: hero.facingVel, grounded }, intent: step.intent, act: step.act, look, stopDistance: coastDistance(def.move, Math.hypot(vel[0], vel[2])) },
         physics,
         DT,
       );

@@ -17,13 +17,17 @@ import type { AnimSample } from './anim/animator';
  *                  when read counts as if it lifted then. Contacts are grouped by what the hero was doing: `loco` holds
  *                  those on which he only moved. One that touches a dash, an attack or a hit goes to the one running
  *                  when its slide last grew, or to the first it touched if the slide grew while he moved. Every group
- *                  is reported; none is dropped.
+ *                  is reported; none is dropped. A plant that cannot hold (the clip's foot strays past slack) is not
+ *                  dragged: the foot steps back under the clip, lifted and not planted, and `footSteps` counts each
+ *                  such step, so a shuffle is never hidden as a short contact.
  *   pose jump      Over the body's joints (Rig.body: not gear, whose hidden rotations nobody sees). A tick's jump is
- *                  the largest rotation any body joint made since the last tick, in the final pose. Every tick is
- *                  judged against the playing clips' own largest step (AnimSample.naturalDeg, which during a blend
- *                  also counts the speed the body was moving at when the blend began), so a pop from any layer is
- *                  caught, not only one inside a blend. The worst ratio names its tick, its source and the one before
- *                  it, its joint, and whether a blend was running: nothing moves a joint faster than the clips do.
+ *                  the largest rotation any body joint made since the last tick, in the final pose. A pop is a jump
+ *                  that leaps past both the motion the clips allow and the motion already on screen, so every tick is
+ *                  judged, blend or not, against the larger of the playing clips' own largest step
+ *                  (AnimSample.naturalDeg, which counts the source a visible blend is leaving) and last tick's jump.
+ *                  A layer may keep a joint moving at the speed it moves (a spring settling, the hips rising after a
+ *                  stop), but not leap. The worst ratio names its tick, its source and the one before it, its joint,
+ *                  and whether a blend was running.
  *   input to motion  Ticks from an input to the first tick the hero's motion answers it, 0 when it answers on its own
  *                  tick.
  *                    an input:  A or B pressed; or, while he is free to move, the stick leaving the deadzone or
@@ -43,16 +47,24 @@ import type { AnimSample } from './anim/animator';
 export interface SimMetrics {
   readonly ticks: number;
   readonly footSlideCm: { readonly [G in SlideGroup]: Slide };
+  readonly footSteps: number;
   readonly poseJumpDeg: {
     /** Ticks a blend was running on. */
     readonly blendTicks: number;
     /** The largest jump, degrees, on any tick. */
     readonly max: number;
+    /** The worst jump over max(naturalDeg, last tick's jump). */
     readonly worstRatio: number;
     /** The tick the worst ratio came from, or null before any tick. */
     readonly worst: Jump | null;
   };
-  readonly inputToMotion: { readonly samples: number; readonly max: number; readonly mean: number };
+  readonly inputToMotion: {
+    readonly samples: number;
+    readonly max: number;
+    readonly mean: number;
+    /** The slowest answer: the tick its input arrived, what the input was, and how many ticks it waited. */
+    readonly worst: { readonly tick: number; readonly by: 'press' | 'stick'; readonly ticks: number } | null;
+  };
   readonly lean: {
     readonly samples: number;
     readonly maxDeg: number;
@@ -70,6 +82,7 @@ export interface Jump {
   readonly joint: string;
   readonly jumpDeg: number;
   readonly naturalDeg: number;
+  readonly lastDeg: number;
   readonly blending: boolean;
 }
 
@@ -106,7 +119,7 @@ const STICK_OUT = 0.02;
 
 interface Pending {
   readonly at: number;
-  readonly by: 'action' | 'stick';
+  readonly by: 'press' | 'stick';
   readonly wish: Vec2;
 }
 
@@ -135,9 +148,13 @@ export function createProbe(): Probe {
   let ticks = 0;
   let pending: Pending[] = [];
   let latencies: number[] = [];
+  let slowest: SimMetrics['inputToMotion']['worst'] = null;
   let slides = noSlides();
+  let steps = 0;
+  let stepping = { l: false, r: false };
   let jump = noJump();
   let lean: LeanTick[] = [];
+  let lastJump = 0;
   let feet = fresh();
   // Carried across segments: what the last tick showed, so a reset never invents an input.
   let lastAction: string | null = null;
@@ -155,7 +172,7 @@ export function createProbe(): Probe {
       for (const verb of ['attack', 'dash'] as const) {
         if (!hasVerb(r.input.pressed, verb)) continue;
         if (r.hero.events.includes('buffered') && !changed) continue;
-        pending.push({ at: ticks, by: 'action', wish: [0, 0] });
+        pending.push({ at: ticks, by: 'press', wish: [0, 0] });
       }
       const push = Math.hypot(r.input.stick[0], r.input.stick[1]);
       if (push > STICK_OUT) {
@@ -168,8 +185,12 @@ export function createProbe(): Probe {
 
       const dv: Vec2 = [r.vel[0] - r.lastVel[0], r.vel[2] - r.lastVel[2]];
       pending = pending.filter((p) => {
-        const answered = p.by === 'action' ? changed : dv[0] * p.wish[0] + dv[1] * p.wish[1] > ANSWERED;
-        if (answered || ticks - p.at >= GIVE_UP) latencies.push(answered ? ticks - p.at : GIVE_UP);
+        const answered = p.by === 'press' ? changed : dv[0] * p.wish[0] + dv[1] * p.wish[1] > ANSWERED;
+        if (answered || ticks - p.at >= GIVE_UP) {
+          const waited = answered ? ticks - p.at : GIVE_UP;
+          latencies.push(waited);
+          if (slowest === null || waited > slowest.ticks) slowest = { tick: p.at - 1, by: p.by, ticks: waited };
+        }
         return !answered && ticks - p.at < GIVE_UP;
       });
 
@@ -185,16 +206,19 @@ export function createProbe(): Probe {
           slides[groupOf(f)].push(f.slide * 100);
         }
         if (f.planted && f.touched === 'loco') f.touched = doing;
+        if (s.stepping && !stepping[side]) steps += 1;
+        stepping[side] = s.stepping;
       }
 
       const a = r.anim;
       if (a.blending) jump.blendTicks += 1;
       jump.max = Math.max(jump.max, a.jumpDeg);
-      const ratio = a.jumpDeg / a.naturalDeg;
+      const ratio = a.jumpDeg / Math.max(a.naturalDeg, lastJump);
       if (ratio > jump.worstRatio || jump.worst === null) {
         jump.worstRatio = ratio;
-        jump.worst = { tick: ticks - 1, from: a.from, to: a.source, joint: a.jumpJoint, jumpDeg: a.jumpDeg, naturalDeg: a.naturalDeg, blending: a.blending };
+        jump.worst = { tick: ticks - 1, from: a.from, to: a.source, joint: a.jumpJoint, jumpDeg: a.jumpDeg, naturalDeg: a.naturalDeg, lastDeg: lastJump, blending: a.blending };
       }
+      lastJump = a.jumpDeg;
       const l = r.anim.lean;
       lean.push({ applied: l.appliedDeg, target: l.targetDeg, inside: Math.abs(l.physicalDeg) < l.limitDeg });
     },
@@ -205,11 +229,13 @@ export function createProbe(): Probe {
       return {
         ticks,
         footSlideCm: { loco: summarize(all.loco), dash: summarize(all.dash), attack: summarize(all.attack), hurt: summarize(all.hurt) },
+        footSteps: steps,
         poseJumpDeg: { ...jump },
         inputToMotion: {
           samples: latencies.length,
           max: Math.max(0, ...latencies),
           mean: latencies.length === 0 ? 0 : latencies.reduce((a, b) => a + b, 0) / latencies.length,
+          worst: slowest,
         },
         lean: fitLean(lean),
       };
@@ -219,7 +245,9 @@ export function createProbe(): Probe {
       ticks = 0;
       pending = [];
       latencies = [];
+      slowest = null;
       slides = noSlides();
+      steps = 0;
       jump = noJump();
       lean = [];
       // A foot planted across the reset starts a fresh contact where it stands on the next tick.

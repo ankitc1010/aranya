@@ -1,11 +1,11 @@
-import type { Radians, Seconds, Vec2, Vec3 } from '../math';
+import { GRAVITY, type Radians, type Seconds, type Vec2, type Vec3 } from '../math';
 import type { Character, Clip, Joint, Rig } from '../character';
 import type { Ground } from '../physics';
 import { copyPose, createPose, forward, maxJointAngle, type Pose } from '../pose';
-import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning } from './feet';
+import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning, type Hold } from './feet';
 import { BLEND_HALFLIFE, createInertializer } from './inertialize';
 import { LEAN, LOOK, applyLean, applyLook, createLean, createLook, leanJoints, lookJoints, type LeanSample, type LeanTuning, type LookTuning } from './layers';
-import { LOCO, contactOf, createMix, evalLoco, gaits, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
+import { LOCO, contactOf, createMix, evalLoco, gaits, landFrom, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
 import { subtree } from './quat';
 
 /**
@@ -43,8 +43,8 @@ export interface AnimDrive {
   /** The action machine's one-shot, or null for locomotion. */
   readonly act: ActClip | null;
   readonly look: Vec3 | null;
-  /** The hero's braking halflife, so a stop can predict where the capsule halts. */
-  readonly brakeHalflife: Seconds;
+  /** How far the capsule will coast before it halts if the stick stays centred, by the hero's braking law: a stop clip is matched to it. */
+  readonly stopDistance: number;
 }
 
 /** A one-shot at the action machine's clock. The action owns the time, so gameplay windows and frames cannot drift. */
@@ -53,6 +53,13 @@ export interface ActClip {
   readonly t: Seconds;
   /** A fresh id per action instance, so a second shot of the same clip is still a new source. */
   readonly id: number;
+  /**
+   * Seconds the act spends in the air, from its first tick (a dash's lunge), or absent on the ground. The body rises
+   * and falls on a ballistic arc over that time and plants no foot.
+   */
+  readonly flight?: Seconds;
+  /** The blend halflife into the act; BLEND_HALFLIFE.act when absent. A slow wind-up can take longer than a dash. */
+  readonly blend?: Seconds;
 }
 
 export interface AnimSample {
@@ -139,7 +146,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const below = subtree(rig, rig.hips);
   const inert = createInertializer(joints, rig.body);
   const lean = createLean(), look = createLook(rig), feet = createFeet(rig);
-  const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false });
+  const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false, stepping: false });
   const feetOut: FeetOut = { l: foot(), r: foot() };
   const leanOut = { appliedDeg: 0, physicalDeg: 0, targetDeg: 0, limitDeg: 0 };
   const sample = { blending: false, jumpDeg: 0, jumpJoint: '', naturalDeg: 0, source: 'cycle', from: 'cycle', feet: feetOut as FeetSample, lean: leanOut as LeanSample };
@@ -147,6 +154,10 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   let loco: Loco = CYCLE;
   let actId: number | null = null;
   let actT = 0;
+  // Real seconds since the act began: a flight's arc is timed by it.
+  let actAge = 0;
+  // The clip of the act last played, if it was a flight: the cycle lands from it.
+  let landing: Clip | null = null;
   let lastSpeed = 0;
   let first = true;
   // The natural motion of last tick's clips, and of the source a blend is carrying out.
@@ -159,12 +170,16 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       let changed: boolean, halflife: Seconds;
       if (d.act) {
         changed = d.act.id !== actId;
+        actAge = changed ? 0 : actAge + dt;
         playOne(mix, d.act.clip, d.act.t, changed ? 1 : Math.max(0, (d.act.t - actT) / dt), 1);
         actId = d.act.id;
         actT = d.act.t;
+        landing = d.act.flight === undefined ? null : d.act.clip;
         loco = CYCLE;
-        halflife = BLEND_HALFLIFE.act;
+        halflife = d.act.blend ?? BLEND_HALFLIFE.act;
       } else {
+        if (landing !== null) landFrom(gait, landing, table);
+        landing = null;
         const next = nextLoco(loco, gait, d, table, lastSpeed, dt, tuning.loco);
         changed = actId !== null || next !== loco;
         actId = null;
@@ -189,6 +204,12 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       sample.blending = inert.apply(src, shown, dt);
 
       copyPose(shown, pose);
+      const flight = d.act?.flight;
+      if (flight !== undefined) {
+        // A body thrown into the air rises and falls under gravity alone: g/2 · τ · (T − τ).
+        const tau = Math.min(actAge + dt, flight);
+        pose.pos[rig.hips * 3 + 1]! += (GRAVITY / 2) * tau * (flight - tau);
+      }
       forward(rig, pose, pre);
       model.rot.set(pre.rot);
       model.pos.set(pre.pos);
@@ -198,8 +219,8 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       forward(rig, pose, model);
       contactOf(mix, contact);
       const speed = Math.hypot(d.root.vel[0], d.root.vel[2]);
-      const lockable = !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap;
-      applyFeet(feet, rig, d, contact, mix.warp, lockable, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
+      const hold: Hold = flight !== undefined ? 'air' : !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap ? 'lock' : 'carry';
+      applyFeet(feet, rig, d, contact, mix.warp, hold, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
 
       sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
       sample.jumpJoint = first || worst.joint < 0 ? '' : rig.names[worst.joint]!;

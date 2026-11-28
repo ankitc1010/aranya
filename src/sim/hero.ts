@@ -27,6 +27,8 @@ export type Reach =
 export interface AttackStep<C extends string> {
   readonly clip: C | CoreClip;
   readonly rate?: number;
+  /** The body's blend halflife into this step; the animator's act default when absent. */
+  readonly blend?: Seconds;
   /** When the hit is tested, once. Null for a step that only winds up. */
   readonly active: Moment | null;
   readonly reach?: Reach;
@@ -62,15 +64,28 @@ export interface MoveTuning {
   /** Velocity damper halflives. Small is snappy, large is heavy. */
   readonly accelHalflife: Seconds;
   readonly brakeHalflife: Seconds;
+  /**
+   * The most his feet can push sideways or back, m/s²: about what a body sells with planted feet and a lean. A turn
+   * at speed widens and a stop lengthens to stay inside them; a slow one feels neither.
+   */
+  readonly maxTurn: number;
+  readonly maxBrake: number;
+  /** The least he brakes by while slowing, m/s², so a stop ends instead of creeping on. */
+  readonly minBrake: number;
   /** Facing spring halflife, lerped by speed from standing to running. */
   readonly turnHalflife: { readonly still: Seconds; readonly run: Seconds };
   /** How fast a moving hero's heading swings toward the stick. The speed damps on its own, so a curve keeps its pace. */
   readonly steerHalflife: Seconds;
-  /** A stick further than this off his heading is a reversal: he skids through a stop instead of carving round. */
+  /**
+   * A stick further than this off his heading is a reversal: he plants and brakes along his heading, then pivots
+   * where he stops and runs back, instead of carving round.
+   */
   readonly pivotFrom: Radians;
   readonly gravity: number;
   readonly airControl: number;
 }
+
+const G = 9.81;
 
 export const MOVE: MoveTuning = {
   walk: 1.7,
@@ -78,8 +93,11 @@ export const MOVE: MoveTuning = {
   sprint: 7.8,
   runFrom: 0.55,
   accelHalflife: 0.07,
-  brakeHalflife: 0.09,
-  turnHalflife: { still: 0.03, run: 0.05 },
+  brakeHalflife: 0.05,
+  maxTurn: 2.5 * G,
+  maxBrake: 2.5 * G,
+  minBrake: 1 * G,
+  turnHalflife: { still: 0.05, run: 0.05 },
   steerHalflife: 0.05,
   pivotFrom: 2,
   gravity: 24,
@@ -180,6 +198,7 @@ export interface ResolvedHero {
   readonly attack: readonly {
     readonly clip: Clip;
     readonly rate: number;
+    readonly blend: Seconds | undefined;
     readonly length: Seconds;
     readonly active: Seconds | null;
     readonly reach: Reach | null;
@@ -196,6 +215,8 @@ const CENTRED = 0.02;
 const RELATCH = (35 * Math.PI) / 180;
 /** Below this ground speed he faces where the stick points rather than where he is going. */
 const FACE_STICK_BELOW = 0.3;
+/** Braking out of a reversal, below this ground speed he pivots on his planted feet to face the stick. */
+const PIVOT_BELOW = 1.5;
 /** Knockback speed per unit of strike power, m/s. */
 const KNOCKBACK = 5;
 /** The capsule's radius as a share of his height: 0.30 m for Ram's 1.82 m. */
@@ -233,6 +254,7 @@ export function resolveHero<C extends string>(def: HeroDef<C>, ch: Character<Her
       return {
         clip,
         rate: s.rate ?? 1,
+        blend: s.blend,
         length: clip.duration,
         active: s.active === null ? null : at(s.active, clip, where),
         reach: s.reach ?? null,
@@ -356,6 +378,44 @@ function dashSpeed(d: DashDef, exit: number, t: Seconds): number {
   return exit + ((peak - exit) * (area(u1) - area(u0))) / (u1 - u0);
 }
 
+/** The speed one tick of slowing toward `to` leaves: the damper's step, held between minBrake and maxBrake. */
+function brakeStep(m: MoveTuning, speed: number, to: number, aloft: number): number {
+  const step = (speed - to) * gain(m.brakeHalflife / aloft);
+  return Math.max(to, speed - Math.min(Math.max(step, m.minBrake * aloft * DT), m.maxBrake * aloft * DT));
+}
+
+/**
+ * The move state's velocity law, one tick. The velocity answers the stick on this tick, inside the caps.
+ *   stopping   the stick centred: brake along the heading
+ *   reversal   the stick past pivotFrom off the heading: brake along the heading, as stopping does; once he is slower
+ *              than STEER_FROM he pivots, the velocity damping straight to the new goal
+ *   carving    speed and heading converge on the stick, the heading turning no faster than maxTurn allows at speed
+ *   slow       below STEER_FROM there is no heading to keep: the velocity damps straight to the goal
+ */
+export function moveVelocity(m: MoveTuning, vel: Vec2, wish: Vec2, asked: number, aloft = 1): Vec2 {
+  const speed = Math.hypot(vel[0], vel[1]);
+  const now = Math.atan2(vel[0], vel[1]);
+  const along = (v: number): Vec2 => [Math.sin(now) * v, Math.cos(now) * v];
+  if (asked <= 0) return speed > 0 ? along(brakeStep(m, speed, 0, aloft)) : [0, 0];
+  const off = wrapAngle(Math.atan2(wish[0], wish[1]) - now);
+  if (speed > STEER_FROM && Math.abs(off) > m.pivotFrom) return along(brakeStep(m, speed, 0, aloft));
+  if (speed <= STEER_FROM) return damp2(vel, [wish[0] * asked, wish[1] * asked], m.accelHalflife / aloft, DT);
+  const v = asked > speed ? speed + (asked - speed) * gain(m.accelHalflife / aloft) : brakeStep(m, speed, asked, aloft);
+  const turn = Math.min(Math.abs(off) * gain(m.steerHalflife / aloft), (m.maxTurn * aloft * DT) / speed);
+  const h = now + Math.sign(off) * turn;
+  return [Math.sin(h) * v, Math.cos(h) * v];
+}
+
+/** How far braking carries him from `speed` to a halt on the ground, tick by tick as moveVelocity moves him. */
+export function coastDistance(m: MoveTuning, speed: number): number {
+  let v = speed, d = 0;
+  while (v > 0) {
+    v = brakeStep(m, v, 0, 1);
+    d += v * DT;
+  }
+  return d;
+}
+
 export function speedFor(m: MoveTuning, push: number, sprint: boolean): number {
   if (push <= CENTRED) return 0;
   return push < m.runFrom ? (m.walk * push) / m.runFrom : sprint ? m.sprint : m.run;
@@ -449,15 +509,10 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
   const asked = speedFor(m, push, sprint);
   switch (a.kind) {
     case 'move': {
-      const halflife = (asked > speed ? m.accelHalflife : m.brakeHalflife) / aloft;
-      const now = Math.atan2(vel[0], vel[2]);
-      if (speed > STEER_FROM && asked > 0 && Math.abs(wrapAngle(heading - now)) <= m.pivotFrom) {
-        const h = now + wrapAngle(heading - now) * gain(m.steerHalflife / aloft);
-        const v = speed + (asked - speed) * gain(halflife);
-        want = [Math.sin(h) * v, Math.cos(h) * v];
-      } else want = damp2(ground, [wish[0] * asked, wish[1] * asked], halflife, DT);
+      want = moveVelocity(m, ground, wish, asked, aloft);
       const moving = Math.hypot(want[0], want[1]);
-      faceGoal = moving >= FACE_STICK_BELOW ? Math.atan2(want[0], want[1]) : push > CENTRED ? heading : null;
+      const pivoting = asked > 0 && moving < PIVOT_BELOW && Math.abs(wrapAngle(heading - Math.atan2(vel[0], vel[2]))) > m.pivotFrom;
+      faceGoal = moving >= FACE_STICK_BELOW && !pivoting ? Math.atan2(want[0], want[1]) : push > CENTRED ? heading : null;
       turn = m.turnHalflife.still + (m.turnHalflife.run - m.turnHalflife.still) * Math.min(1, moving / m.run);
       break;
     }
@@ -466,14 +521,14 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
       want = [a.dir[0] * v, a.dir[1] * v];
       faceGoal = Math.atan2(a.dir[0], a.dir[1]);
       const T = ticksOf(def.dash.duration) * DT;
-      act = { clip: def.dash.clip, t: (a.t / T) * def.dash.clip.duration, id: a.id };
+      act = { clip: def.dash.clip, t: (a.t / T) * def.dash.clip.duration, id: a.id, flight: T };
       break;
     }
     case 'attack': {
       const st = def.attack[a.step]!;
-      want = damp2(ground, [0, 0], m.brakeHalflife / aloft, DT);
+      want = moveVelocity(m, ground, [0, 0], 0, aloft);
       faceGoal = w.look !== null ? Math.atan2(w.look[0] - w.pos[0], w.look[2] - w.pos[2]) : push > CENTRED ? heading : null;
-      act = { clip: st.clip, t: a.t, id: a.id };
+      act = st.blend === undefined ? { clip: st.clip, t: a.t, id: a.id } : { clip: st.clip, t: a.t, id: a.id, blend: st.blend };
       if (!a.hit && st.active !== null && st.reach !== null && a.t >= st.active - EPS) {
         hit = aim(st.reach, w, def, faceGoal ?? s.facing);
         a = { ...a, hit: true };
@@ -481,7 +536,7 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
       break;
     }
     case 'hurt': {
-      want = damp2(ground, [0, 0], m.brakeHalflife / aloft, DT);
+      want = moveVelocity(m, ground, [0, 0], 0, aloft);
       faceGoal = null;
       act = def.hurt.clip === null ? null : { clip: def.hurt.clip, t: a.t, id: a.id };
       break;

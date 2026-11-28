@@ -19,7 +19,7 @@ export interface LeanTuning {
   readonly counter: number;
 }
 
-export const LEAN: LeanTuning = { k: 0.9, maxRoll: 0.31, maxPitch: 0.17, halflife: 0.05, accelHalflife: 0.03, counter: 0.3 };
+export const LEAN: LeanTuning = { k: 1, maxRoll: 0.31, maxPitch: 0.17, halflife: 0.04, accelHalflife: 0.02, counter: 0.3 };
 
 export interface LeanState {
   roll: number;

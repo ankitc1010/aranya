@@ -1,7 +1,7 @@
 import type { ActClip, AnimDrive, AnimSample, Animator } from '../../src/sim/anim/animator';
 import type { Clip } from '../../src/sim/character';
-import { MOVE } from '../../src/sim/hero';
-import { DT, damp2, springAngle, type Vec2, type Vec3 } from '../../src/sim/math';
+import { MOVE, coastDistance, moveVelocity } from '../../src/sim/hero';
+import { DT, springAngle, type Vec2, type Vec3 } from '../../src/sim/math';
 import type { Ground } from '../../src/sim/physics';
 
 /* The capsule the hero would move, scripted, and the AnimDrive it would hand the body each tick (hero.ts steps 6-7). */
@@ -62,9 +62,7 @@ export function scripted(script: Script, seconds: number, ground: Ground, dashCl
       dash.t += DT;
       if (dash.t >= DASH.duration) dash = null;
     } else {
-      const speed = speedFor(m, cue.sprint ?? false);
-      const goal: Vec2 = [dir[0] * speed, dir[1] * speed];
-      vel = damp2(vel, goal, speed > Math.hypot(vel[0], vel[1]) ? MOVE.accelHalflife : MOVE.brakeHalflife, DT);
+      vel = moveVelocity(MOVE, vel, dir, speedFor(m, cue.sprint ?? false));
     }
     x += vel[0] * DT;
     z += vel[1] * DT;
@@ -78,7 +76,7 @@ export function scripted(script: Script, seconds: number, ground: Ground, dashCl
     drives.push({
       root: { pos: [x, y, z], vel: [vel[0], vy, vel[1]], facing, facingVel, grounded: true },
       intent: { dir, speed: speedFor(m, cue.sprint ?? false) },
-      act, look: cue.look ?? null, brakeHalflife: MOVE.brakeHalflife,
+      act, look: cue.look ?? null, stopDistance: coastDistance(MOVE, speed),
     });
   }
   return { drives, ground };

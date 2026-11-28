@@ -158,7 +158,7 @@ describe('lean and look', () => {
       const model = createPose(ch.rig.names.length);
       const yaws: number[] = [];
       for (let i = 0; i < 90; i += 1) {
-        anim.step({ root: { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true }, intent: { dir: [0, 0], speed: 0 }, act: null, look: target, brakeHalflife: MOVE.brakeHalflife }, flat, DT);
+        anim.step({ root: { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true }, intent: { dir: [0, 0], speed: 0 }, act: null, look: target, stopDistance: 0 }, flat, DT);
         forward(ch.rig, anim.pose, model);
         const h = BONE.head * 4, [x, y, z, w] = [model.rot[h]!, model.rot[h + 1]!, model.rot[h + 2]!, model.rot[h + 3]!];
         // The head's forward, its local +Z, in the character's frame.

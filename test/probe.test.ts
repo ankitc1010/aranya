@@ -13,7 +13,7 @@ interface Rec {
   readonly events?: readonly HeroEvent[];
   readonly vel?: Vec3;
   readonly lastVel?: Vec3;
-  readonly feet?: { readonly l?: [x: number, planted: boolean]; readonly r?: [x: number, planted: boolean] };
+  readonly feet?: { readonly l?: [x: number, planted: boolean, stepping?: boolean]; readonly r?: [x: number, planted: boolean, stepping?: boolean] };
   readonly blend?: { readonly jump: number; readonly natural: number; readonly from?: string; readonly to?: string; readonly joint?: string };
   readonly lean?: { readonly applied: number; readonly physical: number };
 }
@@ -24,9 +24,9 @@ const LIMIT = 18;
 const MOVE: Action = { kind: 'move', sprint: false };
 
 function record(tick: number, r: Rec = {}): TickRecord {
-  const foot = (f: [number, boolean] | undefined) => {
+  const foot = (f: [number, boolean, boolean?] | undefined) => {
     const at: Vec3 = [f?.[0] ?? 0, 0, 0];
-    return { at, source: at, planted: f?.[1] ?? false, locked: f?.[1] ?? false };
+    return { at, source: at, planted: f?.[1] ?? false, locked: f?.[1] ?? false, stepping: f?.[2] ?? false };
   };
   return {
     input: input(tick, r.pad),
@@ -77,7 +77,7 @@ describe('input to motion', () => {
       if (t === 13) return { pad: { stick: fwd }, wish: fwd, vel: [0, 0, 0.5] };
       return {};
     }).read().inputToMotion;
-    expect(m).toEqual({ samples: 2, max: 3, mean: 1.5 });
+    expect(m).toEqual({ samples: 2, max: 3, mean: 1.5, worst: { tick: 10, by: 'stick', ticks: 3 } });
   });
 
   it('a stick swing past 45 degrees is an input and a smaller one is not; neither counts while he dashes', () => {
@@ -89,7 +89,7 @@ describe('input to motion', () => {
       if (t < 9) return { pad: { stick: at(90) }, wish: at(90), action: dash };
       return { pad: { stick: at(180) }, wish: at(180), vel: t === 9 ? [0, 0, -1] : [0, 0, 0], lastVel: [0, 0, 0] };
     }).read().inputToMotion;
-    expect(m).toEqual({ samples: 2, max: 0, mean: 0 });
+    expect(m).toEqual({ samples: 2, max: 0, mean: 0, worst: { tick: 0, by: 'stick', ticks: 0 } });
   });
 
   it('a press counts 0 when the action changes on its tick, a buffered press is left out, and a lost one counts 30', () => {
@@ -101,7 +101,7 @@ describe('input to motion', () => {
       if (t === 10) return { pad: { pressed: ['a'] } };
       return {};
     }).read().inputToMotion;
-    expect(m).toEqual({ samples: 2, max: 30, mean: 15 });
+    expect(m).toEqual({ samples: 2, max: 30, mean: 15, worst: { tick: 10, by: 'press', ticks: 30 } });
   });
 });
 
@@ -134,18 +134,34 @@ describe('foot slide', () => {
     expect([m.hurt.contacts, m.hurt.max]).toEqual([1, expect.closeTo(55 - 0.6, 6)]);
     expect(m.attack).toEqual({ contacts: 0, max: 0, p95: 0 });
   });
+
+  it('counts each step a foot takes when its plant cannot hold, apart from the contacts either side of it', () => {
+    const p = feed(20, (t) => (t < 5 ? { feet: { l: [0, true] } } : t < 9 ? { feet: { l: [0.1 * t, false, true] } } : { feet: { l: [0.9, true] } }));
+    expect(p.read().footSteps).toBe(1);
+    expect(p.read().footSlideCm.loco).toEqual({ contacts: 2, max: 0, p95: 0 });
+  });
 });
 
 describe('pose jump', () => {
   it('judges every tick against the clips’ own motion and names the worst: its tick, transition, joint and whether it blended', () => {
     const blend = feed(10, (t) => (t === 2 ? { blend: { jump: 4, natural: 2, from: 'cycle', to: 'bow_draw', joint: 'forearm_R' } } : t === 3 ? { blend: { jump: 6, natural: 5 } } : {})).read().poseJumpDeg;
-    expect(blend).toEqual({ blendTicks: 2, max: 6, worstRatio: 2, worst: { tick: 2, from: 'cycle', to: 'bow_draw', joint: 'forearm_R', jumpDeg: 4, naturalDeg: 2, blending: true } });
+    expect(blend).toEqual({ blendTicks: 2, max: 6, worstRatio: 2, worst: { tick: 2, from: 'cycle', to: 'bow_draw', joint: 'forearm_R', jumpDeg: 4, naturalDeg: 2, lastDeg: 0, blending: true } });
     const p = createProbe();
     for (let t = 0; t < 6; t += 1) {
       const r = record(t);
       p.record(t === 4 ? { ...r, anim: { ...r.anim, jumpDeg: 3, naturalDeg: 1, jumpJoint: 'thigh_R' } } : r);
     }
-    expect(p.read().poseJumpDeg).toEqual({ blendTicks: 0, max: 3, worstRatio: 3, worst: { tick: 4, from: 'cycle', to: 'cycle', joint: 'thigh_R', jumpDeg: 3, naturalDeg: 1, blending: false } });
+    expect(p.read().poseJumpDeg).toEqual({ blendTicks: 0, max: 3, worstRatio: 3, worst: { tick: 4, from: 'cycle', to: 'cycle', joint: 'thigh_R', jumpDeg: 3, naturalDeg: 1, lastDeg: 0, blending: false } });
+  });
+
+  it('lets a joint keep the speed it was already moving at, and catches one that leaps past it', () => {
+    const settle = [0.2, 1.2, 1.1, 1, 0.9, 0.8];
+    const steady = feed(6, (t) => ({ blend: { jump: settle[t]!, natural: 0.25 } })).read().poseJumpDeg;
+    expect(steady.worstRatio).toBeCloseTo(1.2 / 0.25, 6);
+    expect(steady.worst?.tick).toBe(1);
+    const smooth = feed(6, (t) => ({ blend: { jump: [1, 1.2, 1.1, 1, 0.9, 0.8][t]!, natural: 0.25 } })).read().poseJumpDeg;
+    expect(smooth.worstRatio).toBeCloseTo(4, 6);
+    expect(smooth.worst?.tick).toBe(0);
   });
 });
 
