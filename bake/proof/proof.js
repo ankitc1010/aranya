@@ -52,7 +52,7 @@ bool gone(){
   return burnOn > .5 && burn > 0. && burnEdge() < 0.;
 }`;
 const toonFS = cutFS + `
-uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood, emissiveScale; uniform vec3 faceTint;
+uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood, emissiveScale; uniform vec3 faceTint; uniform vec2 faceRamp;
 uniform vec3 keyDir, keyCol, ambCol, rimDir, rimCol, bounceDir, bounceCol, envT, envM, envB;
 uniform float edge, soft, hiAmt, air;
 varying vec2 vUv1; varying vec3 vN; varying vec3 vPw;
@@ -65,7 +65,7 @@ void main(){
   vec3 base = B.rgb, sh = S.rgb; float ao = B.a, ink = vC.r, mask = vC.g;
   if (mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
     vec2 cell = vec2(mod(faceCell, 4.), floor(faceCell / 4.)); vec4 d = texture2D(tFace, (cell + vUv1) / 4.);
-    float a = d.a * mask; base = mix(base, d.rgb, a); sh = mix(sh, d.rgb * faceTint, a); if (a > flatAbove) cls = 6.;
+    float a = (faceRamp.y > 0. ? smoothstep(faceRamp.x, faceRamp.y, d.a) : d.a) * mask; base = mix(base, d.rgb, a); sh = mix(sh, d.rgb * faceTint, a); if (a > flatAbove) cls = 6.;
   }
   if (burnOn > .5 && burn > 0.) { float e = burnEdge();
     if (e < .035) { cls = 4.; base = mix(vec3(3.2, 1.5, .35), vec3(1.6, .28, .03), e / .035); ink = 0.; }
@@ -109,7 +109,7 @@ const inkVS = `
 #include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
-uniform float px; uniform vec2 res;
+uniform float px; uniform vec2 res; varying float vInk;
 void main(){
   #include <beginnormal_vertex>
   #include <morphinstance_vertex>
@@ -122,9 +122,10 @@ void main(){
   vec4 cp = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
   vec3 vn = normalize(normalMatrix * objectNormal);
   cp.xy += normalize(vn.xy + 1e-6) * px * color.r / res * 2. * cp.w;
-  gl_Position = cp;
+  gl_Position = cp; vInk = color.r;
 }`;
-const inkFS = `uniform vec3 inkCol; void main(){ gl_FragColor = vec4(inkCol, 1.);
+// a hull with no push would only fight the surface it lies on (a feather's back): where the ink weight is 0 there is no hull
+const inkFS = `uniform vec3 inkCol; varying float vInk; void main(){ if (vInk < .004) discard; gl_FragColor = vec4(inkCol, 1.);
 #include <colorspace_fragment>
 }`;
 
@@ -133,7 +134,7 @@ const toon = new THREE.ShaderMaterial({
   uniforms: {
     tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
     tBase2: { value: tBase2 }, tShade2: { value: tShade2 }, mood: { value: cfg.mood ?? 0 }, emissiveScale: { value: side.material.emissiveScale ?? 1 }, cutout: { value: cutout }, burnOn: { value: burnOn }, burn: { value: 0 },
-    faceTint: { value: v3(side.face?.shadowTint ?? [1, 1, 1]) }, flatAbove: { value: side.face?.flatAbove ?? 1 },
+    faceTint: { value: v3(side.face?.shadowTint ?? [1, 1, 1]) }, flatAbove: { value: side.face?.flatAbove ?? 1 }, faceRamp: { value: new THREE.Vector2(...(side.face?.alphaRamp ?? [0, 0])) },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },
     edge: { value: L.edge }, soft: { value: L.soft }, hiAmt: { value: L.hi }, air: { value: L.air },

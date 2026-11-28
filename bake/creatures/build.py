@@ -142,7 +142,7 @@ def build(cid, spec):
                               color0='COLOR_0: r film ink weight (outline strength), g face decal mask, b ' + (extra_side['color0b'] if extra_side else 'unused'), classes=MK.CLASSES,
                               **(spec.get('material') or {}), **({'burn': extra_side['rule']} if extra_side else {})),
                 face=(dict(texture='face', grid=[4, 4], cellPx=face['cell'], cells=cells, uv='TEXCOORD_1: 0..1 across the decal, v down; outside it (-1), no decal',
-                           blend=face['blend'], shadowTint=[round(float(x), 4) for x in tint], flatAbove=face['flatAbove']) if face else None),
+                           blend=face['blend'], shadowTint=[round(float(x), 4) for x in tint], flatAbove=face['flatAbove'], **({'alphaRamp': face['alphaRamp']} if 'alphaRamp' in face else {})) if face else None),
                 palette={int(i): dict(base=MK.hexs(fig.Pb[i]), shadow=MK.hexs(fig.Ps[i]), cls=int(fig.Pc[i])) for i in range(len(fig.Pb)) if fig.Pc[i] > 0})
     if spec.get('side'): side.update(spec['side'])
     if spec.get('variant_mid'): side['material']['variantMidpoint'] = dict(note='the film drawn at the middle value against the mix of the two variants, in 8-bit sRGB over the covered texels; class compared with the lower variant, as the film keeps it at the middle', **mid)

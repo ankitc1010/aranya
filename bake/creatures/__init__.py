@@ -52,6 +52,7 @@ class Bone:
     fn: Callable = None     # fn: (U, G so far) -> (R, o)
     nudge: tuple = ()       # fn bones: (uniform, index or None) scalars whose change turns the bone (to measure its weights)
     mesh: tuple = None      # mesh: (layer, (origin vertices), (aim vertices), (side vertices from), (side vertices to))
+    hide: tuple = None      # mesh: the figure-space point the bone folds to, scaled to nothing, in a pose that does not draw its layer
     role: str = ''
 
 
@@ -99,6 +100,8 @@ class Rig:
                     R = P @ swing(P0.T @ B0[:, 1], P.T @ d) @ (P0.T @ B0)
             elif b.rule == 'mesh':
                 if 'mesh' not in state: G[i] = self.G0[i]; continue
+                if b.mesh[0] not in state['mesh']:
+                    G[i] = 0; G[i, 3, 3] = 1; G[i, :3, 3] = (state.get('M', np.eye(4)) @ np.append(b.hide, 1.))[:3]; continue
                 R, o = mesh_frame(state['mesh'][b.mesh[0]], *b.mesh[1:])
             else: raise ValueError(b.rule)
             G[i, :3, :3] = R; G[i, :3, 3] = o
@@ -194,12 +197,13 @@ def keep(n, k):
     return tuple(sorted({int(round(x)) for x in np.linspace(0, n - 1, k)}))
 
 
-def feather_grid(m, rows_kept):
-    """a FEATHER mesh (jatayu.feathers): uv.x = feather id + u * .98, uv.y = side; the layout read off its uv"""
+def feather_grid(m, rows_kept, all_cols=False):
+    """a FEATHER mesh (jatayu.feathers): uv.x = feather id + u * .98, uv.y = side; the layout read off its uv.  The game keeps the
+    two edges of each feather, or every column (the curl across the vane) with all_cols"""
     uv = m['uv']; nv = int(np.argmax(np.abs(uv[1:, 0] - uv[0, 0]) > 1e-9)) + 1; it0 = np.floor(uv[:, 0] + 1e-6) == np.floor(uv[0, 0] + 1e-6)
     nl = int(np.argmax(~it0)) // nv if not it0.all() else len(uv) // nv
     assert len(uv) % (nl * nv) == 0
-    return Grid(len(uv) // (nl * nv), nl, nv, keep(nl, rows_kept(nl)), (0, nv - 1))
+    return Grid(len(uv) // (nl * nv), nl, nv, keep(nl, rows_kept(nl)), tuple(range(nv)) if all_cols else (0, nv - 1))
 
 
 def strip_grid(k, m, keep_rows=None, keep_cols=None):
