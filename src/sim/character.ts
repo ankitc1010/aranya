@@ -181,7 +181,7 @@ const FPS = 60;
 const SLACK = 0.5 / FPS;
 
 /**
- * The seam's one door. Reads the glb's skin and animations (not its meshes), checks the sidecar against them
+ * The seam's one door. Reads the glb's skin, its animations and the feet's sole vertices (no other mesh data), checks the sidecar against them
  * (every role is a skin joint, every interval and event sits inside its clip, gait clips have a stride), resolves
  * each clip by its need, lifts the root's turn out, resamples to 60 Hz and returns domain types. It returns every
  * error it finds at once, and nothing downstream checks again. The warnings include `auditGait`'s disagreements.
@@ -197,7 +197,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
   if (!read.ok || wire === null) return { ok: false, errors };
 
   const g = read.value;
-  const rig = readRig(g, wire, errors);
+  const skeleton = readRig(g, wire, errors);
   const anims = checkClips(g, wire, errors);
   const needs: Needs = { ...heroClips, ...CORE_CLIPS };
   const warnings: SeamWarning[] = [...read.warnings];
@@ -208,13 +208,13 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
     else warnings.push({ kind: 'optionalMissing', clip: name });
   }
   for (const name of Object.keys(wire.clips)) if (!Object.hasOwn(needs, name)) warnings.push({ kind: 'extraClip', clip: name });
-  if (errors.length > 0 || rig === null) return { ok: false, errors };
+  if (errors.length > 0 || skeleton === null) return { ok: false, errors };
 
   const built = new Map<string, Clip>();
   const clip = (name: string): Clip => {
     let c = built.get(name);
     if (!c) {
-      c = buildClip(name, anims.get(name)!, wire.clips[name]!, rig);
+      c = buildClip(name, anims.get(name)!, wire.clips[name]!, skeleton);
       built.set(name, c);
     }
     return c;
@@ -226,7 +226,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
   const character: Character<N> = {
     name: wire.id,
     height: wire.heightM,
-    rig: rig.rig,
+    rig: skeleton.rig,
     clips: clips as Resolved<typeof CORE_CLIPS & N>,
     look: {
       face: { ...wire.face, clips: Object.fromEntries(Object.entries(wire.clips).map(([n, c]) => [n, wire.face.cells[c.face]!])) },
