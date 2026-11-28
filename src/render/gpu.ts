@@ -10,6 +10,7 @@ interface ArrayLike_ {
 interface AttributeLike {
   readonly data?: ArrayLike_;
   readonly array?: { readonly byteLength: number };
+  readonly count?: number;
 }
 
 export interface GeometryLike {
@@ -84,7 +85,8 @@ export interface GpuCount {
 
 /**
  * Walks `objects` once each: every distinct buffer and every distinct texture is counted one time however many
- * meshes share it. `extraTextures` are ones a material holds only in a shader uniform.
+ * meshes share it. `extraTextures` are ones a material holds only in a shader uniform. Morph targets are not vertex
+ * buffers in WebGL 2: see `morphTextureBytes`.
  */
 export function countGpu(objects: Iterable<ObjectLike>, extraTextures: Iterable<TextureLike> = []): GpuCount {
   const buffers = new Set<unknown>();
@@ -101,7 +103,6 @@ export function countGpu(objects: Iterable<ObjectLike>, extraTextures: Iterable<
     if (g) {
       add(g.index);
       for (const a of Object.values(g.attributes)) attr(a);
-      for (const list of Object.values(g.morphAttributes)) for (const a of list) attr(a);
     }
     add(o.instanceMatrix);
     add(o.instanceColor);
@@ -113,4 +114,28 @@ export function countGpu(objects: Iterable<ObjectLike>, extraTextures: Iterable<
   let t = 0;
   for (const tex of textures) t += bytesOfTexture(tex);
   return { geometry, textures: t };
+}
+
+/**
+ * The float texture three packs a geometry's morph targets into (WebGLMorphtargets): one RGBA32F texel per vertex for
+ * each morphed attribute (position, then normal, then colour), wrapped at the device's largest texture side, one layer
+ * per target.
+ */
+export function morphTextureBytes(g: GeometryLike, maxTextureSize: number): number {
+  const m = g.morphAttributes;
+  const targets = Math.max(m.position?.length ?? 0, m.normal?.length ?? 0, m.color?.length ?? 0);
+  if (targets === 0) return 0;
+  const perVertex = m.color?.length ? 3 : m.normal?.length ? 2 : 1;
+  const texels = (g.attributes.position?.count ?? 0) * perVertex;
+  const width = Math.min(texels, maxTextureSize);
+  return width * Math.ceil(texels / maxTextureSize) * 16 * targets;
+}
+
+/**
+ * One skinned character's own GPU bytes: the distinct buffers and textures of its meshes (body, ink hull, extras), the
+ * bone texture they share, and its geometry's morph texture. `textures` are the ones its shader holds in uniforms.
+ */
+export function characterBytes(objects: Iterable<ObjectLike>, textures: Iterable<TextureLike>, geometry: GeometryLike, maxTextureSize: number): number {
+  const c = countGpu(objects, textures);
+  return c.geometry + c.textures + morphTextureBytes(geometry, maxTextureSize);
 }
