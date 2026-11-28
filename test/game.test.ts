@@ -1,0 +1,172 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/sim/input', async (orig) => (await import('./hero-input')).byTable(await orig()));
+
+/** The animator lands from another worker. This stand-in records what the game drives it with and numbers its pose. */
+const body = vi.hoisted(() => ({ drives: [] as import('../src/sim/anim/animator').AnimDrive[] }));
+vi.mock('../src/sim/anim/animator', async () => {
+  const { createPose } = await import('../src/sim/pose');
+  return {
+    createAnimator: (ch: import('../src/sim/character').Character) => {
+      const pose = createPose(ch.rig.names.length);
+      const at = [0, 0, 0] as const;
+      let steps = 0;
+      return {
+        pose,
+        sample: { blending: false, jumpDeg: 0, naturalDeg: 1, feet: { l: { at, planted: false }, r: { at, planted: false } }, lean: { appliedDeg: 0, physicalDeg: 0 } },
+        step(d: import('../src/sim/anim/animator').AnimDrive) {
+          body.drives.push(d);
+          pose.pos[0] = ++steps;
+        },
+      };
+    },
+  };
+});
+
+import ram from '../src/heroes/ram';
+import clearing from '../src/stages/01-clearing';
+import { createGame, type Frame, type Game } from '../src/sim/game';
+import { createPhysics } from '../src/sim/physics';
+import { defineMechanic, type MechanicSpec } from '../src/sim/mechanic';
+import { sparringPost } from '../src/mechanics/sparring-post';
+import { defineStage, heightAt, type StageDef } from '../src/sim/stage';
+import { CAMERA } from '../src/sim/camera';
+import { wrapAngle, type Vec2, type Vec3 } from '../src/sim/math';
+import { character, input, type Pad } from './hero-fixture';
+
+const RAM = character();
+const deg = (d: number) => (d * Math.PI) / 180;
+
+function stage(mechanics: readonly MechanicSpec[], spawnYaw = 0): StageDef<'bow_draw' | 'bow_release'> {
+  return defineStage({
+    hero: ram,
+    light: 'morning',
+    seed: 3,
+    ground: { size: 80, height: () => 0, pathWidth: 1 },
+    path: [[-30, -30], [-29, -30]],
+    spawn: { at: [0, 0], yaw: spawnYaw },
+    scatter: [],
+    mechanics,
+  });
+}
+
+/** A straight wall of overlapping rocks from `from` to `to`. */
+const wall = defineMechanic((o: { from: Vec2; to: Vec2; scale: number }) => {
+  const len = Math.hypot(o.to[0] - o.from[0], o.to[1] - o.from[1]);
+  const n = Math.ceil(len / (0.9 * o.scale)) + 1;
+  const props = Array.from({ length: n }, (_, i) => ({
+    kind: 'rock' as const,
+    at: [o.from[0] + ((o.to[0] - o.from[0]) * i) / (n - 1), o.from[1] + ((o.to[1] - o.from[1]) * i) / (n - 1)] as Vec2,
+    scale: o.scale,
+  }));
+  return { props, start: () => ({ tick() {} }) };
+});
+
+/** Plays `ticks` ticks of `pad` and returns a deep copy of every tick's current frame. */
+function play(game: Game, ticks: number, pad: (t: number) => Pad): Frame[] {
+  const out: Frame[] = [];
+  for (let t = 0; t < ticks; t += 1) {
+    game.tick(input(t, pad(t)));
+    out.push(structuredClone(game.frames.cur));
+  }
+  return out;
+}
+
+const shoulder = (f: Frame): Vec3 => [f.hero.pos[0], f.hero.pos[1] + CAMERA.pivot * RAM.height, f.hero.pos[2]];
+
+/** A run, a dash, a shot, an orbit and a turn: everything the slice does in five seconds. */
+const busy = (t: number): Pad => ({
+  stick: t < 200 ? (t < 150 ? [0, 1] : [1, 0]) : [0, 0],
+  pressed: t === 60 ? ['b'] : t === 100 ? ['a'] : [],
+  held: t > 120 && t < 150 ? ['r'] : [],
+});
+
+describe('the game', () => {
+  it('gives identical frames, tick for tick, for the same input script', async () => {
+    const a = play(await createGame(clearing, RAM, []), 300, busy);
+    const b = play(await createGame(clearing, RAM, []), 300, busy);
+    const text = (fs: Frame[]) => JSON.stringify(fs.map((f) => ({ ...f, props: [...f.props] })));
+    expect(text(b)).toBe(text(a));
+    expect(a.at(-1)!.props.size).toBe(2);
+    expect(Math.hypot(a.at(-1)!.hero.pos[0], a.at(-1)!.hero.pos[2])).toBeGreaterThan(10);
+    expect(new Set(a.map((f) => f.hero.action))).toEqual(new Set(['move', 'dash', 'attack']));
+  });
+
+  it('answers a stick push, A and B on the tick they arrive, through physics', async () => {
+    const game = await createGame(clearing, RAM, []);
+    play(game, 300, busy);
+    const m = game.probe.read().inputToMotion;
+    expect(m.samples).toBeGreaterThanOrEqual(4);
+    expect(m.max).toBe(0);
+  });
+
+  it('keeps the last two ticks in prev and cur, each with its own copy of the pose', async () => {
+    const game = await createGame(stage([]), RAM, []);
+    for (let t = 0; t < 3; t += 1) game.tick(input(t));
+    expect([game.frames.prev.tick, game.frames.cur.tick]).toEqual([1, 2]);
+    expect(game.frames.cur.hero.pose.pos[0]! - game.frames.prev.hero.pose.pos[0]!).toBe(1);
+  });
+
+  it('runs him over the clearing’s ground', async () => {
+    const game = await createGame(clearing, RAM, []);
+    const frames = play(game, 240, () => ({ stick: [0.3, 1] }));
+    for (const f of frames) expect(Math.abs(f.hero.pos[1] - heightAt(game.world.ground, f.hero.pos[0], f.hero.pos[2]))).toBeLessThan(0.06);
+    expect(Math.hypot(frames.at(-1)!.hero.pos[0], frames.at(-1)!.hero.pos[2])).toBeGreaterThan(15);
+  });
+
+  it('never has a wall between his shoulder and the lens on any tick of a run past one, orbiting through it', async () => {
+    const game = await createGame(stage([wall({ from: [2.3, -5], to: [2.3, 30], scale: 2 })]), RAM, []);
+    const frames = play(game, 360, (t) => ({ stick: t < 200 ? [0, 1] : [0, 0], held: t > 30 ? ['r'] : [] }));
+    const check = await createPhysics(game.world.ground, game.world.placements, { at: [-35, 0, -35], radius: 0.3, height: 1.8 });
+    let pulled = 0;
+    for (const f of frames) {
+      expect(check.sweep(shoulder(f), f.camera.eye, 0.01)).toBeNull();
+      const arm = Math.hypot(...([0, 1, 2] as const).map((i) => f.camera.eye[i] - shoulder(f)[i]));
+      if (arm < CAMERA.arm - 0.5) pulled += 1;
+    }
+    expect(pulled).toBeGreaterThan(30);
+  });
+
+  it('the post’s swing hurts him on the tick after its beat, and a dash into it on the wind-up is dodged', async () => {
+    // A post 1.2 m ahead swings at 2.5 s, tick 150; its strike meets him on tick 151.
+    const still = play(await createGame(stage([sparringPost({ at: [0, 1.2] })]), RAM, []), 200, () => ({}));
+    expect(still[150]!.hero.action).toBe('move');
+    expect(still[151]!.hero.action).toBe('hurt');
+    expect(still[151]!.cues).toContainEqual({ kind: 'shake', amp: 0.12, ms: 220 });
+
+    const dodge = play(await createGame(stage([sparringPost({ at: [0, 1.2] })]), RAM, []), 200, (t) => (t >= 145 ? { stick: [0, 1], pressed: t === 145 ? ['b'] : [] } : {}));
+    expect(dodge[151]!.hero.action).toBe('dash');
+    expect(dodge[151]!.cues).toContainEqual({ kind: 'vibrate', ms: 8 });
+    expect(dodge.some((f) => f.hero.action === 'hurt')).toBe(false);
+  });
+
+  it('an arrow at the post makes it flash and sway', async () => {
+    const game = await createGame(stage([sparringPost({ at: [1, 5], swingEvery: 100 })]), RAM, []);
+    const frames = play(game, 60, (t) => ({ pressed: t === 5 ? ['a'] : [] }));
+    const post = game.world.placements.findIndex((p) => p.kind === 'post');
+    expect(frames[25]!.cues.some((c) => c.kind === 'flash')).toBe(true);
+    expect(frames.slice(0, 25).some((f) => f.cues.some((c) => c.kind === 'flash'))).toBe(false);
+    expect(Math.abs(frames[40]!.props.get(post)!.tilt[0])).toBeGreaterThan(0.05);
+  });
+
+  it('turns his head to the nearest offer in front of him, and to none behind him', async () => {
+    const near = sparringPost({ at: [1, 5] }), far = sparringPost({ at: [-2, 6.5] });
+    body.drives.length = 0;
+    play(await createGame(stage([far, near]), RAM, []), 2, () => ({}));
+    expect(body.drives.at(-1)!.look).toEqual([1, 1.4, 5]);
+
+    body.drives.length = 0;
+    play(await createGame(stage([near], Math.PI), RAM, []), 2, () => ({}));
+    expect(body.drives.at(-1)!.look).toBeNull();
+  });
+
+  it('hands the body what the capsule did and what the stick asks for', async () => {
+    body.drives.length = 0;
+    play(await createGame(stage([]), RAM, []), 30, () => ({ stick: [0, 1] }));
+    const d = body.drives.at(-1)!;
+    expect(d.root.vel[2]).toBeGreaterThan(5);
+    expect(d.intent).toEqual({ dir: [0, 1], speed: 5.6 });
+    expect(d.brakeHalflife).toBe(0.09);
+    expect(Math.abs(wrapAngle(d.root.facing))).toBeLessThan(deg(1));
+  });
+});
