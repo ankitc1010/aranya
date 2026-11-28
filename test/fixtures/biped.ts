@@ -244,7 +244,7 @@ function bake(def: ClipDef): Clip {
   return {
     name: def.name, frames, duration, loop: def.loop, rot, pos, scl: new Float32Array(frames * J * 3).fill(1), travel, turn,
     speed: def.root.travel(duration) / duration, stride: def.stride, maxStepDeg, phase0: def.phase0,
-    contacts: def.contacts, events: {},
+    contacts: def.contacts, locksFeet: true, face: 'neutral', events: {},
   };
 }
 
@@ -530,10 +530,12 @@ export function biped(): Biped {
   return {
     name: 'biped', height: 1.8, rig,
     clips: {
-      idle: idleClip(), walk, run, sprint, run_start: startClip(), run_stop: stopClip(), turn_l: turnClip(1), turn_r: turnClip(-1),
+      // C1's final Ram marks idle and the turns `planted: false`: their feet move in place on their own.
+      idle: { ...idleClip(), locksFeet: false }, walk, run, sprint, run_start: startClip(), run_stop: stopClip(),
+      turn_l: { ...turnClip(1), locksFeet: false }, turn_r: { ...turnClip(-1), locksFeet: false },
       dash: dashClip(), hurt: null,
     },
-    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
     hipsY: { walk: fitHips(GAITS[0]!), run: fitHips(GAITS[1]!), sprint: fitHips(GAITS[2]!) },
   };
 }

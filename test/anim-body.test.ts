@@ -110,14 +110,14 @@ describe('transitions: inertialized, matched, never gating the capsule', () => {
     expect(r.samples[at]!.blending).toBe(true);
   });
 
-  it('a stop brings both feet down under the capsule where it halts', () => {
+  it('a stop brings both feet down under the capsule where it halts, standing in idle with no lock to fight', () => {
     const run = scripted((t) => ({ stick: t < 2 ? N : Z }), 4, flat, ch.clips.dash);
     const anim = createAnimator(ch);
     for (const d of run.drives) anim.step(d, flat, DT);
     const end = run.drives.at(-1)!.root.pos;
     for (const f of ['l', 'r'] as const) {
       const foot = anim.sample.feet[f];
-      expect(foot.planted && foot.locked).toBe(true);
+      expect([foot.planted, foot.locked, foot.stepping]).toEqual([true, false, false]);
       expect(Math.hypot(foot.at[0] - end[0], foot.at[2] - end[2])).toBeLessThan(0.2);
     }
   });
@@ -134,6 +134,35 @@ describe('transitions: inertialized, matched, never gating the capsule', () => {
       log(`${name}: source planted slide max ${max(r.sourceSlideCm).toFixed(1)} cm, shown ${max(r.slideCm).toFixed(1)} cm`);
       expect(r.slideCm.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('the face', () => {
+  it('shows the expression of the clip carrying the most weight: the act’s while it plays, the gait’s or idle’s after', () => {
+    const faced = { ...ch, clips: { ...ch.clips, idle: { ...ch.clips.idle, face: 'calm' }, run: { ...ch.clips.run, face: 'set' }, dash: { ...ch.clips.dash, face: 'fierce' } } };
+    const r = measure(createAnimator(faced), scripted((t) => ({ stick: t < 0.5 ? Z : N, dash: t >= 1.5 && t < 1.5 + DT }), 2.2, flat, faced.clips.dash));
+    const at = (s: number) => r.samples[Math.round(s / DT)]!.face;
+    expect([at(0.2), at(1.2), at(1.6), at(2.1)]).toEqual(['calm', 'set', 'fierce', 'set']);
+  });
+});
+
+describe('clips whose feet move on their own', () => {
+  it('a turn on the spot plays the turn clip’s own steps: none steps by slack, and past the blend in, no lock holds a foot off the clip', () => {
+    const turn: Vec2 = [Math.sin(2.36) * 0.02, Math.cos(2.36) * 0.02];
+    const r = measure(createAnimator(ch), scripted((t) => ({ stick: t < 0.5 ? Z : turn }), 1.6, flat, ch.clips.dash));
+    const turning = r.samples.filter((s) => s.source.startsWith('turn_'));
+    expect(turning.length).toBeGreaterThan(10);
+    for (const s of turning) for (const f of ['l', 'r'] as const) expect(s.feet[f].stepping).toBe(false);
+    // The blend into the turn holds what it would drag; after it the feet are the clip's.
+    let off = 0;
+    for (const s of turning.slice(Math.floor(turning.length / 2))) {
+      for (const f of ['l', 'r'] as const) {
+        expect(s.feet[f].locked).toBe(false);
+        off = Math.max(off, Math.hypot(s.feet[f].at[0] - s.feet[f].source[0], s.feet[f].at[2] - s.feet[f].source[2]));
+      }
+    }
+    log(`turn on the spot: ${turning.length} turn ticks, feet at most ${(off * 100).toFixed(2)} cm from the clip's feet`);
+    expect(off).toBeLessThan(0.02);
   });
 });
 

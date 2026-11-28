@@ -24,7 +24,7 @@ function clip(frames: number[][], loop: boolean): Clip {
   return {
     name: 't', frames: n, duration: loop ? n / 60 : (n - 1) / 60, loop, rot, pos: new Float32Array(n * (rot.length / n / 4) * 3), scl: new Float32Array((rot.length / 4) * 3).fill(1),
     travel: new Float32Array(n), turn: new Float32Array(n), speed: 0, stride: null, maxStepDeg: 0, phase0: 0,
-    contacts: { l: [], r: [] }, events: {},
+    contacts: { l: [], r: [] }, locksFeet: true, face: 'neutral', events: {},
   };
 }
 

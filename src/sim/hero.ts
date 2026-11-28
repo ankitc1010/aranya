@@ -81,6 +81,12 @@ export interface MoveTuning {
    * where he stops and runs back, instead of carving round.
    */
   readonly pivotFrom: Radians;
+  /**
+   * Slow, with the stick further than pivotHold off his facing, he turns on his planted feet before he pushes off,
+   * creeping toward the stick at no more than pivotCreep so the stick still moves him on its tick.
+   */
+  readonly pivotHold: Radians;
+  readonly pivotCreep: number;
   readonly gravity: number;
   readonly airControl: number;
 }
@@ -100,6 +106,8 @@ export const MOVE: MoveTuning = {
   turnHalflife: { still: 0.05, run: 0.05 },
   steerHalflife: 0.05,
   pivotFrom: 2,
+  pivotHold: 1.05,
+  pivotCreep: 0.15,
   gravity: 24,
   airControl: 0.35,
 };
@@ -216,7 +224,7 @@ const RELATCH = (35 * Math.PI) / 180;
 /** Below this ground speed he faces where the stick points rather than where he is going. */
 const FACE_STICK_BELOW = 0.3;
 /** Braking out of a reversal, below this ground speed he pivots on his planted feet to face the stick. */
-const PIVOT_BELOW = 1.5;
+const PIVOT_BELOW = 0.75;
 /** Knockback speed per unit of strike power, m/s. */
 const KNOCKBACK = 5;
 /** The capsule's radius as a share of his height: 0.30 m for Ram's 1.82 m. */
@@ -390,15 +398,20 @@ function brakeStep(m: MoveTuning, speed: number, to: number, aloft: number): num
  *   reversal   the stick past pivotFrom off the heading: brake along the heading, as stopping does; once he is slower
  *              than STEER_FROM he pivots, the velocity damping straight to the new goal
  *   carving    speed and heading converge on the stick, the heading turning no faster than maxTurn allows at speed
+ *   pivoting   below STEER_FROM with the stick past pivotHold off his facing: he creeps toward it while he turns
  *   slow       below STEER_FROM there is no heading to keep: the velocity damps straight to the goal
  */
-export function moveVelocity(m: MoveTuning, vel: Vec2, wish: Vec2, asked: number, aloft = 1): Vec2 {
+export function moveVelocity(m: MoveTuning, vel: Vec2, wish: Vec2, asked: number, facing: Radians, aloft = 1): Vec2 {
   const speed = Math.hypot(vel[0], vel[1]);
   const now = Math.atan2(vel[0], vel[1]);
   const along = (v: number): Vec2 => [Math.sin(now) * v, Math.cos(now) * v];
   if (asked <= 0) return speed > 0 ? along(brakeStep(m, speed, 0, aloft)) : [0, 0];
   const off = wrapAngle(Math.atan2(wish[0], wish[1]) - now);
   if (speed > STEER_FROM && Math.abs(off) > m.pivotFrom) return along(brakeStep(m, speed, 0, aloft));
+  if (speed <= STEER_FROM && Math.abs(wrapAngle(Math.atan2(wish[0], wish[1]) - facing)) > m.pivotHold) {
+    const creep = Math.min(asked, m.pivotCreep);
+    return [wish[0] * creep, wish[1] * creep];
+  }
   if (speed <= STEER_FROM) return damp2(vel, [wish[0] * asked, wish[1] * asked], m.accelHalflife / aloft, DT);
   const v = asked > speed ? speed + (asked - speed) * gain(m.accelHalflife / aloft) : brakeStep(m, speed, asked, aloft);
   const turn = Math.min(Math.abs(off) * gain(m.steerHalflife / aloft), (m.maxTurn * aloft * DT) / speed);
@@ -509,7 +522,7 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
   const asked = speedFor(m, push, sprint);
   switch (a.kind) {
     case 'move': {
-      want = moveVelocity(m, ground, wish, asked, aloft);
+      want = moveVelocity(m, ground, wish, asked, s.facing, aloft);
       const moving = Math.hypot(want[0], want[1]);
       const pivoting = asked > 0 && moving < PIVOT_BELOW && Math.abs(wrapAngle(heading - Math.atan2(vel[0], vel[2]))) > m.pivotFrom;
       faceGoal = moving >= FACE_STICK_BELOW && !pivoting ? Math.atan2(want[0], want[1]) : push > CENTRED ? heading : null;
@@ -526,7 +539,7 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
     }
     case 'attack': {
       const st = def.attack[a.step]!;
-      want = moveVelocity(m, ground, [0, 0], 0, aloft);
+      want = moveVelocity(m, ground, [0, 0], 0, s.facing, aloft);
       faceGoal = w.look !== null ? Math.atan2(w.look[0] - w.pos[0], w.look[2] - w.pos[2]) : push > CENTRED ? heading : null;
       act = st.blend === undefined ? { clip: st.clip, t: a.t, id: a.id } : { clip: st.clip, t: a.t, id: a.id, blend: st.blend };
       if (!a.hit && st.active !== null && st.reach !== null && a.t >= st.active - EPS) {
@@ -536,7 +549,7 @@ export function stepHero(s: HeroState, input: InputFrame, w: HeroWorld): HeroSte
       break;
     }
     case 'hurt': {
-      want = moveVelocity(m, ground, [0, 0], 0, aloft);
+      want = moveVelocity(m, ground, [0, 0], 0, s.facing, aloft);
       faceGoal = null;
       act = def.hurt.clip === null ? null : { clip: def.hurt.clip, t: a.t, id: a.id };
       break;

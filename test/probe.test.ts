@@ -49,6 +49,7 @@ function record(tick: number, r: Rec = {}): TickRecord {
       naturalDeg: r.blend?.natural ?? 1,
       source: r.blend?.to ?? 'cycle',
       from: r.blend?.from ?? 'cycle',
+      face: 'neutral',
       feet: { l: foot(r.feet?.l), r: foot(r.feet?.r) },
       lean: {
         appliedDeg: r.lean?.applied ?? 0,
@@ -114,7 +115,7 @@ describe('foot slide', () => {
       if (t < 12) return { feet: { l: [3 + 0.002 * (t - 8), true], r: [5, true] } };
       return { feet: { l: [3, false], r: [5.03, true] } };
     }).read().footSlideCm;
-    expect(m.loco.contacts).toBe(3);
+    expect([m.loco.contacts, m.loco.held]).toEqual([3, 3]);
     expect(m.loco.max).toBeCloseTo(3, 6);
     expect(m.loco.p95).toBeCloseTo(3, 6);
   });
@@ -132,13 +133,13 @@ describe('foot slide', () => {
     expect(m.loco.contacts).toBe(0);
     expect([m.dash.contacts, m.dash.max]).toEqual([1, expect.closeTo(100, 6)]);
     expect([m.hurt.contacts, m.hurt.max]).toEqual([1, expect.closeTo(55 - 0.6, 6)]);
-    expect(m.attack).toEqual({ contacts: 0, max: 0, p95: 0 });
+    expect(m.attack).toEqual({ contacts: 0, held: 0, max: 0, p95: 0 });
   });
 
   it('counts each step a foot takes when its plant cannot hold, apart from the contacts either side of it', () => {
     const p = feed(20, (t) => (t < 5 ? { feet: { l: [0, true] } } : t < 9 ? { feet: { l: [0.1 * t, false, true] } } : { feet: { l: [0.9, true] } }));
     expect(p.read().footSteps).toBe(1);
-    expect(p.read().footSlideCm.loco).toEqual({ contacts: 2, max: 0, p95: 0 });
+    expect(p.read().footSlideCm.loco).toEqual({ contacts: 2, held: 2, max: 0, p95: 0 });
   });
 });
 

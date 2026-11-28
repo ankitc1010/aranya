@@ -196,6 +196,7 @@ export async function createGame<C extends string>(stage: StageDef<C>, character
       out.hero.invulnerable = step.invulnerable;
       out.hero.action = hero.action.kind;
       out.hero.vel = vel;
+      out.hero.face = animator.sample.face;
       out.camera = viewOf(rig, CAMERA);
       out.props.clear();
       for (const [k, p] of poses) out.props.set(k, p);

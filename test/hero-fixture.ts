@@ -37,14 +37,14 @@ const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'thigh_L', 'shin_L', '
 const PARENT = [-1, 0, 1, 2, 3, 0, 5, 6, 0, 8, 9];
 const j = (name: (typeof JOINTS)[number]) => JOINTS.indexOf(name) as Joint;
 
-/** C1's rama.json as of 2026-11-28: seconds, loop and events per clip. */
-const CLIPS: Readonly<Record<string, { seconds: number; loop: boolean; speed?: number; stride?: number; events?: Record<string, number> }>> = {
+/** C1's rama.json as of 2026-11-28: seconds, loop, events and the face per clip. */
+const CLIPS: Readonly<Record<string, { seconds: number; loop: boolean; speed?: number; stride?: number; events?: Record<string, number>; face?: string }>> = {
   idle: { seconds: 3, loop: true },
   walk: { seconds: 1, loop: true, speed: 0.7677, stride: 0.7677 },
   run: { seconds: 0.6667, loop: true, speed: 3.059, stride: 2.0394 },
   sprint: { seconds: 0.6, loop: true, speed: 5.5198, stride: 3.3119 },
-  dash: { seconds: 0.25, loop: false, speed: 3.208 },
-  hurt: { seconds: 0.6, loop: false },
+  dash: { seconds: 0.25, loop: false, speed: 3.208, face: 'set' },
+  hurt: { seconds: 0.6, loop: false, face: 'hurt' },
   run_start: { seconds: 0.5, loop: false, speed: 2.0223 },
   run_stop: { seconds: 0.6, loop: false, speed: 1.0338 },
   turn_l: { seconds: 0.6, loop: false },
@@ -74,6 +74,8 @@ function clip(name: string, over: Partial<(typeof CLIPS)[string]> = {}): Clip {
     maxStepDeg: 1,
     phase0: 0,
     contacts: { l: [], r: [] },
+    locksFeet: true,
+    face: c.face ?? 'neutral',
     events: c.events ?? {},
   };
 }
@@ -105,6 +107,6 @@ export function character(over: Readonly<Record<string, Partial<(typeof CLIPS)[s
     height: 1.8225,
     rig,
     clips: clips as unknown as RamCharacter['clips'],
-    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
+    look: { face: { texture: 'face', grid: [1, 1], cellPx: 1, cells: {}, clips: {}, mouth: {}, shadowTint: [1, 1, 1], flatAbove: 1 }, palette: {} },
   };
 }

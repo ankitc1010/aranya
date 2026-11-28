@@ -15,8 +15,9 @@ export interface FeetTuning {
   readonly maxSlack: number;
   /** How long a released foot takes to rejoin the clip's foot. */
   readonly release: Seconds;
-  /** How high a foot lifts at the middle of a step back under the clip. */
+  /** How high a foot lifts at the middle of a step back under the clip, and how long the step takes. */
   readonly stepLift: number;
+  readonly stepTime: Seconds;
   /** The hips drop this fast when a foot cannot reach, and rise back at `pelvisRise`, so a stride does not bob them. */
   readonly pelvisHalflife: Seconds;
   readonly pelvisRise: Seconds;
@@ -36,7 +37,7 @@ export interface FeetTuning {
 }
 
 export const FEET: FeetTuning = {
-  maxSlack: 0.25, release: 0.12, stepLift: 0.07, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, soft: 0.97,
+  maxSlack: 0.25, release: 0.12, stepLift: 0.06, stepTime: 0.3, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, soft: 0.97,
   maxTilt: 0.52, warpHalflife: 0.1, lockGap: 1,
 };
 
@@ -69,8 +70,9 @@ export interface FootLock {
   /** 1 while locked, falling to 0 over `release` after it lets go. */
   blend: number;
   /**
-   * How far the foot has settled into its plant: rising to 1 over `release` while locked and falling over `release`
-   * after, so a landing foot stops dropping with the hips smoothly rather than in one tick.
+   * How far the foot has settled into its plant: rising to 1 over `release` while the source plants it and it is not
+   * stepping, falling over `release` otherwise, so a landing foot stops dropping with the hips smoothly rather than in
+   * one tick.
    */
   plant: number;
 }
@@ -150,10 +152,11 @@ const q = new Float32Array(8);
 /**
  * Locks, steps, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look: the soles keep its
  * orientation, so a leaning body never rolls a planted foot onto its edge. `model` must be current for `pose` on
- * entry. Unless `hold` is `lock`, locks let go and the feet follow the clip.
+ * entry. Unless `hold` is `lock`, locks let go and the feet follow the clip. A new lock forms only on clips that allow
+ * it (Contact.locks); `keep` lets a lock already held stay while a blend would otherwise drag its foot.
  */
 export function applyFeet(
-  s: FeetState, rig: Rig, d: AnimDrive, contact: Contact, warpGoal: number, hold: Hold, ground: Ground,
+  s: FeetState, rig: Rig, d: AnimDrive, contact: Contact, keep: boolean, warpGoal: number, hold: Hold, ground: Ground,
   pre: ModelPose, pose: Pose, model: ModelPose, below: Uint16Array, t: FeetTuning, dt: Seconds, out: FeetOut,
 ): void {
   if (!s.primed) s.warp = warpGoal;
@@ -169,15 +172,17 @@ export function applyFeet(
     const ax = model.pos[j]!, ay = model.pos[j + 1]!, az = model.pos[j + 2]! * s.warp;
     const wx = px + ax * c + az * sn, wy = py + ay, wz = pz - ax * sn + az * c;
     out[f].source[0] = wx; out[f].source[1] = wy; out[f].source[2] = wz;
-    const holds = hold === 'lock' && contact[f] > 0.5;
+    const plants = hold === 'lock' && contact[f] > 0.5;
+    const holds = plants && contact.locks > 0.5;
     const was = lock.locked;
-    if (!holds) {
+    if (!plants) {
       lock.locked = false;
       lock.stepping = false;
-    } else if (was && Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack) {
+    } else if (was && (!(holds || keep) || Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack)) {
+      // Still planted, but the plant cannot hold here (past slack, or a clip whose feet move on their own): step.
       lock.locked = false;
       lock.stepping = true;
-    } else if (!was && !lock.stepping) {
+    } else if (!was && !lock.stepping && holds) {
       // Lock where the foot is shown, so a foot caught mid-release does not jump to the clip's foot.
       const k = smooth(lock.blend);
       const sx = ax + lock.off[0]! * k, sz = az + lock.off[1]! * k;
@@ -194,22 +199,23 @@ export function applyFeet(
       lock.off[1] = (hold === 'lock' ? cz : lock.shown[1]!) - az;
     }
     let gx: number, gz: number;
-    lock.plant = Math.max(0, Math.min(1, lock.plant + (lock.locked ? dt : -dt) / t.release));
+    lock.plant = !s.primed && plants ? 1 : Math.max(0, Math.min(1, lock.plant + (plants && !lock.stepping ? dt : -dt) / t.release));
     if (lock.locked) {
       lock.blend = 1;
       gx = cx;
       gz = cz;
     } else {
-      lock.blend = Math.max(0, lock.blend - dt / t.release);
+      lock.blend = Math.max(0, lock.blend - dt / (lock.stepping ? t.stepTime : t.release));
       const k = smooth(lock.blend);
       gx = ax + lock.off[0]! * k;
       gz = az + lock.off[1]! * k;
     }
-    let gy = ay + (lock.stepping ? 4 * t.stepLift * lock.blend * (1 - lock.blend) : 0);
+    // A step lifts and sets down with no jerk at either end: sin² over its course.
+    let gy = ay + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
     if (lock.stepping && lock.blend <= 0) {
-      // The step has landed on the clip's foot: it holds from here, on this tick.
+      // The step has landed on the clip's foot: it holds from here, on this tick, if the clip lets it.
       lock.stepping = false;
-      lock.locked = true;
+      lock.locked = holds;
       lock.at[0] = px + gx * c + gz * sn;
       lock.at[1] = pz - gx * sn + gz * c;
     }

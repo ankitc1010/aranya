@@ -10,12 +10,14 @@ vi.mock('../src/sim/anim/animator', async () => {
       const pose = createPose(ch.rig.names.length);
       const at = [0, 0, 0] as const;
       let steps = 0;
+      const sample = { blending: false, jumpDeg: 0, naturalDeg: 1, face: 'neutral', feet: { l: { at, planted: false }, r: { at, planted: false } }, lean: { appliedDeg: 0, physicalDeg: 0 } };
       return {
         pose,
-        sample: { blending: false, jumpDeg: 0, naturalDeg: 1, feet: { l: { at, planted: false }, r: { at, planted: false } }, lean: { appliedDeg: 0, physicalDeg: 0 } },
+        sample,
         step(d: import('../src/sim/anim/animator').AnimDrive) {
           body.drives.push(d);
           pose.pos[0] = ++steps;
+          sample.face = d.act?.clip.face ?? 'neutral';
         },
       };
     },
@@ -157,6 +159,11 @@ describe('the game', () => {
     body.drives.length = 0;
     play(await createGame(stage([near], Math.PI), RAM, []), 2, () => ({}));
     expect(body.drives.at(-1)!.look).toBeNull();
+  });
+
+  it('shows on each frame the expression the body reports: the dash clip’s while he dashes', async () => {
+    const frames = play(await createGame(stage([]), RAM, []), 30, (t) => ({ pressed: t === 10 ? ['b'] : [] }));
+    expect(frames.map((f) => f.hero.face).slice(8, 13)).toEqual(['neutral', 'neutral', 'set', 'set', 'set']);
   });
 
   it('hands the body what the capsule did and what the stick asks for', async () => {

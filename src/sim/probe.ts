@@ -17,7 +17,9 @@ import type { AnimSample } from './anim/animator';
  *                  when read counts as if it lifted then. Contacts are grouped by what the hero was doing: `loco` holds
  *                  those on which he only moved. One that touches a dash, an attack or a hit goes to the one running
  *                  when its slide last grew, or to the first it touched if the slide grew while he moved. Every group
- *                  is reported; none is dropped. A plant that cannot hold (the clip's foot strays past slack) is not
+ *                  is reported; none is dropped. `held` counts the contacts a world lock pinned; the rest are feet on a
+ *                  clip that moves them on its own (Clip.locksFeet false: idle, the turns, the bow), measured as shown.
+ *                  A plant that cannot hold (the clip's foot strays past slack) is not
  *                  dragged: the foot steps back under the clip, lifted and not planted, and `footSteps` counts each
  *                  such step, so a shuffle is never hidden as a short contact.
  *   pose jump      Over the body's joints (Rig.body: not gear, whose hidden rotations nobody sees). A tick's jump is
@@ -89,6 +91,8 @@ export interface Jump {
 export type SlideGroup = 'loco' | 'dash' | 'attack' | 'hurt';
 export interface Slide {
   readonly contacts: number;
+  /** Contacts on which a world lock held the foot at some tick. */
+  readonly held: number;
   readonly max: number;
   readonly p95: number;
 }
@@ -130,6 +134,7 @@ interface Foot {
   /** The first act the contact touched, and the act running when its slide last grew. */
   touched: SlideGroup;
   grew: SlideGroup;
+  held: boolean;
 }
 
 interface LeanTick {
@@ -138,10 +143,11 @@ interface LeanTick {
   readonly inside: boolean;
 }
 
-const foot = (): Foot => ({ planted: false, from: [0, 0], slide: 0, touched: 'loco', grew: 'loco' });
+const foot = (): Foot => ({ planted: false, from: [0, 0], slide: 0, touched: 'loco', grew: 'loco', held: false });
 const fresh = (): Record<'l' | 'r', Foot> => ({ l: foot(), r: foot() });
 const groupOf = (f: Foot): SlideGroup => (f.grew !== 'loco' ? f.grew : f.touched);
-const noSlides = (): Record<SlideGroup, number[]> => ({ loco: [], dash: [], attack: [], hurt: [] });
+type Closed = { readonly cm: number; readonly held: boolean };
+const noSlides = (): Record<SlideGroup, Closed[]> => ({ loco: [], dash: [], attack: [], hurt: [] });
 const noJump = (): { -readonly [K in keyof SimMetrics['poseJumpDeg']]: SimMetrics['poseJumpDeg'][K] } => ({ blendTicks: 0, max: 0, worstRatio: 0, worst: null });
 
 export function createProbe(): Probe {
@@ -203,9 +209,10 @@ export function createProbe(): Probe {
           if (d > f.slide) [f.slide, f.grew] = [d, doing];
         } else if (f.planted) {
           f.planted = false;
-          slides[groupOf(f)].push(f.slide * 100);
+          slides[groupOf(f)].push({ cm: f.slide * 100, held: f.held });
         }
         if (f.planted && f.touched === 'loco') f.touched = doing;
+        if (f.planted && s.locked) f.held = true;
         if (s.stepping && !stepping[side]) steps += 1;
         stepping[side] = s.stepping;
       }
@@ -225,7 +232,7 @@ export function createProbe(): Probe {
 
     read() {
       const all = { loco: [...slides.loco], dash: [...slides.dash], attack: [...slides.attack], hurt: [...slides.hurt] };
-      for (const s of ['l', 'r'] as const) if (feet[s].planted) all[groupOf(feet[s])].push(feet[s].slide * 100);
+      for (const s of ['l', 'r'] as const) if (feet[s].planted) all[groupOf(feet[s])].push({ cm: feet[s].slide * 100, held: feet[s].held });
       return {
         ticks,
         footSlideCm: { loco: summarize(all.loco), dash: summarize(all.dash), attack: summarize(all.attack), hurt: summarize(all.hurt) },
@@ -256,9 +263,9 @@ export function createProbe(): Probe {
   };
 }
 
-function summarize(cm: number[]): Slide {
-  const all = [...cm].sort((a, b) => a - b);
-  return { contacts: all.length, max: all.at(-1) ?? 0, p95: all[Math.max(0, Math.ceil(0.95 * all.length) - 1)] ?? 0 };
+function summarize(contacts: readonly Closed[]): Slide {
+  const all = contacts.map((c) => c.cm).sort((a, b) => a - b);
+  return { contacts: all.length, held: contacts.filter((c) => c.held).length, max: all.at(-1) ?? 0, p95: all[Math.max(0, Math.ceil(0.95 * all.length) - 1)] ?? 0 };
 }
 
 function fitLean(s: readonly LeanTick[]): SimMetrics['lean'] {

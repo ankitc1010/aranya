@@ -62,7 +62,7 @@ export function scripted(script: Script, seconds: number, ground: Ground, dashCl
       dash.t += DT;
       if (dash.t >= DASH.duration) dash = null;
     } else {
-      vel = moveVelocity(MOVE, vel, dir, speedFor(m, cue.sprint ?? false));
+      vel = moveVelocity(MOVE, vel, dir, speedFor(m, cue.sprint ?? false), facing);
     }
     x += vel[0] * DT;
     z += vel[1] * DT;

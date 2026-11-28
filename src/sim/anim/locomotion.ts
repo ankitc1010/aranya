@@ -29,6 +29,8 @@ export interface Gait {
 export interface Contact {
   l: number;
   r: number;
+  /** The weight of the playing clips that let the body pin their feet (Clip.locksFeet). */
+  locks: number;
 }
 
 export interface LocoTuning {
@@ -42,9 +44,12 @@ export interface LocoTuning {
   readonly stopAbove: number;
   /**
    * A stick further than this from his velocity asks for a reversal (the hero's MoveTuning.pivotFrom): the capsule
-   * brakes along its heading as a stop does, so the stop clip plays, then the turn clip pivots him where he halts.
+   * brakes along its heading as a stop does, so the stop clip plays, and it holds its planted end while he pivots
+   * where he halts, until he faces within `pivotDone` of the stick. The stop's feet may be pinned, so the pivot turns
+   * on them and steps them round; the turn clips' may not, and theirs are authored for a slower quarter turn.
    */
   readonly reverseFrom: Radians;
+  readonly pivotDone: Radians;
   /** A turn clip plays when the stick asks for more than this off his facing while he is slower than `turnBelow`. */
   readonly turnFrom: Radians;
   readonly turnBelow: number;
@@ -67,7 +72,7 @@ export interface LocoTuning {
 }
 
 export const LOCO: LocoTuning = {
-  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, reverseFrom: 2, turnFrom: 1.75, turnBelow: 1.5, rateClamp: [0.5, 2],
+  startBelow: 0.3, startAsk: 3, startHandOff: 0.85, stopAbove: 2.5, reverseFrom: 2, pivotDone: 0.8, turnFrom: 1.75, turnBelow: 0.75, rateClamp: [0.5, 2],
   runAt: 5.6, cadenceShare: 1,
 };
 
@@ -198,15 +203,22 @@ export function sampleMix(mix: Mix, back: number, dt: Seconds, out: Pose, scratc
 }
 
 export function contactOf(mix: Mix, out: Contact): void {
-  let l = 0, r = 0, w = 0;
+  let l = 0, r = 0, locks = 0, w = 0;
   for (let i = 0; i < mix.n; i += 1) {
     const p = mix.plays[i]!;
     if (planted(p.clip, 'l', p.t)) l += p.w;
     if (planted(p.clip, 'r', p.t)) r += p.w;
+    if (p.clip.locksFeet) locks += p.w;
     w += p.w;
   }
   out.l = l / w;
   out.r = r / w;
+  out.locks = locks / w;
+}
+
+/** The clip carrying the most weight this tick: the one whose expression the face shows. */
+export function dominantOf(mix: Mix): Clip {
+  return mix.n === 2 && mix.plays[1].w > mix.plays[0].w ? mix.plays[1].clip : mix.plays[0].clip;
 }
 
 /** The playing clips' own largest per-tick joint change at the rate and stride they are shown at, degrees. */
@@ -306,12 +318,13 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
       return prev;
     }
     case 'stop':
-      if (asking(d)) return reversing(d, t) ? enterTurn(d, g, t) ?? prev : CYCLE;
+      if (asking(d)) return reversing(d, t) || Math.abs(wrapAngle(headingOf(d) - d.root.facing)) > t.pivotDone ? prev : CYCLE;
       if (v < 0.05 && prev.t >= lastLanding(prev.clip)) return CYCLE;
       return prev;
     case 'turn': {
       const turned = Math.abs(wrapAngle(d.root.facing - prev.fromYaw));
-      if (!asking(d) || turned >= prev.total - 0.02 || prev.t >= prev.clip.duration) return CYCLE;
+      // A turn shows feet stepping in place: once he pushes off faster than turnBelow, the gait takes over.
+      if (!asking(d) || turned >= prev.total - 0.02 || prev.t >= prev.clip.duration || v > t.turnBelow) return CYCLE;
       return prev;
     }
   }

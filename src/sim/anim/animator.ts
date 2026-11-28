@@ -5,7 +5,7 @@ import { copyPose, createPose, forward, maxJointAngle, type Pose } from '../pose
 import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning, type Hold } from './feet';
 import { BLEND_HALFLIFE, createInertializer } from './inertialize';
 import { LEAN, LOOK, applyLean, applyLook, createLean, createLook, leanJoints, lookJoints, type LeanSample, type LeanTuning, type LookTuning } from './layers';
-import { LOCO, contactOf, createMix, evalLoco, gaits, landFrom, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
+import { LOCO, contactOf, createMix, dominantOf, evalLoco, gaits, landFrom, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
 import { subtree } from './quat';
 
 /**
@@ -71,7 +71,9 @@ export interface AnimSample {
    * The playing clips' own largest per-tick body-joint change (Clip.maxStepDeg times the playback rate and the stride
    * warp): what a jump is judged against. While a blend still shows more than CARRIED_DEG of the source it left, that
    * source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
-   * an older one a chain of changes carried. Never below NATURAL_FLOOR_DEG.
+   * an older one a chain of changes carried. While a foot steps back under its clip (FootSample.stepping) and settles
+   * into its plant after, the leg moves as in a walking step, so the walk clip's own motion counts. Never below
+   * NATURAL_FLOOR_DEG.
    */
   readonly naturalDeg: number;
   /**
@@ -80,6 +82,8 @@ export interface AnimSample {
    */
   readonly source: string;
   readonly from: string;
+  /** The expression the clip carrying the most weight plays with (Clip.face): what the face shows this tick. */
+  readonly face: string;
   readonly feet: FeetSample;
   readonly lean: LeanSample;
 }
@@ -138,7 +142,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const table = gaits(ch.clips, rig, tuning.loco);
   const gait: Gait = { phase: 0, weights: new Float32Array(table.clips.length), idleT: 0 };
   const mix = createMix(ch.clips.idle);
-  const contact: Contact = { l: 1, r: 1 };
+  const contact: Contact = { l: 1, r: 1, locks: 1 };
   const src = createPose(joints), srcPrev = createPose(joints), scratch = createPose(joints);
   let shown = createPose(joints), shownPrev = createPose(joints);
   const pose = createPose(joints), last = createPose(joints);
@@ -149,7 +153,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false, stepping: false });
   const feetOut: FeetOut = { l: foot(), r: foot() };
   const leanOut = { appliedDeg: 0, physicalDeg: 0, targetDeg: 0, limitDeg: 0 };
-  const sample = { blending: false, jumpDeg: 0, jumpJoint: '', naturalDeg: 0, source: 'cycle', from: 'cycle', feet: feetOut as FeetSample, lean: leanOut as LeanSample };
+  const sample = { blending: false, jumpDeg: 0, jumpJoint: '', naturalDeg: 0, source: 'cycle', from: 'cycle', face: ch.clips.idle.face, feet: feetOut as FeetSample, lean: leanOut as LeanSample };
   const worst = { joint: -1 };
   let loco: Loco = CYCLE;
   let actId: number | null = null;
@@ -191,6 +195,7 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       const source = d.act ? d.act.clip.name : loco.kind === 'stop' || loco.kind === 'turn' ? loco.clip.name : loco.kind;
       if (changed) sample.from = sample.source;
       sample.source = source;
+      sample.face = dominantOf(mix).face;
       if (first) {
         copyPose(src, shown);
       } else if (changed) {
@@ -218,15 +223,19 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       applyLook(look, rig, d, model, pose, tuning.look, dt);
       forward(rig, pose, model);
       contactOf(mix, contact);
+      // While a transition still shows the source it left, a foot already pinned stays pinned rather than let the
+      // blend drag it, even into a clip whose feet move on their own; it joins that clip, by a step, once it is alone.
+      const keep = inert.offsetDeg >= CARRIED_DEG;
       const speed = Math.hypot(d.root.vel[0], d.root.vel[2]);
       const hold: Hold = flight !== undefined ? 'air' : !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap ? 'lock' : 'carry';
-      applyFeet(feet, rig, d, contact, mix.warp, hold, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
+      applyFeet(feet, rig, d, contact, keep, mix.warp, hold, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
 
       sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
       sample.jumpJoint = first || worst.joint < 0 ? '' : rig.names[worst.joint]!;
       if (inert.offsetDeg < CARRIED_DEG) carried = 0;
       playing = naturalOf(mix);
-      sample.naturalDeg = Math.max(playing, carried, NATURAL_FLOOR_DEG);
+      const step = feet.l.stepping || feet.r.stepping || feet.l.plant < 1 || feet.r.plant < 1 ? ch.clips.walk.maxStepDeg : 0;
+      sample.naturalDeg = Math.max(playing, carried, step, NATURAL_FLOOR_DEG);
       copyPose(pose, last);
       lastSpeed = speed;
       first = false;

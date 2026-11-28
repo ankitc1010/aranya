@@ -99,7 +99,7 @@ describe('running', () => {
     expect(accelG(rows).brake).toBeLessThanOrEqual(2.5 + 1e-9);
   });
 
-  it('reverses 180 degrees by planting: brakes along his heading at 2.5 g, pivots as he stops, faces back by 0.35 s, runs back at 90% by 0.55 s', () => {
+  it('reverses 180 degrees by planting: brakes along his heading at 2.5 g, pivots as he stops, faces back by 0.4 s, runs back at 90% by 0.55 s', () => {
     const rows = play(180, { pad: (t) => (t < 90 ? forward : { stick: [0, -1] }) }).slice(89);
     const braking = rows.slice(0, rows.findIndex((r) => r.step.want[2] <= 0));
     expect(Math.max(...braking.map((r) => Math.abs(r.step.want[0])))).toBeLessThan(1e-9);
@@ -107,8 +107,12 @@ describe('running', () => {
     const faced = rows.findIndex((r) => Math.abs(wrapAngle(r.step.state.facing - Math.PI)) < deg(10));
     const back = rows.findIndex((r) => -r.step.want[2] >= 0.9 * RAM.move.run);
     expect(braking.length * DT).toBeGreaterThan(0.2);
-    expect(faced * DT).toBeLessThanOrEqual(0.35);
+    expect(faced * DT).toBeLessThanOrEqual(0.4);
     expect(back * DT).toBeLessThanOrEqual(0.55);
+    // He turns on the spot: until he faces within pivotHold of the stick he creeps toward it no faster than pivotCreep.
+    const pivot = rows.slice(braking.length).filter((r) => Math.abs(wrapAngle(r.step.state.facing - Math.PI)) > RAM.move.pivotHold);
+    expect(pivot.length).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...pivot.map((r) => speedOf(r.step.want)))).toBeLessThanOrEqual(RAM.move.pivotCreep + 1e-9);
   });
 
   it('carves a 90 degree turn at full speed inside 2.5 g sideways, on a 1.3 m radius, and faces the new way within 0.45 s', () => {

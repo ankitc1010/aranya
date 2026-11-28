@@ -131,6 +131,14 @@ export interface Clip {
   /** Where the left foot first lands, as a fraction of the cycle. Gait clips are phase-aligned by it. */
   readonly phase0: number;
   readonly contacts: { readonly l: readonly Interval[]; readonly r: readonly Interval[] };
+  /**
+   * Whether the body may pin this clip's planted feet to the world (the sidecar's `planted`, true when absent). C1
+   * sets it false where the feet move in place on their own (idle's weight shifts, turns that step, the bow): those
+   * feet follow the clip, still on the ground.
+   */
+  readonly locksFeet: boolean;
+  /** The expression the clip plays with, a key of `Look.face.cells`. */
+  readonly face: string;
   readonly events: Readonly<Record<string, Seconds>>;
 }
 
@@ -147,6 +155,8 @@ export interface Look {
     readonly cellPx: number;
     readonly cells: Readonly<Record<string, number>>;
     readonly clips: Readonly<Record<string, number>>;
+    /** Each expression's jaw-morph weight, 0 to 1 (the sidecar's `face.mouth`). An expression it leaves out is 0. */
+    readonly mouth: Readonly<Record<string, number>>;
     readonly shadowTint: RGB;
     /** Where the decal's alpha times the mask passes this, the face reads as flat paint (film class 6). */
     readonly flatAbove: number;
@@ -245,7 +255,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
     rig: skeleton.rig,
     clips: clips as Resolved<typeof CORE_CLIPS & N>,
     look: {
-      face: { ...wire.face, clips: Object.fromEntries(Object.entries(wire.clips).map(([n, c]) => [n, wire.face.cells[c.face]!])) },
+      face: { ...wire.face, mouth: wire.face.mouth ?? {}, clips: Object.fromEntries(Object.entries(wire.clips).map(([n, c]) => [n, wire.face.cells[c.face]!])) },
       palette: wire.palette,
     },
   };
@@ -260,6 +270,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
 interface WireClip {
   readonly seconds: number;
   readonly loop: boolean;
+  readonly planted: boolean | null;
   readonly face: string;
   readonly events: Readonly<Record<string, number>>;
   readonly feet: { readonly L: readonly Interval[]; readonly R: readonly Interval[] };
@@ -275,7 +286,7 @@ interface Wire {
   readonly floorM: number;
   readonly skeleton: { readonly bones: readonly string[]; readonly parents: readonly number[]; readonly roles: Readonly<Record<string, string>> };
   readonly clips: Readonly<Record<string, WireClip>>;
-  readonly face: Omit<Look['face'], 'clips'>;
+  readonly face: Omit<Look['face'], 'clips' | 'mouth'> & { readonly mouth: Look['face']['mouth'] | null };
   readonly palette: Look['palette'];
   readonly gear: { readonly bones: readonly string[] } | null;
 }
@@ -338,6 +349,7 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
   const clip = shape<WireClip>({
     seconds: num,
     loop: bool,
+    planted: orNull(bool),
     face: str,
     events: map(num),
     feet,
@@ -351,6 +363,7 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     grid: (v, key) => (Array.isArray(v) && v.length === 2 && v.every((x) => Number.isInteger(x) && x > 0) ? [v[0], v[1]] : bad(key, 'is not a [cols, rows] grid')),
     cellPx: num,
     cells: map(num),
+    mouth: orNull(map(num)),
     shadowTint: rgb,
     flatAbove: num,
   });
@@ -592,7 +605,7 @@ function buildClip(name: string, anim: GlbAnimation, w: WireClip, rr: RigRead): 
   return {
     name, frames, duration, loop: w.loop, rot, pos, scl, travel, turn, speed,
     stride: gait ? w.stride : null,
-    maxStepDeg, phase0, contacts, events: { ...w.events },
+    maxStepDeg, phase0, contacts, locksFeet: w.planted ?? true, face: w.face, events: { ...w.events },
   };
 }
 

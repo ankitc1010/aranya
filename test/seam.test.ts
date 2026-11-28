@@ -311,6 +311,17 @@ describe("seam: C1's Ram as it stands", () => {
     expect(shown(clips.bow_release, 20)).toEqual(['bow']);
   });
 
+  it.skipIf(!c1)('says which clips the body may pin, which face each plays, and how far each face opens the jaw', async () => {
+    const r = await load(c1!.glb, c1!.sidecar);
+    if (!r.ok) return;
+    const { clips, look } = r.value as Character<typeof hero>;
+    const unpinned = (Object.entries(clips) as [string, Clip | null][]).filter(([, c]) => c && !c.locksFeet).map(([n]) => n).sort();
+    expect(unpinned).toEqual(['bow_draw', 'bow_release', 'idle', 'turn_l', 'turn_r']);
+    expect([clips.dash.face, clips.hurt!.face, clips.run.face]).toEqual(['set', 'hurt', 'neutral']);
+    expect(Object.keys(look.face.mouth)).toEqual(Object.keys(look.face.cells));
+    expect(look.face.mouth.shout).toBeGreaterThan(0);
+  });
+
   it.skipIf(!c1)('keeps its hips in place: no travel in the gait loops, under 10 cm net in a one-shot', async () => {
     const r = await load(c1!.glb, c1!.sidecar);
     if (!r.ok) return;
