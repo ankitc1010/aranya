@@ -1024,6 +1024,19 @@
    1.1,
    0.95
   ],
+  "jawMorph": "jaw",
+  "mouth": {
+   "neutral": 0.0,
+   "blink": 0.0,
+   "determined": 0.0,
+   "fierce": 0.0,
+   "hurt": 0.0,
+   "sad": 0.0,
+   "smile": 0.0,
+   "shout": 0.6,
+   "surprise": 0.25,
+   "grief": 0.0
+  },
   "uv": "TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal",
   "blend": "base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove",
   "shadowTint": [
@@ -1153,8 +1166,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 1626044,
-  "unpackedBytes": 2999364,
+  "glbBytes": 1629476,
+  "unpackedBytes": 3146540,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555948,
   "grid": [
