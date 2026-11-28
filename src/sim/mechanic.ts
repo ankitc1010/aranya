@@ -1,0 +1,59 @@
+import type { Radians, Seconds, Vec2, Vec3 } from './math';
+import type { Action, Strike } from './hero';
+import type { PropKind } from './stage';
+
+/**
+ * A mechanic is one file in src/mechanics/ exporting `defineMechanic((opts) => ({ props, start }))`. A stage uses it
+ * by importing it and calling it with options. It may place props, read the hero, react to his hits, and aim
+ * strikes, look targets and cues at him. It can never write hero state: a strike lands or not on the hero's own
+ * next step, which is where the dash's iframes live.
+ */
+export interface MechanicSpec {
+  /** Props this mechanic places. Solid ones get colliders the hero's attacks can hit. */
+  readonly props: readonly { readonly kind: PropKind; readonly at: Vec2; readonly yaw?: Radians; readonly scale?: number }[];
+  /** Called when the stage starts. The closure it returns over is the mechanic's state. */
+  start(): MechanicRun;
+}
+
+export interface MechanicRun {
+  tick(ctx: MechanicCtx): void;
+}
+
+export interface MechanicCtx {
+  readonly time: Seconds;
+  readonly dt: Seconds;
+  readonly hero: HeroView;
+  /** Seeded from the stage seed and this mechanic's place in the stage's list. */
+  readonly rng: () => number;
+  /** The hero's hits on this mechanic's props this tick, by index into `props`. */
+  readonly struck: readonly { readonly prop: number; readonly at: Vec3 }[];
+  strike(s: Strike): void;
+  /** A point the hero's head may turn to this tick. The game takes the nearest offer in front of him. */
+  offerLook(at: Vec3, radius: number): void;
+  /** The pose of one of this mechanic's props for the renderer, by index into `props`. */
+  pose(prop: number, p: PropPose): void;
+  cue(c: Cue): void;
+}
+
+export interface HeroView {
+  readonly pos: Vec3;
+  readonly vel: Vec3;
+  readonly facing: Radians;
+  readonly action: Action['kind'];
+  readonly invulnerable: boolean;
+}
+
+/** A prop's lean about x and z, radians, and its lift. Enough for sway and knock-back. */
+export interface PropPose {
+  readonly tilt: Vec2;
+  readonly lift: number;
+}
+
+export type Cue =
+  | { readonly kind: 'vibrate'; readonly ms: number }
+  | { readonly kind: 'shake'; readonly amp: number; readonly ms: number }
+  | { readonly kind: 'flash'; readonly at: Vec3 };
+
+export function defineMechanic<O>(make: (opts: O) => MechanicSpec): (opts: O) => MechanicSpec {
+  return make;
+}
