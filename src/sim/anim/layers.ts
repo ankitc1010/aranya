@@ -36,10 +36,16 @@ export function createLean(): LeanState {
   return { roll: 0, rollVel: 0, pitch: 0, pitchVel: 0, ax: 0, az: 0, lastVel: new Float64Array(2), primed: false };
 }
 
-/** What the probe compares: the roll applied against the physical lean for the same acceleration, in degrees. */
+/**
+ * What the probe compares, in degrees, positive leaning to his right: the roll applied, the physical lean atan(a / g)
+ * for this tick's lateral acceleration, and the lean the body is meant to show, that physical lean clamped to the
+ * limit (`LeanTuning.maxRoll`).
+ */
 export interface LeanSample {
   readonly appliedDeg: number;
   readonly physicalDeg: number;
+  readonly targetDeg: number;
+  readonly limitDeg: number;
 }
 
 /** The joints whose rotation lean writes: the hips and every spine joint but the last, which look owns. */
@@ -54,7 +60,7 @@ const DEG = 180 / Math.PI;
  * feet layer runs later and re-plants the soles. `model` must be current for `pose`; on return only the hips and
  * the lean's spine joints are.
  */
-export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { appliedDeg: number; physicalDeg: number }): void {
+export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: number }): void {
   const vx = d.root.vel[0], vz = d.root.vel[2];
   if (!s.primed) { s.lastVel[0] = vx; s.lastVel[1] = vz; s.primed = true; }
   const rx = (vx - s.lastVel[0]!) / dt, rz = (vz - s.lastVel[1]!) / dt;
@@ -94,6 +100,8 @@ export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose
   }
   out.appliedDeg = s.roll * DEG;
   out.physicalDeg = Math.atan((-rx * c + rz * sn) / GRAVITY) * DEG;
+  out.limitDeg = t.maxRoll * DEG;
+  out.targetDeg = clamp(out.physicalDeg, out.limitDeg);
 }
 
 const ONE = new Uint16Array(1);

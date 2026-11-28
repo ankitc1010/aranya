@@ -57,13 +57,22 @@ export interface ActClip {
 
 export interface AnimSample {
   readonly blending: boolean;
+  /** The largest rotation any body joint made since last tick, degrees, and that joint's name. */
   readonly jumpDeg: number;
+  readonly jumpJoint: string;
   /**
-   * The playing clips' own largest per-tick joint change (Clip.maxStepDeg times the playback rate and the stride
-   * warp): what a jump is judged against. During a blend it is the larger of the clip entered and the source left,
-   * the latter fading as the offset does, since the blend is still showing the motion it carries out.
+   * The playing clips' own largest per-tick body-joint change (Clip.maxStepDeg times the playback rate and the stride
+   * warp): what a jump is judged against. While a blend still shows more than CARRIED_DEG of the source it left, that
+   * source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
+   * an older one a chain of changes carried. Never below NATURAL_FLOOR_DEG.
    */
   readonly naturalDeg: number;
+  /**
+   * The source playing now and the one the last change left: an act's clip name, or `cycle`, `start`, a stop clip
+   * (`run_stop`, its mirror `run_stop~mirror`) or a turn clip. Names the transition a jump happened in.
+   */
+  readonly source: string;
+  readonly from: string;
   readonly feet: FeetSample;
   readonly lean: LeanSample;
 }
@@ -102,6 +111,8 @@ const CYCLE: Loco = { kind: 'cycle' };
  * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
  */
 const NATURAL_FLOOR_DEG = 0.25;
+/** A blend whose largest body-joint offset is under this no longer shows the source it left. */
+const CARRIED_DEG = 1;
 
 /** Every tuning table the body reads. A hero may pass its own; the defaults are each layer's. */
 export interface AnimTuning {
@@ -126,19 +137,20 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
   const pose = createPose(joints), last = createPose(joints);
   const pre = createPose(joints), model = createPose(joints);
   const below = subtree(rig, rig.hips);
-  const inert = createInertializer(joints);
+  const inert = createInertializer(joints, rig.body);
   const lean = createLean(), look = createLook(rig), feet = createFeet(rig);
   const foot = () => ({ at: [0, 0, 0] as [number, number, number], source: [0, 0, 0] as [number, number, number], planted: true, locked: false });
   const feetOut: FeetOut = { l: foot(), r: foot() };
-  const leanOut = { appliedDeg: 0, physicalDeg: 0 };
-  const sample = { blending: false, jumpDeg: 0, naturalDeg: 0, feet: feetOut as FeetSample, lean: leanOut as LeanSample };
+  const leanOut = { appliedDeg: 0, physicalDeg: 0, targetDeg: 0, limitDeg: 0 };
+  const sample = { blending: false, jumpDeg: 0, jumpJoint: '', naturalDeg: 0, source: 'cycle', from: 'cycle', feet: feetOut as FeetSample, lean: leanOut as LeanSample };
+  const worst = { joint: -1 };
   let loco: Loco = CYCLE;
   let actId: number | null = null;
   let actT = 0;
   let lastSpeed = 0;
   let first = true;
-  // The natural motion of the source a blend is carrying out, and how far into that blend we are.
-  let carried0 = 0, carried = 0, blendT = 0, blendY = 1;
+  // The natural motion of last tick's clips, and of the source a blend is carrying out.
+  let playing = 0, carried = 0;
 
   return {
     pose,
@@ -161,14 +173,15 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
         halflife = BLEND_HALFLIFE[loco.kind];
       }
       sampleMix(mix, 0, dt, src, scratch);
+      const source = d.act ? d.act.clip.name : loco.kind === 'stop' || loco.kind === 'turn' ? loco.clip.name : loco.kind;
+      if (changed) sample.from = sample.source;
+      sample.source = source;
       if (first) {
         copyPose(src, shown);
       } else if (changed) {
         sampleMix(mix, 1, dt, srcPrev, scratch);
         inert.transition(shown, shownPrev, src, srcPrev, halflife, dt);
-        carried0 = Math.max(carried, sample.naturalDeg);
-        blendT = 0;
-        blendY = (2 * Math.LN2) / halflife;
+        carried = playing;
       }
       const t = shownPrev;
       shownPrev = shown;
@@ -188,11 +201,11 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       const lockable = !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap;
       applyFeet(feet, rig, d, contact, mix.warp, lockable, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
 
-      sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body);
-      // It fades as the offset does: (1 + y t) e^(-y t) for a critically damped spring.
-      blendT += dt;
-      carried = sample.blending ? carried0 * (1 + blendY * blendT) * Math.exp(-blendY * blendT) : 0;
-      sample.naturalDeg = Math.max(naturalOf(mix), carried, NATURAL_FLOOR_DEG);
+      sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
+      sample.jumpJoint = first || worst.joint < 0 ? '' : rig.names[worst.joint]!;
+      if (inert.offsetDeg < CARRIED_DEG) carried = 0;
+      playing = naturalOf(mix);
+      sample.naturalDeg = Math.max(playing, carried, NATURAL_FLOOR_DEG);
       copyPose(pose, last);
       lastSpeed = speed;
       first = false;

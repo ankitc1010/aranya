@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { TickRecord } from '../src/sim/probe';
@@ -22,20 +22,20 @@ import { createLatch, type Button } from '../src/sim/input';
 import type { Vec2 } from '../src/sim/math';
 
 /** The browser driver's script (test/browser/drive.mjs) as ticks: what a thumb does, in order. */
-type Beat = { readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button };
+type Beat = { readonly name: string; readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button };
 const SCRIPT: readonly Beat[] = [
-  { ticks: 30 },
-  { ticks: 90, stick: [0, 0.9] },
-  { ticks: 42, stick: [0.8, 0.5] },
-  { ticks: 42, stick: [-0.8, 0.5] },
-  { ticks: 6, stick: [0, 0.9], tap: 'b' },
-  { ticks: 54, stick: [0, 0.9] },
-  { ticks: 54, stick: [0, -0.9] },
-  { ticks: 54 },
-  { ticks: 7, tap: 'a' },
-  { ticks: 36, tap: 'b' },
-  { ticks: 30, hold: 'r' },
-  { ticks: 60 },
+  { name: 'stand', ticks: 30 },
+  { name: 'run', ticks: 90, stick: [0, 0.9] },
+  { name: 'swerve right', ticks: 42, stick: [0.8, 0.5] },
+  { name: 'swerve left', ticks: 42, stick: [-0.8, 0.5] },
+  { name: 'dash', ticks: 6, stick: [0, 0.9], tap: 'b' },
+  { name: 'run on', ticks: 54, stick: [0, 0.9] },
+  { name: 'reverse', ticks: 54, stick: [0, -0.9] },
+  { name: 'stop', ticks: 54 },
+  { name: 'draw', ticks: 7, tap: 'a' },
+  { name: 'dash out of the draw', ticks: 36, tap: 'b' },
+  { name: 'orbit', ticks: 30, hold: 'r' },
+  { name: 'stand', ticks: 60 },
 ];
 
 async function play(dir: string) {
@@ -46,7 +46,7 @@ async function play(dir: string) {
   records.length = 0;
   const game = await createGame(clearing, parsed.value, parsed.warnings);
   const latch = createLatch();
-  const actions: string[] = [];
+  const beats: string[] = [];
   let tick = 0;
   for (const beat of SCRIPT) {
     latch.stick('touch', beat.stick ?? [0, 0]);
@@ -55,39 +55,86 @@ async function play(dir: string) {
       if (beat.tap && i === 0) latch.press('touch', beat.tap);
       if (beat.tap && i === 1) latch.release('touch', beat.tap);
       game.tick(latch.frame(tick++));
-      actions.push(game.frames.cur.hero.action);
+      beats.push(beat.name);
     }
     if (beat.hold) latch.release('touch', beat.hold);
   }
-  return { metrics: game.probe.read(), records: [...records], actions };
+  return { metrics: game.probe.read(), records: [...records], beats };
 }
 
-/** Per contact, the farthest a planted foot travelled, grouped by the action on the contact's first tick. */
-function slideByAction(recs: readonly TickRecord[], actions: readonly string[]) {
-  const out: Record<string, number[]> = {};
-  const big: { side: string; kind: string; end: number; cm: number; speed: number; locked: boolean }[] = [];
-  for (const side of ['l', 'r'] as const) {
-    let from: [number, number] | null = null, worst = 0, kind = '';
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Every contact, with where it happened, so the probe's groups can be read back to the script. */
+function contacts(recs: readonly TickRecord[], beats: readonly string[]) {
+  const out: { foot: string; from: number; to: number; cm: number; doing: string; beat: string; speed: number }[] = [];
+  for (const foot of ['l', 'r'] as const) {
+    let open: { from: number; at: [number, number]; cm: number; doing: Set<string> } | null = null;
+    const close = (to: number) => {
+      const doing = [...open!.doing].join('+');
+      const v = recs[open!.from]!.vel;
+      out.push({ foot, from: open!.from, to, cm: r1(open!.cm * 100), doing, beat: beats[open!.from]!, speed: r1(Math.hypot(v[0], v[2])) });
+    };
     recs.forEach((r, t) => {
-      const f = r.anim.feet[side];
-      if (f.planted && !from) { from = [f.at[0], f.at[2]]; worst = 0; kind = actions[t]!; }
-      else if (f.planted && from) worst = Math.max(worst, Math.hypot(f.at[0] - from[0], f.at[2] - from[1]));
-      else if (!f.planted && from) { (out[kind] ??= []).push(+(worst * 100).toFixed(2)); if (worst > 0.1) big.push({ side, kind, end: t, cm: +(worst * 100).toFixed(1), speed: +Math.hypot(r.vel[0], r.vel[2]).toFixed(2), locked: f.locked }); from = null; }
+      const f = r.anim.feet[foot];
+      if (f.planted && !open) open = { from: t, at: [f.at[0], f.at[2]], cm: 0, doing: new Set() };
+      if (f.planted && open) {
+        open.cm = Math.max(open.cm, Math.hypot(f.at[0] - open.at[0], f.at[2] - open.at[1]));
+        open.doing.add(r.hero.state.action.kind);
+      }
+      if (!f.planted && open) { close(t - 1); open = null; }
     });
+    if (open) close(recs.length - 1);
   }
-  return { out, big };
+  return out.sort((a, b) => b.cm - a.cm);
 }
 
-const DIRS = [process.env.ARANYA_PLAY_DIR ?? resolve(import.meta.dirname, '..', 'public', 'chars')];
+/** What the capsule did in each beat: speeds, the largest lateral and braking accelerations in g. */
+function motion(recs: readonly TickRecord[], beats: readonly string[]) {
+  const rows: Record<string, { maxSpeed: number; latG: number; brakeG: number }> = {};
+  recs.forEach((r, t) => {
+    const v = r.vel, u = r.lastVel;
+    const speed = Math.hypot(v[0], v[2]);
+    const ax = (v[0] - u[0]) * 60, az = (v[2] - u[2]) * 60;
+    const along = speed > 0.1 ? (ax * v[0] + az * v[2]) / speed : 0;
+    const lat = speed > 0.1 ? Math.abs(ax * v[2] - az * v[0]) / speed : 0;
+    const row = (rows[`${beats[t]} (${r.hero.state.action.kind})`] ??= { maxSpeed: 0, latG: 0, brakeG: 0 });
+    row.maxSpeed = Math.max(row.maxSpeed, r1(speed));
+    row.latG = Math.max(row.latG, r1(lat / 9.81));
+    row.brakeG = Math.max(row.brakeG, r1(-along / 9.81));
+  });
+  return rows;
+}
 
-describe.each(DIRS)('a scripted session on %s', (dir) => {
-  it('reports where each number comes from', async () => {
-    const { metrics, records: recs, actions } = await play(dir);
+const C1_DIR = process.env.ARANYA_C1_DIR ?? '/home/ankit-chauhan/Projects/Games/aranya-chars/assets/chars';
+const CHARACTERS = [
+  { name: 'placeholder', dir: process.env.ARANYA_PLAY_DIR ?? resolve(import.meta.dirname, '..', 'public', 'chars') },
+  { name: 'C1 Ram', dir: C1_DIR },
+];
+
+describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => {
+  const present = existsSync(resolve(dir, 'rama.glb')) && existsSync(resolve(dir, 'rama.json'));
+  if (!present) console.log(`skipping ${name}: no rama.glb and rama.json in ${dir} (set ARANYA_C1_DIR to point elsewhere)`);
+
+  it.skipIf(!present)('reports where each number comes from', async () => {
+    const { metrics, records: recs, beats } = await play(dir);
+    const glb = statSync(resolve(dir, 'rama.glb'));
     const jumps = recs
-      .map((r, t) => ({ t, action: actions[t], ratio: r.anim.blending ? r.anim.jumpDeg / r.anim.naturalDeg : 0, jump: r.anim.jumpDeg, natural: r.anim.naturalDeg }))
+      .map((r, t) => ({ t, beat: beats[t], from: r.anim.from, to: r.anim.source, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), ratio: r.anim.blending ? r1(r.anim.jumpDeg / r.anim.naturalDeg) : 0 }))
       .filter((j) => j.ratio > 1.5);
-    const lean = recs.map((r, t) => ({ t, action: actions[t], applied: r.anim.lean.appliedDeg, physical: r.anim.lean.physicalDeg })).filter((l) => Math.abs(l.applied - l.physical) > 10);
-    console.log(JSON.stringify({ metrics, slideByAction: slideByAction(recs, actions), jumps: jumps.slice(0, 20), jumpCount: jumps.length, lean: lean.slice(0, 12), leanCount: lean.length }, null, 1));
+    const steady = recs
+      .map((r, t) => ({ t, beat: beats[t], source: r.anim.source, joint: r.anim.jumpJoint, jump: r1(r.anim.jumpDeg), natural: r1(r.anim.naturalDeg), ratio: r.anim.blending ? 0 : r1(r.anim.jumpDeg / r.anim.naturalDeg) }))
+      .filter((j) => j.ratio > 1.5);
+    const report = {
+      character: `${name}: ${dir}/rama.glb, ${glb.size} bytes, modified ${glb.mtime.toISOString()}`,
+      metrics,
+      motion: motion(recs, beats),
+      contacts: contacts(recs, beats).filter((c) => c.cm > 1),
+      jumps,
+      steady,
+    };
+    mkdirSync(resolve(import.meta.dirname, '..', 'out'), { recursive: true });
+    writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.hero.state.action.kind, vel: r.vel, anim: r.anim })) }));
+    console.log(JSON.stringify(report, null, 1));
     expect(recs.length).toBe(SCRIPT.reduce((n, b) => n + b.ticks, 0));
   });
 });

@@ -19,6 +19,8 @@ export interface Inertializer {
   transition(shown: Pose, shownPrev: Pose, next: Pose, nextPrev: Pose, halflife: Seconds, dt: Seconds): void;
   /** out = source + the decaying offset. Returns true while an offset is alive: the probe's "in a blend". */
   apply(source: Pose, out: Pose, dt: Seconds): boolean;
+  /** After `apply`: the largest rotation offset left on any of the joints it was created to watch, degrees. */
+  readonly offsetDeg: number;
 }
 
 /** Halflife by the source being entered. Short into actions (a dash reads at once), longer into the gait cycle. */
@@ -27,14 +29,21 @@ export const BLEND_HALFLIFE = { cycle: 0.1, start: 0.06, stop: 0.08, turn: 0.07,
 /** Below these the offset is invisible and the inertializer copies the source through. */
 const DEAD = { rad: 1e-4, radPerS: 1e-3, m: 1e-5, mPerS: 1e-4 };
 
-export function createInertializer(joints: number): Inertializer {
+/** `watch` lists the joints `offsetDeg` reads; every joint when absent. */
+export function createInertializer(joints: number, watch?: ArrayLike<number>): Inertializer {
   const xr = new Float32Array(joints * 3), vr = new Float32Array(joints * 3);
   const xt = new Float32Array(joints * 3), vt = new Float32Array(joints * 3);
   const q = new Float32Array(4), w = new Float32Array(6);
   let halflife = 0.1;
   let alive = false;
+  let offset = 0;
+  const watched = watch ?? Array.from({ length: joints }, (_, j) => j);
 
   return {
+    get offsetDeg() {
+      return offset;
+    },
+
     transition(shown, shownPrev, next, nextPrev, hl, dt) {
       // `shown` already carries any live offset, so measuring from it replaces that offset instead of stacking on it.
       for (let j = 0; j < joints; j += 1) {
@@ -58,6 +67,7 @@ export function createInertializer(joints: number): Inertializer {
     apply(source, out, dt) {
       if (!alive) {
         copyPose(source, out);
+        offset = 0;
         return false;
       }
       // A critically damped spring toward zero per component (Holden, "Spring-It-On"), the same law as math.spring.
@@ -85,6 +95,12 @@ export function createInertializer(joints: number): Inertializer {
         out.pos[k + 2] = source.pos[k + 2]! + xt[k + 2]!;
       }
       out.scl.set(source.scl);
+      offset = 0;
+      for (let i = 0; i < watched.length; i += 1) {
+        const k = watched[i]! * 3;
+        offset = Math.max(offset, Math.hypot(xr[k]!, xr[k + 1]!, xr[k + 2]!));
+      }
+      offset *= 180 / Math.PI;
       alive = peak > DEAD.rad || peakV > DEAD.radPerS || peakT > DEAD.m || peakVT > DEAD.mPerS;
       return true;
     },

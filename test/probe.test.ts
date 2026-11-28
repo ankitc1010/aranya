@@ -14,9 +14,12 @@ interface Rec {
   readonly vel?: Vec3;
   readonly lastVel?: Vec3;
   readonly feet?: { readonly l?: [x: number, planted: boolean]; readonly r?: [x: number, planted: boolean] };
-  readonly blend?: { readonly jump: number; readonly natural: number };
+  readonly blend?: { readonly jump: number; readonly natural: number; readonly from?: string; readonly to?: string; readonly joint?: string };
   readonly lean?: { readonly applied: number; readonly physical: number };
 }
+
+/** The lean limit these records carry, degrees. */
+const LIMIT = 18;
 
 const MOVE: Action = { kind: 'move', sprint: false };
 
@@ -42,9 +45,17 @@ function record(tick: number, r: Rec = {}): TickRecord {
     anim: {
       blending: r.blend !== undefined,
       jumpDeg: r.blend?.jump ?? 0,
+      jumpJoint: r.blend?.joint ?? 'spine',
       naturalDeg: r.blend?.natural ?? 1,
+      source: r.blend?.to ?? 'cycle',
+      from: r.blend?.from ?? 'cycle',
       feet: { l: foot(r.feet?.l), r: foot(r.feet?.r) },
-      lean: { appliedDeg: r.lean?.applied ?? 0, physicalDeg: r.lean?.physical ?? 0 },
+      lean: {
+        appliedDeg: r.lean?.applied ?? 0,
+        physicalDeg: r.lean?.physical ?? 0,
+        targetDeg: Math.max(-LIMIT, Math.min(LIMIT, r.lean?.physical ?? 0)),
+        limitDeg: LIMIT,
+      },
     },
   };
 }
@@ -103,27 +114,60 @@ describe('foot slide', () => {
       if (t < 12) return { feet: { l: [3 + 0.002 * (t - 8), true], r: [5, true] } };
       return { feet: { l: [3, false], r: [5.03, true] } };
     }).read().footSlideCm;
-    expect(m.contacts).toBe(3);
-    expect(m.max).toBeCloseTo(3, 6);
-    expect(m.p95).toBeCloseTo(3, 6);
+    expect(m.loco.contacts).toBe(3);
+    expect(m.loco.max).toBeCloseTo(3, 6);
+    expect(m.loco.p95).toBeCloseTo(3, 6);
+  });
+
+  it('reports a contact that touches a dash under the dash, and one that touches a hit under the hit, never dropping one', () => {
+    const dash: Action = { kind: 'dash', t: 0, dir: [0, 1], exit: 0, id: 1 };
+    const hurt: Action = { kind: 'hurt', t: 0, from: [0, 0], id: 2 };
+    const m = feed(30, (t) => {
+      if (t < 4) return { feet: { l: [0.01 * t, true] } };
+      if (t < 6) return { feet: { l: [0.2 * t, true] }, action: dash };
+      if (t < 10) return { feet: { l: [0, false], r: [0.001 * t, true] } };
+      if (t < 12) return { feet: { r: [0.05 * t, true] }, action: hurt };
+      return { feet: { r: [0, false] } };
+    }).read().footSlideCm;
+    expect(m.loco.contacts).toBe(0);
+    expect([m.dash.contacts, m.dash.max]).toEqual([1, expect.closeTo(100, 6)]);
+    expect([m.hurt.contacts, m.hurt.max]).toEqual([1, expect.closeTo(55 - 0.6, 6)]);
+    expect(m.attack).toEqual({ contacts: 0, max: 0, p95: 0 });
   });
 });
 
 describe('pose jump', () => {
-  it('reads only blending ticks: the largest change and the worst ratio to the clips’ own motion', () => {
-    const m = feed(10, (t) => (t === 2 ? { blend: { jump: 4, natural: 2 } } : t === 3 ? { blend: { jump: 6, natural: 5 } } : {})).read().poseJumpDeg;
-    expect(m).toEqual({ blendTicks: 2, max: 6, worstRatio: 2 });
+  it('judges every tick against the clips’ own motion and names the worst: its tick, transition, joint and whether it blended', () => {
+    const blend = feed(10, (t) => (t === 2 ? { blend: { jump: 4, natural: 2, from: 'cycle', to: 'bow_draw', joint: 'forearm_R' } } : t === 3 ? { blend: { jump: 6, natural: 5 } } : {})).read().poseJumpDeg;
+    expect(blend).toEqual({ blendTicks: 2, max: 6, worstRatio: 2, worst: { tick: 2, from: 'cycle', to: 'bow_draw', joint: 'forearm_R', jumpDeg: 4, naturalDeg: 2, blending: true } });
+    const p = createProbe();
+    for (let t = 0; t < 6; t += 1) {
+      const r = record(t);
+      p.record(t === 4 ? { ...r, anim: { ...r.anim, jumpDeg: 3, naturalDeg: 1, jumpJoint: 'thigh_R' } } : r);
+    }
+    expect(p.read().poseJumpDeg).toEqual({ blendTicks: 0, max: 3, worstRatio: 3, worst: { tick: 4, from: 'cycle', to: 'cycle', joint: 'thigh_R', jumpDeg: 3, naturalDeg: 1, blending: false } });
   });
 });
 
 describe('lean', () => {
-  it('finds the lag that fits, and the error at it', () => {
+  it('finds the lag that fits, and the error, gain and saturation at it', () => {
     const physical = (t: number) => 10 * Math.sin(t / 7);
     const late = feed(120, (t) => ({ lean: { physical: physical(t), applied: t >= 4 ? physical(t - 4) + 0.5 : 0.5 } })).read().lean;
     expect(late.lagTicks).toBe(4);
     expect(late.rmsErrorDeg).toBeCloseTo(0.5, 6);
     expect(late.maxDeg).toBeCloseTo(0.5, 6);
     expect(late.samples).toBe(120);
+    expect(late.gain).toBeCloseTo(1, 1);
+    expect(late.saturated).toBe(0);
+  });
+
+  it('judges the roll against the lean clamped to its limit, and counts the ticks physics asks for more', () => {
+    // Physics asks for 30 degrees half the time; the body holds the 18 degree limit then, and half of it otherwise.
+    const m = feed(100, (t) => (t % 2 ? { lean: { physical: 30, applied: LIMIT } } : { lean: { physical: 10, applied: 5 } })).read().lean;
+    expect(m.lagTicks).toBe(0);
+    expect(m.saturated).toBe(0.5);
+    expect(m.gain).toBeCloseTo(0.5, 6);
+    expect(m.rmsErrorDeg).toBeCloseTo(Math.sqrt(12.5), 6);
   });
 });
 
@@ -137,6 +181,6 @@ describe('segments', () => {
     const m = p.read();
     expect(m.ticks).toBe(5);
     expect(m.inputToMotion.samples).toBe(0);
-    expect(m.poseJumpDeg).toEqual({ blendTicks: 0, max: 0, worstRatio: 0 });
+    expect(m.poseJumpDeg).toMatchObject({ blendTicks: 0, max: 0, worstRatio: 0 });
   });
 });
