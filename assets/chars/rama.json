@@ -5,8 +5,8 @@
   "bindPose": "bake/make.py BIND"
  },
  "metresPerFilmUnit": 0.11290322580645161,
- "heightM": 1.8225,
- "floorM": -0.0033,
+ "heightM": 1.8219,
+ "floorM": -0.0032,
  "skeleton": {
   "bones": [
    "root",
@@ -267,8 +267,8 @@
      ]
     }
    },
-   "rootSpeed": 3.059,
-   "stride": 2.0394,
+   "rootSpeed": 3.0598,
+   "stride": 2.0399,
    "maxPlantedSlideCm": 0.33
   },
   "sprint": {
@@ -311,9 +311,9 @@
      ]
     }
    },
-   "rootSpeed": 5.5198,
-   "stride": 3.3119,
-   "maxPlantedSlideCm": 1.14
+   "rootSpeed": 5.5229,
+   "stride": 3.3138,
+   "maxPlantedSlideCm": 0.03
   },
   "dash": {
    "seconds": 0.25,
@@ -355,9 +355,9 @@
      ]
     }
    },
-   "rootSpeed": 3.208,
+   "rootSpeed": 3.204,
    "stride": null,
-   "maxPlantedSlideCm": 0.19
+   "maxPlantedSlideCm": 0.11
   },
   "hurt": {
    "seconds": 0.6,
@@ -482,41 +482,41 @@
      ]
     }
    },
-   "rootSpeed": 2.0223,
+   "rootSpeed": 2.0229,
    "stride": null,
    "maxPlantedSlideCm": 0.36,
    "rootSpeedCurve": [
     0.0,
-    0.2005,
-    0.3943,
-    0.5812,
-    0.7614,
-    0.9347,
-    1.1012,
-    1.261,
-    1.4139,
-    1.5601,
-    1.6994,
-    1.832,
-    1.9578,
-    2.0767,
-    2.1889,
-    2.2942,
-    2.3928,
-    2.4846,
-    2.5696,
-    2.6477,
-    2.7191,
-    2.7837,
-    2.8415,
-    2.8925,
-    2.9366,
-    2.974,
-    3.0046,
-    3.0284,
-    3.0454,
-    3.0556,
-    3.059
+    0.2006,
+    0.3944,
+    0.5814,
+    0.7616,
+    0.9349,
+    1.1015,
+    1.2613,
+    1.4143,
+    1.5605,
+    1.6999,
+    1.8325,
+    1.9583,
+    2.0773,
+    2.1895,
+    2.2949,
+    2.3934,
+    2.4852,
+    2.5702,
+    2.6484,
+    2.7198,
+    2.7844,
+    2.8422,
+    2.8932,
+    2.9374,
+    2.9748,
+    3.0054,
+    3.0292,
+    3.0462,
+    3.0564,
+    3.0598
    ],
    "exitClip": "run",
    "exitPhase": 0.925
@@ -561,37 +561,37 @@
      ]
     }
    },
-   "rootSpeed": 1.0338,
+   "rootSpeed": 1.0341,
    "stride": null,
-   "maxPlantedSlideCm": 0.34,
+   "maxPlantedSlideCm": 0.25,
    "rootSpeedCurve": [
-    3.059,
-    2.8914,
-    2.7286,
-    2.5704,
-    2.417,
-    2.2683,
-    2.1243,
-    1.985,
-    1.8505,
-    1.7207,
-    1.5956,
-    1.4752,
-    1.3596,
-    1.2486,
-    1.1424,
-    1.0409,
-    0.9441,
-    0.8521,
-    0.7648,
-    0.6821,
-    0.6042,
-    0.5311,
-    0.4626,
-    0.3989,
-    0.3399,
-    0.2856,
-    0.236,
+    3.0598,
+    2.8922,
+    2.7293,
+    2.5711,
+    2.4176,
+    2.2689,
+    2.1249,
+    1.9856,
+    1.851,
+    1.7211,
+    1.596,
+    1.4756,
+    1.3599,
+    1.2489,
+    1.1427,
+    1.0412,
+    0.9444,
+    0.8523,
+    0.765,
+    0.6823,
+    0.6044,
+    0.5312,
+    0.4627,
+    0.399,
+    0.34,
+    0.2857,
+    0.2361,
     0.1912,
     0.1511,
     0.1157,
@@ -652,7 +652,7 @@
    },
    "rootSpeed": 0.0,
    "stride": null,
-   "maxPlantedSlideCm": 0.31,
+   "maxPlantedSlideCm": 0.41,
    "rootYawDeg": [
     0.0,
     0.0,
@@ -731,7 +731,7 @@
        0.3167
       ],
       [
-       0.4833,
+       0.4667,
        0.6
       ]
      ]
@@ -739,7 +739,7 @@
    },
    "rootSpeed": 0.0,
    "stride": null,
-   "maxPlantedSlideCm": 0.26,
+   "maxPlantedSlideCm": 0.39,
    "rootYawDeg": [
     -0.0,
     -0.0,
@@ -810,7 +810,7 @@
     "R": {
      "intervals": [
       [
-       0.0833,
+       0.0667,
        0.75
       ]
      ]
@@ -818,7 +818,7 @@
    },
    "rootSpeed": 0.0,
    "stride": null,
-   "maxPlantedSlideCm": 33.11
+   "maxPlantedSlideCm": 33.04
   },
   "kneel": {
    "seconds": 0.5,
@@ -1148,8 +1148,8 @@
   "note": "quiver on the chest; in the left hand the straight bow (bow) or the drawn bow (bow_drawn), whichever is not scaled to zero; the string ends on bow_tip_upper and bow_tip_lower and is drawn to bow_nock; the arrow on the string; a bone scaled to zero is hidden"
  },
  "budget": {
-  "triangles": 16451,
-  "vertices": 12231,
+  "triangles": 16507,
+  "vertices": 12392,
   "bones": 55,
   "textures": {
    "base": [
@@ -1166,18 +1166,18 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 1629476,
-  "unpackedBytes": 3146540,
+  "glbBytes": 1655748,
+  "unpackedBytes": 3186524,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
-  "mcTriangles": 555948,
+  "mcTriangles": 555874,
   "grid": [
-   428,
-   551,
-   102
+   441,
+   565,
+   115
   ],
   "quiverTriangles": 700,
-  "bowTriangles": 828,
-  "bow_drawnTriangles": 683,
+  "bowTriangles": 909,
+  "bow_drawnTriangles": 658,
   "arrowTriangles": 240
  }
 }
