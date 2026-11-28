@@ -10,6 +10,7 @@ thick): its ends ride on two tip bones placed on the film's tipP() every frame a
 two lines."""
 import math
 from dataclasses import dataclass
+from typing import Callable
 import numpy as np
 from film import PR, V
 from lau.rig import palm_point, nz
@@ -108,3 +109,20 @@ def draw_gear(st, S, gear):
     else:
         g = S.palm('L', .0, .62, .30); b = PR.BOW.variant(u=dict(pr=np.array([1.0, HALF] + [0] * 14, 'f4')))
         st.fig(b, M=PR.place(g, S.d((0, 1, .12)), S.d((.25, 0, 1)), S.Sc))
+
+
+@dataclass
+class Gear:
+    """what a character carries: its bones, their placement each frame, the parts to mesh and skin, the film's way of drawing it (for
+    the proof), and what the sidecar says about it"""
+    bones: list
+    place: Callable              # (U, state) -> {bone: 4x4 figure-space transform}
+    parts: Callable              # () -> [Part]
+    draw: Callable               # (st, S, state): the film draws it
+    side: Callable               # (K) -> sidecar entry
+    weights: Callable = part_weights
+
+
+ARCHER = Gear(GEAR_BONES, hero_gear, parts, draw_gear, lambda K: dict(
+    bones=[b.name for b in GEAR_BONES], string=string(K),
+    note='quiver on the chest; in the left hand the straight bow (bow) or the drawn bow (bow_drawn), whichever is not scaled to zero; the string ends on bow_tip_upper and bow_tip_lower and is drawn to bow_nock; the arrow on the string; a bone scaled to zero is hidden'))

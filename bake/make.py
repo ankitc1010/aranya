@@ -10,7 +10,7 @@ from PIL import Image
 from film import OUT, HERE, Probe, fig_uniforms, face_texture, face_tex, Pose, Face     # first: it puts the film and bake/.pydeps on the path
 from skimage.measure import marching_cubes
 import fast_simplification
-import skin as SK, look as LK, anim as AN, gltf as GL, props as PP
+import skin as SK, look as LK, anim as AN, gltf as GL
 from skeleton import Rig
 import cast as CA
 
@@ -77,9 +77,9 @@ def pack(raw, path):
 
 def build(cid, spec):
     t0 = time.time(); out = os.path.join(OUT, cid); os.makedirs(out, exist_ok=True); os.makedirs(ASSETS, exist_ok=True)
-    fig = spec['fig']; U0 = fig_uniforms(fig, BIND); tx = dict(tFace=face_tex(fig, Face())); probe = Probe(fig)
+    fig = spec['fig']; gear = spec.get('gear'); bind = spec.get('bind', BIND); U0 = fig_uniforms(fig, bind); tx = dict(tFace=face_tex(fig, Face())); probe = Probe(fig)
     V, F, info = surface(probe, U0, tx, spec['tris'])
-    rig = Rig(U0, fig.dim, gear=(PP.GEAR_BONES, PP.hero_gear) if spec.get('gear') else None)
+    rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
     fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
     w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4)
@@ -87,7 +87,7 @@ def build(cid, spec):
     h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
     uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)
     ns, ink = S['ns'], S['ink']; parts = [dict(probe=probe, U=U0, texs=tx, M=np.eye(4), lo=0, hi=len(V))]; nbody = len(V)
-    for part in (PP.parts() if spec.get('gear') else []):                  # each prop meshed in its own space, set on its bone's bind
+    for part in (gear.parts() if gear else []):                  # each prop meshed in its own space, set on its bone's bind
         pp = Probe(part.fig); Up = fig_uniforms(part.fig, None, u=part.u); c = np.array(part.fig.bound[:3]); r = part.fig.bound[3] + .5
         Vl, Fl, pinfo = surface(pp, Up, {}, spec['propTris'][part.name], (c - r, c + r))
         if part.drop_part >= 0:
@@ -96,7 +96,7 @@ def build(cid, spec):
         G = rig.G0[rig.index[part.bone]]; Sp = pp.surf(Up, Vl, {}); lo = len(V)
         V = np.concatenate([V, Vl @ G[:3, :3].T + G[:3, 3]]); F = np.concatenate([F, Fl + lo])
         wp = np.zeros((len(Vl), w.shape[1]))
-        for bn, x in PP.part_weights(part, Vl).items(): wp[:, rig.index[bn]] = x
+        for bn, x in gear.weights(part, Vl).items(): wp[:, rig.index[bn]] = x
         w = np.concatenate([w, wp]); ns = np.concatenate([ns, Sp['ns'] @ G[:3, :3].T]); ink = np.concatenate([ink, Sp['ink']])
         mask = np.concatenate([mask, np.zeros(len(Vl))]); uv1 = np.concatenate([uv1, np.full((len(Vl), 2), -1.)])
         parts.append(dict(probe=pp, U=Up, texs={}, M=np.linalg.inv(G), lo=lo, hi=len(V))); info[part.name + 'Triangles'] = len(Fl)
@@ -121,7 +121,7 @@ def build(cid, spec):
     C0 = np.stack([ink, mask, np.zeros(len(V)), np.ones(len(V))], 1)
     pal = {int(i): dict(base=hexs(fig.Pb[i]), shadow=hexs(fig.Ps[i]), cls=int(fig.Pc[i])) for i in range(len(fig.Pb)) if fig.Pc[i] > 0}
     height = float(V[:, 1].max() * K)
-    side = dict(id=cid, film=dict(figure=spec['name'], bindPose='bake/make.py BIND'), metresPerFilmUnit=K, heightM=round(height, 4), floorM=round(soles['floor'] * K, 4),
+    side = dict(id=cid, film=dict(figure=spec['name'], bindPose=spec.get('bindName', 'bake/make.py BIND')), metresPerFilmUnit=K, heightM=round(height, 4), floorM=round(soles['floor'] * K, 4),
                 skeleton=dict(bones=[b.name for b in rig.bones], parents=[int(p) for p in rig.parent], roles={b.role: b.name for b in rig.bones if b.role}),
                 clips=meta,
                 material=dict(base='texture "base": rgb film base colour (sRGB), alpha film ambient occlusion',
@@ -131,9 +131,7 @@ def build(cid, spec):
                           blend='base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove',
                           shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
                 palette=pal)
-    if spec.get('gear'):
-        side['gear'] = dict(bones=[b.name for b in PP.GEAR_BONES], string=PP.string(K),
-                            note='quiver on the chest; in the left hand the straight bow (bow) or the drawn bow (bow_drawn), whichever is not scaled to zero; the string ends on bow_tip_upper and bow_tip_lower and is drawn to bow_nock; the arrow on the string; a bone scaled to zero is hidden')
+    if gear: side['gear'] = gear.side(K)
     path = os.path.join(ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
     GL.write(raw, name=cid, P=V[vmap] * K, N=ns[vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
              names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
@@ -149,9 +147,9 @@ def build(cid, spec):
 
 
 def chars():
-    from chars import rama as RA
-    return dict(rama=dict(name='chars.rama.EXILE', fig=RA.EXILE, tris=14000, tex=1024, gear=True, propTris=dict(quiver=700, bow=1000, bow_drawn=1000, arrow=240),
-                          motions=CA.hero_motions() + CA.archer_motions()))
+    """every character the bake knows: bake/roster/<id>.py, each with ID and spec()"""
+    import roster
+    return roster.specs()
 
 
 if __name__ == '__main__':
