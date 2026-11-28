@@ -18,19 +18,23 @@ ROOT = os.path.dirname(HERE); PORT = 5310; W, H = 420, 560; DIST = 130.; HALF = 
 LIGHTS = json.load(open(os.path.join(HERE, 'lights.json')))
 
 
-def cams():
-    fov = math.degrees(2 * math.atan(HALF / DIST))
-    return [dict(name='front', eye=(0, AT[1], DIST), at=AT, fov=fov), dict(name='side', eye=(DIST, AT[1], 0), at=AT, fov=fov)]
+def cams(view=None):
+    """front and side cameras: a human's, or a creature's own framing (its spec's proof: at, half, dist)"""
+    at, half, dist = (view['at'], view['half'], view['dist']) if view else (AT, HALF, DIST); fov = math.degrees(2 * math.atan(half / dist))
+    return [dict(name='front', eye=(at[0], at[1], at[2] + dist), at=at, fov=fov), dict(name='side', eye=(at[0] + dist, at[1], at[2]), at=at, fov=fov)]
 
 
 def light(name='morning'):
     L = dict(LIGHTS[name]['light']); L.update(pts=[], fog=(0, 0, 0, 0), fogCol=(0, 0, 0)); return L
 
 
-def film(fig, pose, yaw, face, cs, L, gear=None):
+def film(fig, pose, yaw, face, cs, L, gear=None, W=W, H=H, draw=None):
+    """the film's own render from each camera; draw(st) draws a creature with its film draw function in place of st.fig"""
     lau.cam.W, lau.cam.H = W, H; st = Stage(ss=2, w=W, h=H); out = []
     for c in cs:
-        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L)); S = st.fig(fig, pose, yaw=yaw, face=face)
+        cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L))
+        if draw: draw(st)
+        else: S = st.fig(fig, pose, yaw=yaw, face=face)
         if gear is not None: gear[0].draw(st, S, gear[1])
         st.close()
         A = np.frombuffer(st.L.color_attachments[0].read(), np.float16).reshape(H, W, 4)[::-1].astype(np.float32)
@@ -82,17 +86,24 @@ def over(rgba, bg=(.93, .91, .86)):
     return (rgba[..., :3] * rgba[..., 3:] + np.array(bg) * (1 - rgba[..., 3:]))
 
 
-def run(cid, pairs):
-    spec = chars()[cid]; fig = spec['fig']; M = {m.name: m for m in spec['motions']}; cs = cams(); L = light(); srv = server()
+def run(cid, pairs, look=None):
+    """look: a creature's material state for its film draw and the page (the Pushpaka's mood), named in the still's file name"""
+    spec = chars()[cid]; fig = spec['fig']; M = {m.name: m for m in spec['motions']}; P = spec.get('proof'); cs = cams(P); L = light(); srv = server()
+    W, H = (P['w'], P['h']) if P else (globals()['W'], globals()['H'])
     d = os.path.join(OUT, 'proof'); os.makedirs(d, exist_ok=True); report = []
     try:
         for clip, t in pairs:
             m = M[clip]; u = t / m.period; face = m.face or Face(); yaw = m.turn + (m.yaw(min(u, 1)) if m.yaw else 0)
-            pose = baked_pose(cid, spec, m, t)
-            F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None)
+            if P:
+                from creatures.build import baked
+                args = baked(cid, spec, m); arg = args[min(len(args) - 1, int(round(t * AN.FPS)))]
+                F = film(fig, None, 0, face, cs, L, W=W, H=H, draw=lambda st: P['draw'](st, arg, m, min(u, 1.), look))
+            else:
+                pose = baked_pose(cid, spec, m, t)
+                F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None)
             cfg = dict(glb=f'/assets/chars/{cid}.glb?v={stamp(cid)}', sidecar=f'/assets/chars/{cid}.json?v={stamp(cid)}', clip=clip, t=t, w=W, h=H, light=L,
-                       cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs])
-            tag = f'{cid}_{clip}_{t:g}'; json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))
+                       cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs], **(P['cfg'](look) if P and P.get('cfg') else {}))
+            tag = f'{cid}_{clip}_{t:g}' + (f'_{look}' if look else ''); json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))
             shot = chrome(f'http://127.0.0.1:{PORT}/bake/proof/index.html?cfg=/bake/out/proof/{tag}.json', os.path.join(d, tag + '_three.png'))
             tiles, row = [], dict(clip=clip, t=t)
             for i, c in enumerate(cs):
@@ -110,4 +121,6 @@ def run(cid, pairs):
 
 
 if __name__ == '__main__':
-    a = sys.argv[1:]; run(a[0], [(a[i], float(a[i + 1])) for i in range(1, len(a), 2)])
+    a = sys.argv[1:]; look = None
+    if a[-1].startswith('look='): look = a.pop()[5:]
+    run(a[0], [(a[i], float(a[i + 1])) for i in range(1, len(a), 2)], look)

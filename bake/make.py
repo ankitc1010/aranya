@@ -39,12 +39,12 @@ def png(a):
     b = io.BytesIO(); Image.fromarray(a).save(b, 'PNG', optimize=True); return b.getvalue()
 
 
-def surface(probe, U, tx, tris, region=((-9., -1, -6), (9., 19, 6))):
+def surface(probe, U, tx, tris, region=((-9., -1, -6), (9., 19, 6)), grid=GRID):
     lo = np.array(region[0], float); h0 = .1; dims = tuple(int(x) for x in np.ceil((np.array(region[1]) - lo) / h0))
     V0 = probe.grid(U, lo, h0, dims, tx); ix = np.argwhere(V0 < ISO + h0); bmin = lo + ix.min(0) * h0 - .3; bmax = lo + ix.max(0) * h0 + .3
     if (ix.min(0) == 0).any() or (ix.max(0) == np.array(dims) - 1).any(): raise SystemExit(f'the figure reaches the edge of its search region {region}: it would be cut open')
-    dims = tuple(int(x) for x in np.ceil((bmax - bmin) / GRID) + 1)
-    Vg = probe.grid(U, bmin, GRID, dims, tx); v, f, _, _ = marching_cubes(Vg, ISO, spacing=(GRID,) * 3); v += bmin
+    dims = tuple(int(x) for x in np.ceil((bmax - bmin) / grid) + 1)
+    Vg = probe.grid(U, bmin, grid, dims, tx); v, f, _, _ = marching_cubes(Vg, ISO, spacing=(grid,) * 3); v += bmin
     V, F = fast_simplification.simplify(v, f, target_count=tris)
     V = probe.project(U, V, tx, level=ISO).astype(np.float64)
     return V, F.astype(np.int64), dict(mcTriangles=len(f), grid=list(dims))

@@ -11,9 +11,11 @@ const cfg = await (await fetch(new URLSearchParams(location.search).get('cfg')))
 const side = await (await fetch(cfg.sidecar)).json();
 const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(cfg.glb);
 const K = side.metresPerFilmUnit;
-const tex = gltf.parser.json.materials[0].extras.textures;
-const load = async (i) => { const t = await gltf.parser.getDependency('texture', i); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-const [tBase, tShade, tFace] = await Promise.all([load(tex.base), load(tex.shade), load(tex.face)]);
+// a figure whose colours change by a uniform carries one material per look (KHR_materials_variants); cfg.mood mixes the first two
+const mats = gltf.parser.json.materials, tex = mats[0].extras.textures, tex2 = (mats[1] ?? mats[0]).extras.textures;
+const load = async (i) => { if (i === undefined) return new THREE.DataTexture(new Uint8Array(4), 1, 1); const t = await gltf.parser.getDependency('texture', i); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+const [tBase, tShade, tFace, tBase2, tShade2] = await Promise.all([load(tex.base), load(tex.shade), load(tex.face), load(tex2.base), load(tex2.shade)]);
+const cutout = side.material.cutout ? 1 : 0, burnOn = side.material.burn ? 1 : 0;
 const L = cfg.light;
 const v3 = (a) => new THREE.Vector3(...a);
 const dir = (a) => v3(a).normalize();
@@ -39,21 +41,34 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
-const toonFS = `
-uniform sampler2D tBase, tShade, tFace; uniform float faceCell, flatAbove; uniform vec3 faceTint;
+// class 0 in the shade atlas is no surface (a feather's or a pennon's cut-out); COLOR_0.b is the deer's burn threshold
+const cutFS = `
+uniform sampler2D tShade; uniform float cutout, burnOn, burn;
+varying vec2 vUv; varying vec4 vC;
+float burnEdge(){ return (vC.b * .93 + .05) - 1.03 * burn; }
+bool gone(){
+  if (cutout > .5 && texelFetch(tShade, ivec2(vUv * vec2(textureSize(tShade, 0))), 0).a < .5 / 8.) return true;
+  return burnOn > .5 && burn > 0. && burnEdge() < 0.;
+}`;
+const toonFS = cutFS + `
+uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood; uniform vec3 faceTint;
 uniform vec3 keyDir, keyCol, ambCol, rimDir, rimCol, bounceDir, bounceCol, envT, envM, envB;
 uniform float edge, soft, hiAmt, air;
-varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw;
+varying vec2 vUv1; varying vec3 vN; varying vec3 vPw;
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 hexc(float r, float g, float b){ return pow(vec3(r, g, b) / 255., vec3(2.2)); }
 void main(){
-  vec4 B = texture2D(tBase, vUv), S = texture2D(tShade, vUv);
-  float cls = floor(texelFetch(tShade, ivec2(vUv * vec2(textureSize(tShade, 0))), 0).a * 8. + .5);
+  if (gone()) discard;
+  vec4 B = mix(texture2D(tBase, vUv), texture2D(tBase2, vUv), mood), S = mix(texture2D(tShade, vUv), texture2D(tShade2, vUv), mood);
+  ivec2 tc = ivec2(vUv * vec2(textureSize(tShade, 0))); float cls = floor((mood < .5 ? texelFetch(tShade, tc, 0).a : texelFetch(tShade2, tc, 0).a) * 8. + .5);
   vec3 base = B.rgb, sh = S.rgb; float ao = B.a, ink = vC.r, mask = vC.g;
   if (mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
     vec2 cell = vec2(mod(faceCell, 4.), floor(faceCell / 4.)); vec4 d = texture2D(tFace, (cell + vUv1) / 4.);
     float a = d.a * mask; base = mix(base, d.rgb, a); sh = mix(sh, d.rgb * faceTint, a); if (a > flatAbove) cls = 6.;
   }
+  if (burnOn > .5 && burn > 0.) { float e = burnEdge();
+    if (e < .035) { cls = 4.; base = mix(vec3(3.2, 1.5, .35), vec3(1.6, .28, .03), e / .035); ink = 0.; }
+    else if (e < .10) { float k = smoothstep(.10, .035, e); base *= mix(vec3(1.), vec3(.22, .10, .06), k); sh *= 1. - .8 * k; } }
   vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
   vec3 rd = normalize(vPw - cameraPosition);
   float dif = dot(n, keyDir) * .5 + .5;
@@ -116,7 +131,8 @@ const toon = new THREE.ShaderMaterial({
   vertexShader: skinVS, fragmentShader: toonFS, vertexColors: true, side: THREE.DoubleSide,
   uniforms: {
     tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
-    faceTint: { value: v3(side.face.shadowTint) }, flatAbove: { value: side.face.flatAbove },
+    tBase2: { value: tBase2 }, tShade2: { value: tShade2 }, mood: { value: cfg.mood ?? 0 }, cutout: { value: cutout }, burnOn: { value: burnOn }, burn: { value: 0 },
+    faceTint: { value: v3(side.face?.shadowTint ?? [1, 1, 1]) }, flatAbove: { value: side.face?.flatAbove ?? 1 },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },
     edge: { value: L.edge }, soft: { value: L.soft }, hiAmt: { value: L.hi }, air: { value: L.air },
@@ -126,7 +142,8 @@ const inkMat = new THREE.ShaderMaterial({
   vertexShader: inkVS, fragmentShader: inkFS, vertexColors: true, side: THREE.BackSide,
   uniforms: { px: { value: L.ink * cfg.h / 1080 }, res: { value: new THREE.Vector2(cfg.w, cfg.h) }, inkCol: { value: v3(L.inkCol) } },
 });
-const white = new THREE.ShaderMaterial({ vertexShader: skinVS, fragmentShader: 'void main(){ gl_FragColor = vec4(1.); }', vertexColors: true, side: THREE.DoubleSide });
+const white = new THREE.ShaderMaterial({ vertexShader: skinVS, fragmentShader: cutFS + 'void main(){ if (gone()) discard; gl_FragColor = vec4(1.); }', vertexColors: true, side: THREE.DoubleSide,
+  uniforms: { tShade: toon.uniforms.tShade, cutout: toon.uniforms.cutout, burnOn: toon.uniforms.burnOn, burn: toon.uniforms.burn } });
 
 let body; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) body = o; });
 body.material = toon; body.frustumCulled = false;
@@ -147,13 +164,17 @@ const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   mixer.stopAllAction(); const name = c.clip ?? cfg.clip; const a = action(name);
   if (!side.clips[name].loop) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
   a.play(); mixer.setTime(c.t); placeString();
-  const fname = c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'; toon.uniforms.faceCell.value = side.face.cells[fname];
-  const ji = body.morphTargetDictionary?.[side.face.jawMorph]; if (ji !== undefined) body.morphTargetInfluences[ji] = side.face.mouth?.[fname] ?? 0;
-  const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, 200);
+  const fname = c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'; toon.uniforms.faceCell.value = side.face?.cells[fname] ?? 0;
+  const ji = body.morphTargetDictionary?.[side.face?.jawMorph]; if (ji !== undefined) body.morphTargetInfluences[ji] = side.face.mouth?.[fname] ?? 0;
+  const bc = side.clips[name].burn; toon.uniforms.burn.value = cfg.burn ?? (bc ? bc[Math.min(bc.length - 1, Math.round(c.t * 60))] : 0);
+  // The film stops each ray at the first surface and drops the pixel where that surface has burnt away, so a burning body is drawn front
+  // faces only (a hole shows what is behind the figure, not its inside), and without the inverted-hull ink, which would show through.
+  const burning = toon.uniforms.burn.value > 0; toon.side = white.side = burning ? THREE.FrontSide : THREE.DoubleSide;
+  const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, cfg.far ?? 200);
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));
   for (const [row, mask] of [[1, false], [0, true]]) {
     renderer.setViewport(i * cfg.w, row * cfg.h, cfg.w, cfg.h); renderer.setScissor(i * cfg.w, row * cfg.h, cfg.w, cfg.h);
-    ink.visible = !mask; strLine.visible = !mask; body.material = mask ? white : toon; renderer.render(scene, cam);
+    ink.visible = !mask && !burning; strLine.visible = !mask; body.material = mask ? white : toon; renderer.render(scene, cam);
   }
 }); };
 // A pass can come back with a viewport left empty (seen one run in two while programs compile): read every viewport back, redraw until all hold pixels.
