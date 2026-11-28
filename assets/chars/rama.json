@@ -526,7 +526,7 @@
    "loop": false,
    "fps": 60,
    "source": "authored",
-   "note": "lau.poses.run decelerating to idle (CONTRA) in .6 s: stride shortens, the body leans back to brake and settles forward; feet planted",
+   "note": "lau.poses.run decelerating to idle (CONTRA) in .6 s: stride shortens, the body leans back to brake and settles forward, the trailing foot steps up into the stance; feet planted",
    "frames": 37,
    "face": "neutral",
    "events": {},
@@ -544,7 +544,11 @@
      "intervals": [
       [
        0.0667,
-       0.4667
+       0.3833
+      ],
+      [
+       0.55,
+       0.6
       ]
      ]
     },
@@ -559,7 +563,7 @@
    },
    "rootSpeed": 1.0338,
    "stride": null,
-   "maxPlantedSlideCm": 0.35,
+   "maxPlantedSlideCm": 0.34,
    "rootSpeedCurve": [
     3.059,
     2.8914,
@@ -1149,7 +1153,7 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 1626032,
+  "glbBytes": 1626044,
   "unpackedBytes": 2999364,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555948,
