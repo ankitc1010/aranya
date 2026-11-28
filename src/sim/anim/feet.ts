@@ -28,6 +28,8 @@ export interface FeetTuning {
   readonly pelvisLead: Seconds;
   /** Soft IK starts at this fraction of full reach, so the knee never snaps straight. */
   readonly soft: number;
+  /** The share of its height above the ground a swinging foot keeps when the hips drop under it. */
+  readonly swingClear: number;
   /** Feet tilt to the ground's slope by at most this much. */
   readonly maxTilt: number;
   /** The stride warp follows its goal this fast, so a source change never jumps a swinging foot. */
@@ -37,7 +39,7 @@ export interface FeetTuning {
 }
 
 export const FEET: FeetTuning = {
-  maxSlack: 0.25, release: 0.12, stepLift: 0.06, stepTime: 0.3, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, soft: 0.97,
+  maxSlack: 0.25, release: 0.12, stepLift: 0.06, stepTime: 0.3, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, swingClear: 0.6, soft: 0.97,
   maxTilt: 0.52, warpHalflife: 0.1, lockGap: 1,
 };
 
@@ -259,11 +261,11 @@ export function applyFeet(
   placeJoint(rig, rig.hips, model.pos[hp]!, model.pos[hp + 1]! + s.pelvis, model.pos[hp + 2]!, pose, model);
   refresh(rig, below, pose, model);
   // A swinging foot belongs to the body: it drops with the hips, so its knee does not fold to hold it up, but it
-  // never goes into the ground. A locked foot stays where it is.
+  // keeps `swingClear` of the height the clip lifts it, so it never drags over the ground. A planted foot stays put.
   for (let i = 0; i < 2; i += 1) {
     const free = 1 - smooth(s[FEET_KEYS[i]!].plant);
-    const y = goal[i * 3 + 1]!;
-    goal[i * 3 + 1] = Math.max(y + s.pelvis * free, Math.min(y, floor[i]!));
+    const y = goal[i * 3 + 1]!, f = floor[i]!;
+    goal[i * 3 + 1] = Math.max(y + s.pelvis * free, y > f ? f + (y - f) * free * t.swingClear : y);
   }
 
   for (let i = 0; i < 2; i += 1) {

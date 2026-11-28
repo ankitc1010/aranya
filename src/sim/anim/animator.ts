@@ -122,6 +122,8 @@ const CYCLE: Loco = { kind: 'cycle' };
  * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
  */
 const NATURAL_FLOOR_DEG = 0.25;
+/** A flight's body is in the air once the arc has lifted it this far, metres. */
+const AIR_LIFT = 0.03;
 /** A blend whose largest body-joint offset is under this no longer shows the source it left. */
 const CARRIED_DEG = 1;
 
@@ -210,10 +212,13 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
 
       copyPose(shown, pose);
       const flight = d.act?.flight;
+      let touchdown = false;
       if (flight !== undefined) {
         // A body thrown into the air rises and falls under gravity alone: g/2 · τ · (T − τ).
         const tau = Math.min(actAge + dt, flight);
-        pose.pos[rig.hips * 3 + 1]! += (GRAVITY / 2) * tau * (flight - tau);
+        const lift = (GRAVITY / 2) * tau * (flight - tau);
+        pose.pos[rig.hips * 3 + 1]! += lift;
+        touchdown = tau > flight / 2 && lift <= AIR_LIFT;
       }
       forward(rig, pose, pre);
       model.rot.set(pre.rot);
@@ -227,7 +232,9 @@ export function createAnimator(ch: Character, tuning: AnimTuning = ANIM): Animat
       // blend drag it, even into a clip whose feet move on their own; it joins that clip, by a step, once it is alone.
       const keep = inert.offsetDeg >= CARRIED_DEG;
       const speed = Math.hypot(d.root.vel[0], d.root.vel[2]);
-      const hold: Hold = flight !== undefined ? 'air' : !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap ? 'lock' : 'carry';
+      // A flight's last tick is on the ground: the landing foot is pinned as it arrives, not dragged at the dash's
+      // speed. Its push-off is not: no foot holds while the body leaves it at a dash's speed, so the feet go with it.
+      const hold: Hold = flight !== undefined ? (touchdown ? 'lock' : 'air') : !d.act || Math.abs(speed - d.act.clip.speed * mix.plays[0].rate) < tuning.feet.lockGap ? 'lock' : 'carry';
       applyFeet(feet, rig, d, contact, keep, mix.warp, hold, ground, pre, pose, model, below, tuning.feet, dt, feetOut);
 
       sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
