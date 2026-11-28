@@ -28,13 +28,14 @@ def light(name='morning'):
     L = dict(LIGHTS[name]['light']); L.update(pts=[], fog=(0, 0, 0, 0), fogCol=(0, 0, 0)); return L
 
 
-def film(fig, pose, yaw, face, cs, L, gear=None, W=W, H=H, draw=None):
-    """the film's own render from each camera; draw(st) draws a creature with its film draw function in place of st.fig"""
+def film(fig, pose, yaw, face, cs, L, gear=None, u=None, W=W, H=H, draw=None):
+    """the film's own render from each camera; draw(st) draws a creature with its film draw function in place of st.fig; u carries a
+    clip's per-call uniforms (Maricha's gild)"""
     lau.cam.W, lau.cam.H = W, H; st = Stage(ss=2, w=W, h=H); out = []
     for c in cs:
         cam = Cam(c['eye'], c['at'], c['fov']); st.clear('#000000'); st.cam = cam; st.open(cam, Light(**L))
         if draw: draw(st)
-        else: S = st.fig(fig, pose, yaw=yaw, face=face)
+        else: S = st.fig(fig, pose, yaw=yaw, face=face, u=u)
         if gear is not None: gear[0].draw(st, S, gear[1])
         st.close()
         A = np.frombuffer(st.L.color_attachments[0].read(), np.float16).reshape(H, W, 4)[::-1].astype(np.float32)
@@ -100,7 +101,8 @@ def run(cid, pairs, look=None):
                 F = film(fig, None, 0, face, cs, L, W=W, H=H, draw=lambda st: P['draw'](st, arg, m, min(u, 1.), look))
             else:
                 pose = baked_pose(cid, spec, m, t)
-                F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None)
+                F = film(fig, pose, yaw, face, cs, L, (spec['gear'], m.gear(min(u, 1)) if m.gear else {}) if spec.get('gear') else None,
+                         m.curves(min(u, 1)) if m.curves else None)
             cfg = dict(glb=f'/assets/chars/{cid}.glb?v={stamp(cid)}', sidecar=f'/assets/chars/{cid}.json?v={stamp(cid)}', clip=clip, t=t, w=W, h=H, light=L,
                        cams=[dict(eye=c['eye'], at=c['at'], fov=c['fov']) for c in cs], **(P['cfg'](look) if P and P.get('cfg') else {}))
             tag = f'{cid}_{clip}_{t:g}' + (f'_{look}' if look else ''); json.dump(cfg, open(os.path.join(d, tag + '.json'), 'w'))

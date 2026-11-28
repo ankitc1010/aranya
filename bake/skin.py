@@ -118,10 +118,13 @@ def pose(rig, G, w, V):
     return out
 
 
-def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6, level=0.):
+def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6, level=0., own=None):
     """fit each vertex's weights so that, skinned into the poses Us (the clips' own frames), it lands on the film's surface there.
     Gauss-Newton on sum_k d_k(x_k(w))^2 + lam * K * |w - w0|^2 over the vertex's `cand` strongest bones, weights summing to one.
-    This is where the dhoti learns how the film rebuilds it from both legs at full stride, which small turns cannot show."""
+    This is where the dhoti learns how the film rebuilds it from both legs at full stride, which small turns cannot show.
+    own: each vertex's part id in the bind, or NaN.  A frame counts for a vertex with a part id only where the film's nearest part there
+    is still its own: a spear shaft that passes through the chest in a stab is not an error to fit away by pulling the shaft onto the
+    chest.  Cloth is left NaN: a kilt does blend into the thigh it covers, and fitting it only on itself made it worse."""
     nv, nb = w0.shape; C = np.argsort(-w0, 1)[:, :cand]; r = np.arange(nv)[:, None]
     base = w0[r, C]; base = base / np.maximum(base.sum(1, keepdims=True), 1e-9); wc = base.copy()
     Vh = np.concatenate([V, np.ones((nv, 1))], 1); inv0 = np.linalg.inv(rig.G0); L = lam * len(Us)
@@ -129,8 +132,10 @@ def refine(probe, rig, Us, V, w0, texs, lam=.05, iters=3, cand=6, level=0.):
     for _ in range(iters):
         H = np.zeros((nv, cand, cand)); g_ = np.zeros((nv, cand))
         for U, Pb in zip(Us, Pbs):
-            x = (wc[..., None] * Pb).sum(1); d, _m = probe.dist(U, x, texs); d = d - level; gr = grad(probe, U, x, texs)
-            a = (gr[:, None, :] * Pb).sum(-1); H += a[:, :, None] * a[:, None, :]; g_ -= d[:, None] * a
+            x = (wc[..., None] * Pb).sum(1); d, part = probe.dist(U, x, texs); d = d - level; gr = grad(probe, U, x, texs)
+            a = (gr[:, None, :] * Pb).sum(-1)
+            if own is not None: a = a * (np.isnan(own) | (np.abs(part - own) < .5))[:, None]
+            H += a[:, :, None] * a[:, None, :]; g_ -= d[:, None] * a
         H += L * np.eye(cand); g_ += L * (base - wc)
         K = np.zeros((nv, cand + 1, cand + 1)); K[:, :cand, :cand] = H; K[:, :cand, cand] = 1; K[:, cand, :cand] = 1
         rhs = np.concatenate([g_, np.zeros((nv, 1))], 1); delta = np.linalg.solve(K, rhs[..., None])[:, :cand, 0]

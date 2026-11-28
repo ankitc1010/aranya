@@ -17,6 +17,8 @@ const tex = (mv ? byVariant(mv[0]) : mats[0]).extras.textures, tex2 = (mv ? byVa
 const load = async (i) => { if (i === undefined) return new THREE.DataTexture(new Uint8Array(4), 1, 1); const t = await gltf.parser.getDependency('texture', i); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 const [tBase, tShade, tFace, tBase2, tShade2] = await Promise.all([load(tex.base), load(tex.shade), load(tex.face), load(tex2.base), load(tex2.shade)]);
 const cutout = side.material.cutout ? 1 : 0, burnOn = side.material.burn ? 1 : 0;
+// Maricha's gild threshold (sidecar material.gild): data, not colour, so no sRGB decode
+const tGild = tex.gild === undefined ? null : await gltf.parser.getDependency('texture', tex.gild);
 const L = cfg.light;
 const v3 = (a) => new THREE.Vector3(...a);
 const dir = (a) => v3(a).normalize();
@@ -26,7 +28,7 @@ const skinVS = `
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 attribute vec2 uv1;
-varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw;
+varying vec2 vUv; varying vec2 vUv1; varying vec3 vN; varying vec4 vC; varying vec3 vPw; varying float vY;
 void main(){
   #include <beginnormal_vertex>
   #include <morphinstance_vertex>
@@ -36,7 +38,7 @@ void main(){
   #include <begin_vertex>
   #include <morphtarget_vertex>
   #include <skinning_vertex>
-  vUv = uv; vUv1 = uv1; vC = color;
+  vUv = uv; vUv1 = uv1; vC = color; vY = position.y;
   vN = normalize(mat3(modelMatrix) * objectNormal);
   vec4 wp = modelMatrix * vec4(transformed, 1.); vPw = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
@@ -52,10 +54,10 @@ bool gone(){
   return burnOn > .5 && burn > 0. && burnEdge() < 0.;
 }`;
 const toonFS = cutFS + `
-uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood, emissiveScale; uniform vec3 faceTint; uniform vec2 faceRamp;
+uniform sampler2D tBase, tFace, tBase2, tShade2, tGild; uniform float faceCell, flatAbove, mood, emissiveScale, gild, hasGild, unitM; uniform vec3 faceTint; uniform vec2 faceRamp;
 uniform vec3 keyDir, keyCol, ambCol, rimDir, rimCol, bounceDir, bounceCol, envT, envM, envB;
 uniform float edge, soft, hiAmt, air;
-varying vec2 vUv1; varying vec3 vN; varying vec3 vPw;
+varying vec2 vUv1; varying vec3 vN; varying vec3 vPw; varying float vY;
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 hexc(float r, float g, float b){ return pow(vec3(r, g, b) / 255., vec3(2.2)); }
 void main(){
@@ -63,7 +65,13 @@ void main(){
   vec4 B = mix(texture2D(tBase, vUv), texture2D(tBase2, vUv), mood), S = mix(texture2D(tShade, vUv), texture2D(tShade2, vUv), mood);
   ivec2 tc = ivec2(vUv * vec2(textureSize(tShade, 0))); float cls = floor((mood <= .5 ? texelFetch(tShade, tc, 0).a : texelFetch(tShade2, tc, 0).a) * 8. + .5);
   vec3 base = B.rgb, sh = S.rgb; float ao = B.a, ink = vC.r, mask = vC.g;
-  if (mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
+  bool gilt = false;
+  if (hasGild > .5 && gild > 0.) {
+    float gt = texelFetch(tGild, ivec2(vUv * vec2(textureSize(tGild, 0))), 0).r, q = 1.15 * (gild - gt);
+    if (gt > 0. && q > 0.) { base = hexc(255., 224., 168.); sh = hexc(128., 80., 48.); cls = 2.; ao *= .9; gilt = true; }
+    else if (gt > 0. && gild < 1. && q > -.035) { base = mix(hexc(255., 90., 16.), hexc(255., 224., 128.), smoothstep(-.035, 0., q)) * (1.3 + .6 * sin(5. * vY / unitM)); cls = 4.; gilt = true; }
+  }
+  if (!gilt && mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
     vec2 cell = vec2(mod(faceCell, 4.), floor(faceCell / 4.)); vec4 d = texture2D(tFace, (cell + vUv1) / 4.);
     float a = (faceRamp.y > 0. ? smoothstep(faceRamp.x, faceRamp.y, d.a) : d.a) * mask; base = mix(base, d.rgb, a); sh = mix(sh, d.rgb * faceTint, a); if (a > flatAbove) cls = 6.;
   }
@@ -134,6 +142,7 @@ const toon = new THREE.ShaderMaterial({
   uniforms: {
     tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
     tBase2: { value: tBase2 }, tShade2: { value: tShade2 }, mood: { value: cfg.mood ?? 0 }, emissiveScale: { value: side.material.emissiveScale ?? 1 }, cutout: { value: cutout }, burnOn: { value: burnOn }, burn: { value: 0 },
+    tGild: { value: tGild }, hasGild: { value: tGild ? 1 : 0 }, gild: { value: 0 }, unitM: { value: K },
     faceTint: { value: v3(side.face?.shadowTint ?? [1, 1, 1]) }, flatAbove: { value: side.face?.flatAbove ?? 1 }, faceRamp: { value: new THREE.Vector2(...(side.face?.alphaRamp ?? [0, 0])) },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },
@@ -168,6 +177,7 @@ const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   a.play(); mixer.setTime(c.t); placeString();
   const fname = c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'; toon.uniforms.faceCell.value = side.face?.cells[fname] ?? 0;
   const ji = body.morphTargetDictionary?.[side.face?.jawMorph]; if (ji !== undefined) body.morphTargetInfluences[ji] = side.face.mouth?.[fname] ?? 0;
+  const gv = side.clips[name].gild; toon.uniforms.gild.value = gv ? gv[Math.min(gv.length - 1, Math.round(c.t * 60))] : 0;
   const bc = side.clips[name].burn; toon.uniforms.burn.value = cfg.burn ?? (bc ? bc[Math.min(bc.length - 1, Math.round(c.t * 60))] : 0);
   // The film stops each ray at the first surface and drops the pixel where that surface has burnt away, so a burning body is drawn front
   // faces only (a hole shows what is behind the figure, not its inside), and without the inverted-hull ink, which would show through.

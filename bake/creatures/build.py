@@ -107,7 +107,7 @@ def build(cid, spec):
         cls = lambda B: np.round(B[..., 3] / 255. * LK.CLASS_SCALE)
         mid = dict(baseMeanAbs8bit=round(float(err(A0, A1, Am).mean()), 2), baseP95=round(float(np.percentile(err(A0, A1, Am).max(-1), 95)), 1),
                    shadeMeanAbs8bit=round(float(err(B0, B1, Bm).mean()), 2), classDiffers=round(float((cls(B0) != cls(Bm))[cov].mean()), 4))
-    FA, cells = (MK.face_atlas(fig, face['cell'], 4, face['exprs']) if face else (None, {}))
+    FA, cells = (MK.face_atlas(fig, face['exprs'], face['cell'], 4) if face else (None, {}))
     if face: Image.fromarray(FA).save(os.path.join(out, 'face.png'))
 
     # clips

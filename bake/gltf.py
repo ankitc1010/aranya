@@ -60,13 +60,15 @@ def continuous(q):
 
 
 def material(w, name, textures, extras):
-    """textures: (png, name) for base, shade and, when there is one, face.  The shade atlas rides in the occlusion slot at strength 0 and
+    """textures: (png, name) for base, shade and, when there are, face and a fourth map.  The shade atlas rides in the occlusion slot at strength 0 and
     the face atlas in the emissive slot on TEXCOORD_1 at factor 0: a standard viewer ignores both, and packers keep a texture (and its UV
     set) only when a material slot uses it"""
     tex = [w.image(png, nm) for png, nm in textures]
     mx = dict(extras); mx['textures'] = {nm: t for (_, nm), t in zip(textures, tex)}
     m = dict(name=name, pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.), occlusionTexture=dict(index=tex[1], strength=0.))
     if len(tex) > 2: m.update(emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.])
+    # a fourth map (Maricha's gild) rides in the metallic-roughness slot for the same reason; metallic 0 leaves a standard viewer's metal alone
+    if len(tex) > 3: m['pbrMetallicRoughness']['metallicRoughnessTexture'] = dict(index=tex[3])
     m['extras'] = mx; return m
 
 

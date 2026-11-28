@@ -23,9 +23,7 @@ GRID = .03                            # figure units between SDF samples (3.4 mm
 # at the level a medium shot (about 85 units out) sees.
 ISO = .05
 
-# the bind pose: arms out and down, elbows a little bent, fingers open, feet apart, so no two limbs touch and the SDF's smooth unions
-# never weld an arm to the body
-BIND = Pose(lh=(4.87, 8.6, .13), rh=(-4.87, 8.6, .13), lel=(0, -.3, -1), rel=(0, -.3, -1), lhand='open', rhand='open', lf=(1.2, .75, .1), rf=(-1.2, .75, .1))
+BIND = CA.BIND
 
 EXPRESSIONS = dict(neutral=Face(), blink=Face(lid=0.), determined=CA.DRAW, fierce=CA.AIM, hurt=Face(frown=.5, squint=.5), sad=Face(sad=.5, lid=.6),
                    smile=Face(smile=.55), shout=Face(frown=.4, mouth=.6, teeth=.5), surprise=Face(brow=.7, lid=1.15, mouth=.25), grief=Face(sad=.8, lid=.5, tear=.6))
@@ -60,9 +58,9 @@ def jaw_morph(probe, fig, bind, V, tx):
     D[np.linalg.norm(D, axis=1) < 2e-3] = 0; return D
 
 
-def face_atlas(fig, cell=256, grid=4, exprs=None):
+def face_atlas(fig, expressions=EXPRESSIONS, cell=256, grid=4):
     A = np.zeros((cell * grid, cell * grid, 4), np.uint8); cells = {}
-    for i, (nm, F) in enumerate((exprs or EXPRESSIONS).items()):
+    for i, (nm, F) in enumerate(expressions.items()):
         a = face_texture(fig, F).astype(np.float32); al = a[..., 3:] / 255.
         rgb = np.where(al > 0, a[..., :3] / np.maximum(al, 1e-6), 0)          # cairo paints premultiplied; the atlas keeps straight alpha
         im = Image.fromarray(np.concatenate([np.clip(rgb, 0, 255), a[..., 3:]], -1).astype(np.uint8)).resize((cell, cell), Image.LANCZOS)
@@ -80,8 +78,10 @@ def pack(raw, path):
     subprocess.run([GLTFPACK, '-i', raw, '-o', path, '-cc', '-kn', '-km', '-ke', '-af', '60', '-vtf'], check=True, capture_output=True)
     b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n])
     for m in j['materials']:
+        fourth = [k for k in m['extras']['textures'] if k not in ('base', 'shade', 'face')]
         m['extras']['textures'] = dict(base=m['pbrMetallicRoughness']['baseColorTexture']['index'], shade=m['occlusionTexture']['index'])
         if 'emissiveTexture' in m: m['extras']['textures']['face'] = m['emissiveTexture']['index']
+        if fourth: m['extras']['textures'][fourth[0]] = m['pbrMetallicRoughness']['metallicRoughnessTexture']['index']
     js = json.dumps(j, separators=(',', ':')).encode()
     while len(js) % 4: js += b' '
     rest = bytes(b[20 + n:]); out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
@@ -91,11 +91,12 @@ def pack(raw, path):
 def build(cid, spec):
     t0 = time.time(); out = os.path.join(OUT, cid); os.makedirs(out, exist_ok=True); os.makedirs(ASSETS, exist_ok=True)
     fig = spec['fig']; gear = spec.get('gear'); bind = spec.get('bind', BIND); U0 = fig_uniforms(fig, bind); tx = dict(tFace=face_tex(fig, Face())); probe = Probe(fig)
-    V, F, info = surface(probe, U0, tx, spec['tris'])
+    V, F, info = surface(probe, U0, tx, spec['tris'], *([spec['region']] if 'region' in spec else []))
     rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
     fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
-    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO)
+    part = probe.dist(U0, V, tx)[1]; own = np.where(np.isin(np.round(part), spec['rigidParts']), part, np.nan) if 'rigidParts' in spec else None
+    w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO, own=own)
     S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)
     h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
     uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)
@@ -115,9 +116,10 @@ def build(cid, spec):
         mask = np.concatenate([mask, np.zeros(len(Vl))]); uv1 = np.concatenate([uv1, np.full((len(Vl), 2), -1.)])
         parts.append(dict(probe=pp, U=Up, texs={}, M=np.linalg.inv(G), lo=lo, hi=len(V))); info[part.name + 'Triangles'] = len(Fl)
     vmap, F2, UV = LK.atlas(V, F, spec['tex'])
-    A, B, cover = LK.bake(parts, V, F2, UV, vmap, spec['tex'])
-    FA, cells = face_atlas(fig)
-    for nm, im in (('base', A), ('shade', B), ('face', FA)): Image.fromarray(im).save(os.path.join(out, nm + '.png'))
+    rv = spec.get('reveal'); A, B, cover, *R = LK.bake(parts, V, F2, UV, vmap, spec['tex'], (rv['uniform'], rv['cls']) if rv else None)
+    exprs = {**EXPRESSIONS, **spec.get('faces', {})}; FA, cells = face_atlas(fig, exprs)
+    maps = [('base', A), ('shade', B), ('face', FA)] + ([(rv['uniform'], R[0])] if rv else [])
+    for nm, im in maps: Image.fromarray(im).save(os.path.join(out, nm + '.png'))
 
     G0 = rig.G0; bind_t, bind_q, _ = AN.local(rig, G0, K)
     ibm = np.array([np.linalg.inv(np.block([[G0[i, :3, :3], G0[i, :3, 3:] * K], [np.zeros((1, 3)), np.ones((1, 1))]])) for i in range(len(G0))])
@@ -126,10 +128,11 @@ def build(cid, spec):
         ref = meta.get(m.speed_of, {}).get('rootSpeed'); ts, Us, G, feet, _ = AN.sample(m, fig, rig, soles, ref=ref); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
         prof = [m.speed(min(u, 1.)) * ref for u in AN.frames(m)[1]] if m.speed else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
-                            face=next((k for k, f in EXPRESSIONS.items() if f == (m.face or Face())), 'neutral'), events=m.events,
+                            face=next((k for k, f in exprs.items() if f == (m.face or Face())), 'neutral'), events=m.events,
                             translatedBones=[rig.bones[b].name for b in c.trans], **AN.contacts(m, feet, ts, K, prof))
         meta[m.name].update(m.link)
         if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
+        for k in (m.curves(0.) if m.curves else {}): meta[m.name][k] = [round(float(m.curves(min(u, 1.))[k]), 4) for u in AN.frames(m)[1]]
 
     J4 = np.argsort(-w, 1)[:, :4]; W4 = np.take_along_axis(w, J4, 1); W4 /= W4.sum(1, keepdims=True); J4[W4 == 0] = 0     # unused slots point at joint 0 (the validator asks)
     C0 = np.stack([ink, mask, np.zeros(len(V)), np.ones(len(V))], 1)
@@ -141,19 +144,20 @@ def build(cid, spec):
                 material=dict(base='texture "base": rgb film base colour (sRGB), alpha film ambient occlusion',
                               shade='texture "shade": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend',
                               color0='COLOR_0: r film ink weight (outline strength), g face decal mask', classes=CLASSES),
-                face=dict(texture='face', grid=[4, 4], cellPx=256, cells=cells, box=list(fig.box), jawMorph='jaw', mouth={k: f.mouth for k, f in EXPRESSIONS.items()}, uv='TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal',
+                face=dict(texture='face', grid=[4, 4], cellPx=256, cells=cells, box=list(fig.box), jawMorph='jaw', mouth={k: f.mouth for k, f in exprs.items()}, uv='TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal',
                           blend='base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove',
                           shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
                 palette=pal)
     if gear: side['gear'] = gear.side(K)
+    if rv: side['material'][rv['uniform']] = dict(texture=rv['uniform'], **rv['rule'])
     path = os.path.join(ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
     GL.write(raw, name=cid, P=V[vmap] * K, N=ns[vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
              names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
-             textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'),
+             textures=[(png(im), nm) for nm, im in maps], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'),
              morphs=None if jaw is None else dict(jaw=np.concatenate([jaw, np.zeros((len(V) - nbody, 3))])[vmap] * K))
     pack(raw, path)
     assert min(os.path.getmtime(raw), os.path.getmtime(path)) >= t0, 'the GLB was not rewritten'     # a stale file once passed validation
-    side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2])),
+    side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2]), **{nm: list(im.shape[:2]) for nm, im in maps[3:]}),
                           atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw), compression='EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)', **info)
     json.dump(side, open(os.path.join(ASSETS, cid + '.json'), 'w'), indent=1)
     np.savez(os.path.join(out, 'bind.npz'), V=V[:nbody], F=F, w=w[:nbody], vmap=vmap)
