@@ -1,0 +1,10 @@
+{
+  "name": "aranya-chars-bake-tools",
+  "private": true,
+  "description": "Checks and packing for the baked characters: the Khronos glTF validator and meshoptimizer's gltfpack",
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10",
+    "gltfpack": "0.24.0",
+    "three": "0.170.0"
+  }
+}

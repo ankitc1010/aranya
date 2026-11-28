@@ -1,0 +1,4 @@
+# Installed beside the film's own python (which already has numpy, scipy, scikit-image, moderngl, pycairo, pillow):
+#   ~/Projects/Movies/ramayana/.mm/env/bin/python -m pip install --no-deps --target bake/.pydeps -r bake/requirements.txt
+xatlas==0.0.11
+fast_simplification==0.2.0

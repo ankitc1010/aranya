@@ -1,0 +1,522 @@
+{
+ "id": "sita",
+ "film": {
+  "figure": "chars.sita.FOREST",
+  "bindPose": "cast.fitted_bind(stance=.2)"
+ },
+ "metresPerFilmUnit": 0.11290322580645161,
+ "heightM": 1.668,
+ "floorM": 0.0075,
+ "skeleton": {
+  "bones": [
+   "root",
+   "hips",
+   "spine",
+   "chest",
+   "neck",
+   "head",
+   "upperarm_L",
+   "forearm_L",
+   "hand_L",
+   "thumb1_L",
+   "thumb2_L",
+   "thumb3_L",
+   "index1_L",
+   "index2_L",
+   "index3_L",
+   "middle1_L",
+   "middle2_L",
+   "middle3_L",
+   "ring1_L",
+   "ring2_L",
+   "ring3_L",
+   "little1_L",
+   "little2_L",
+   "little3_L",
+   "thigh_L",
+   "shin_L",
+   "foot_L",
+   "upperarm_R",
+   "forearm_R",
+   "hand_R",
+   "thumb1_R",
+   "thumb2_R",
+   "thumb3_R",
+   "index1_R",
+   "index2_R",
+   "index3_R",
+   "middle1_R",
+   "middle2_R",
+   "middle3_R",
+   "ring1_R",
+   "ring2_R",
+   "ring3_R",
+   "little1_R",
+   "little2_R",
+   "little3_R",
+   "thigh_R",
+   "shin_R",
+   "foot_R"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   3,
+   6,
+   7,
+   8,
+   9,
+   10,
+   8,
+   12,
+   13,
+   8,
+   15,
+   16,
+   8,
+   18,
+   19,
+   8,
+   21,
+   22,
+   1,
+   24,
+   25,
+   3,
+   27,
+   28,
+   29,
+   30,
+   31,
+   29,
+   33,
+   34,
+   29,
+   36,
+   37,
+   29,
+   39,
+   40,
+   29,
+   42,
+   43,
+   1,
+   45,
+   46
+  ],
+  "roles": {
+   "root": "root",
+   "hips": "hips",
+   "spine": "spine",
+   "chest": "chest",
+   "neck": "neck",
+   "head": "head",
+   "upperarm_L": "upperarm_L",
+   "forearm_L": "forearm_L",
+   "hand_L": "hand_L",
+   "thigh_L": "thigh_L",
+   "shin_L": "shin_L",
+   "foot_L": "foot_L",
+   "upperarm_R": "upperarm_R",
+   "forearm_R": "forearm_R",
+   "hand_R": "hand_R",
+   "thigh_R": "thigh_R",
+   "shin_R": "shin_R",
+   "foot_R": "foot_R"
+  }
+ },
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "S_STAND with the archive's head sway, slowed from 1 s to 3 s to read as breathing",
+   "frames": 181,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.sita.S_WALK, feet planted; the archive's .667 s cycle slowed to 1 s, as Ram's walk",
+   "frames": 61,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.6333
+      ],
+      [
+       0.9667,
+       1.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.4667,
+       1.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.4742,
+   "stride": 0.4742,
+   "maxPlantedSlideCm": 0.24
+  },
+  "point": {
+   "seconds": 3.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "the archive's SITA_POINT (S_STAND pointing up and ahead at the deer) with the idle's breath",
+   "frames": 181,
+   "face": "delight",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "lookup": {
+   "seconds": 3.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.sita.S_LOOKUP with the idle's breath",
+   "frames": 181,
+   "face": "gentle",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "afraid": {
+   "seconds": 0.5,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.sita.S_HEART, the hand on her heart; the archive's two drawings (chest 3 and 4 degrees at 4 fps) as one smooth .5 s tremble",
+   "frames": 31,
+   "face": "afraid",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  }
+ },
+ "material": {
+  "base": "texture \"base\": rgb film base colour (sRGB), alpha film ambient occlusion",
+  "shade": "texture \"shade\": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend",
+  "color0": "COLOR_0: r film ink weight (outline strength), g face decal mask",
+  "classes": {
+   "1": "matte (skin, cloth, stone)",
+   "2": "gold leaf",
+   "3": "gem",
+   "4": "emissive",
+   "5": "hair or fur",
+   "6": "flat painted",
+   "7": "dark steel",
+   "8": "silk or wet"
+  }
+ },
+ "face": {
+  "texture": "face",
+  "grid": [
+   4,
+   4
+  ],
+  "cellPx": 256,
+  "cells": {
+   "neutral": 0,
+   "blink": 1,
+   "determined": 2,
+   "fierce": 3,
+   "hurt": 4,
+   "sad": 5,
+   "smile": 6,
+   "shout": 7,
+   "surprise": 8,
+   "grief": 9,
+   "delight": 10,
+   "gentle": 11,
+   "afraid": 12
+  },
+  "box": [
+   -1.1,
+   -1.25,
+   1.1,
+   0.95
+  ],
+  "jawMorph": "jaw",
+  "mouth": {
+   "neutral": 0.0,
+   "blink": 0.0,
+   "determined": 0.0,
+   "fierce": 0.0,
+   "hurt": 0.0,
+   "sad": 0.0,
+   "smile": 0.0,
+   "shout": 0.6,
+   "surprise": 0.25,
+   "grief": 0.0,
+   "delight": 0.0,
+   "gentle": 0.0,
+   "afraid": 0.0
+  },
+  "uv": "TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal",
+  "blend": "base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove",
+  "shadowTint": [
+   0.6,
+   0.46,
+   0.52
+  ],
+  "flatAbove": 0.93
+ },
+ "palette": {
+  "1": {
+   "base": "#dca070",
+   "shadow": "#8f5236",
+   "cls": 1
+  },
+  "2": {
+   "base": "#2a1a14",
+   "shadow": "#100908",
+   "cls": 5
+  },
+  "3": {
+   "base": "#ffffff",
+   "shadow": "#805030",
+   "cls": 2
+  },
+  "4": {
+   "base": "#c4142c",
+   "shadow": "#54081c",
+   "cls": 3
+  },
+  "5": {
+   "base": "#0f7a58",
+   "shadow": "#063a34",
+   "cls": 3
+  },
+  "6": {
+   "base": "#fff4e0",
+   "shadow": "#c8a098",
+   "cls": 1
+  },
+  "7": {
+   "base": "#e0922c",
+   "shadow": "#8a4a1c",
+   "cls": 1
+  },
+  "8": {
+   "base": "#e89e38",
+   "shadow": "#94501e",
+   "cls": 1
+  },
+  "9": {
+   "base": "#a83a1c",
+   "shadow": "#5c1c14",
+   "cls": 1
+  },
+  "10": {
+   "base": "#d0222c",
+   "shadow": "#6a0e24",
+   "cls": 8
+  },
+  "11": {
+   "base": "#fff0d8",
+   "shadow": "#d08a7a",
+   "cls": 1
+  },
+  "14": {
+   "base": "#f0b83a",
+   "shadow": "#9a5a1c",
+   "cls": 1
+  },
+  "15": {
+   "base": "#ffffff",
+   "shadow": "#805030",
+   "cls": 2
+  },
+  "16": {
+   "base": "#fff4e0",
+   "shadow": "#c8a098",
+   "cls": 1
+  },
+  "17": {
+   "base": "#6a0f3a",
+   "shadow": "#340820",
+   "cls": 8
+  },
+  "18": {
+   "base": "#a2301c",
+   "shadow": "#4a1410",
+   "cls": 1
+  },
+  "19": {
+   "base": "#e0a040",
+   "shadow": "#7a4a1c",
+   "cls": 1
+  },
+  "20": {
+   "base": "#ffff94",
+   "shadow": "#ffff94",
+   "cls": 4
+  },
+  "21": {
+   "base": "#c8822a",
+   "shadow": "#6a3a12",
+   "cls": 1
+  }
+ },
+ "budget": {
+  "triangles": 12000,
+  "vertices": 9165,
+  "bones": 48,
+  "textures": {
+   "base": [
+    1024,
+    1024
+   ],
+   "shade": [
+    1024,
+    1024
+   ],
+   "face": [
+    1024,
+    1024
+   ]
+  },
+  "atlasCoverage": 0.519,
+  "glbBytes": 1671296,
+  "unpackedBytes": 2798144,
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
+  "mcTriangles": 490210,
+  "grid": [
+   388,
+   518,
+   145
+  ],
+  "surfaceErrorUnits": {
+   "mean": 0.00384,
+   "p95": 0.01102
+  }
+ }
+}

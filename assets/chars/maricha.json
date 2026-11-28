@@ -1,0 +1,476 @@
+{
+ "id": "maricha",
+ "film": {
+  "figure": "chars.rakshasa.MARICHA",
+  "bindPose": "cast.fitted_bind"
+ },
+ "metresPerFilmUnit": 0.11290322580645161,
+ "heightM": 1.9997,
+ "floorM": -0.0048,
+ "skeleton": {
+  "bones": [
+   "root",
+   "hips",
+   "spine",
+   "chest",
+   "neck",
+   "head",
+   "upperarm_L",
+   "forearm_L",
+   "hand_L",
+   "thumb1_L",
+   "thumb2_L",
+   "thumb3_L",
+   "index1_L",
+   "index2_L",
+   "index3_L",
+   "middle1_L",
+   "middle2_L",
+   "middle3_L",
+   "ring1_L",
+   "ring2_L",
+   "ring3_L",
+   "little1_L",
+   "little2_L",
+   "little3_L",
+   "thigh_L",
+   "shin_L",
+   "foot_L",
+   "upperarm_R",
+   "forearm_R",
+   "hand_R",
+   "thumb1_R",
+   "thumb2_R",
+   "thumb3_R",
+   "index1_R",
+   "index2_R",
+   "index3_R",
+   "middle1_R",
+   "middle2_R",
+   "middle3_R",
+   "ring1_R",
+   "ring2_R",
+   "ring3_R",
+   "little1_R",
+   "little2_R",
+   "little3_R",
+   "thigh_R",
+   "shin_R",
+   "foot_R"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   3,
+   6,
+   7,
+   8,
+   9,
+   10,
+   8,
+   12,
+   13,
+   8,
+   15,
+   16,
+   8,
+   18,
+   19,
+   8,
+   21,
+   22,
+   1,
+   24,
+   25,
+   3,
+   27,
+   28,
+   29,
+   30,
+   31,
+   29,
+   33,
+   34,
+   29,
+   36,
+   37,
+   29,
+   39,
+   40,
+   29,
+   42,
+   43,
+   1,
+   45,
+   46
+  ],
+  "roles": {
+   "root": "root",
+   "hips": "hips",
+   "spine": "spine",
+   "chest": "chest",
+   "neck": "neck",
+   "head": "head",
+   "upperarm_L": "upperarm_L",
+   "forearm_L": "forearm_L",
+   "hand_L": "hand_L",
+   "thigh_L": "thigh_L",
+   "shin_L": "shin_L",
+   "foot_L": "foot_L",
+   "upperarm_R": "upperarm_R",
+   "forearm_R": "forearm_R",
+   "hand_R": "hand_R",
+   "thigh_R": "thigh_R",
+   "shin_R": "shin_R",
+   "foot_R": "foot_R"
+  }
+ },
+ "clips": {
+  "cry": {
+   "seconds": 0.6667,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.rakshasa.M_CRY, the head tossing 4 degrees: the archive's cry",
+   "frames": 41,
+   "face": "cry",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.6667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.6667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "reveal": {
+   "seconds": 0.8,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "M_CRY while the golden deer's gold burns off him: gild 1 -> 0 per frame in this clip's gild (material.gild says how to draw it)",
+   "frames": 49,
+   "face": "cry",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "gild": [
+    1.0,
+    0.9792,
+    0.9583,
+    0.9375,
+    0.9167,
+    0.8958,
+    0.875,
+    0.8542,
+    0.8333,
+    0.8125,
+    0.7917,
+    0.7708,
+    0.75,
+    0.7292,
+    0.7083,
+    0.6875,
+    0.6667,
+    0.6458,
+    0.625,
+    0.6042,
+    0.5833,
+    0.5625,
+    0.5417,
+    0.5208,
+    0.5,
+    0.4792,
+    0.4583,
+    0.4375,
+    0.4167,
+    0.3958,
+    0.375,
+    0.3542,
+    0.3333,
+    0.3125,
+    0.2917,
+    0.2708,
+    0.25,
+    0.2292,
+    0.2083,
+    0.1875,
+    0.1667,
+    0.1458,
+    0.125,
+    0.1042,
+    0.0833,
+    0.0625,
+    0.0417,
+    0.0208,
+    0.0
+   ]
+  },
+  "fall": {
+   "seconds": 0.75,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "M_CRY, M_FALLING, K_DOWN: the archive's fall",
+   "frames": 46,
+   "face": "cry",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.05
+      ],
+      [
+       0.65,
+       0.75
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4167
+      ],
+      [
+       0.4667,
+       0.75
+      ]
+     ]
+    }
+   },
+   "rootSpeed": -1.0147,
+   "stride": null,
+   "maxPlantedSlideCm": 20.69
+  }
+ },
+ "material": {
+  "base": "texture \"base\": rgb film base colour (sRGB), alpha film ambient occlusion",
+  "shade": "texture \"shade\": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend",
+  "color0": "COLOR_0: r film ink weight (outline strength), g face decal mask",
+  "classes": {
+   "1": "matte (skin, cloth, stone)",
+   "2": "gold leaf",
+   "3": "gem",
+   "4": "emissive",
+   "5": "hair or fur",
+   "6": "flat painted",
+   "7": "dark steel",
+   "8": "silk or wet"
+  },
+  "gild": {
+   "texture": "gild",
+   "uniform": "gild: 1 is the golden deer's gold all over him, 0 is Maricha; clips.reveal.gild gives it per frame, every other clip is at 0",
+   "read": "t = texelFetch(gild).r (0..1); t == 0 is never gilded",
+   "rule": "q = 1.15 * (gild - t).  q > 0 and gild > 0: gilded, base #ffe0a8, shadow #805030, class 2 (gold leaf), ink .8, ao * .9, no face decal.  Otherwise 0 < gild < 1 and q > -.035: the burning edge, class 4 (emissive, no ink), colour mix(#ff5a10, #ffe080, smoothstep(-.035, 0, q)) * (1.3 + .6 sin(13 time + 5 y)), y the bind-space height in film units (position.y / metresPerFilmUnit).  Otherwise the baked flesh.",
+   "source": "chars/rakshasa.glsl surf, KIND 4: q = g - (1.12 - 1.15 gild), g the noise less the face term; the bake stores t = (1.12 - g) / 1.15"
+  }
+ },
+ "face": {
+  "texture": "face",
+  "grid": [
+   4,
+   4
+  ],
+  "cellPx": 256,
+  "cells": {
+   "neutral": 0,
+   "blink": 1,
+   "determined": 2,
+   "fierce": 3,
+   "hurt": 4,
+   "sad": 5,
+   "smile": 6,
+   "shout": 7,
+   "surprise": 8,
+   "grief": 9,
+   "cry": 10
+  },
+  "box": [
+   -1.1,
+   -1.25,
+   1.1,
+   0.95
+  ],
+  "jawMorph": "jaw",
+  "mouth": {
+   "neutral": 0.0,
+   "blink": 0.0,
+   "determined": 0.0,
+   "fierce": 0.0,
+   "hurt": 0.0,
+   "sad": 0.0,
+   "smile": 0.0,
+   "shout": 0.6,
+   "surprise": 0.25,
+   "grief": 0.0,
+   "cry": 1.0
+  },
+  "uv": "TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal",
+  "blend": "base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove",
+  "shadowTint": [
+   0.48,
+   0.42,
+   0.55
+  ],
+  "flatAbove": 0.93
+ },
+ "palette": {
+  "1": {
+   "base": "#7a6a4e",
+   "shadow": "#352a38",
+   "cls": 1
+  },
+  "2": {
+   "base": "#2a2220",
+   "shadow": "#070506",
+   "cls": 5
+  },
+  "3": {
+   "base": "#d8a860",
+   "shadow": "#60381c",
+   "cls": 2
+  },
+  "4": {
+   "base": "#b3222a",
+   "shadow": "#4a0818",
+   "cls": 3
+  },
+  "5": {
+   "base": "#4a4c58",
+   "shadow": "#22242e",
+   "cls": 7
+  },
+  "6": {
+   "base": "#eadfc2",
+   "shadow": "#8f7a68",
+   "cls": 1
+  },
+  "7": {
+   "base": "#4a3a2a",
+   "shadow": "#1e1614",
+   "cls": 1
+  },
+  "8": {
+   "base": "#5a4a36",
+   "shadow": "#241a18",
+   "cls": 1
+  },
+  "9": {
+   "base": "#4a2c1a",
+   "shadow": "#1f120c",
+   "cls": 1
+  },
+  "10": {
+   "base": "#a4adbb",
+   "shadow": "#444c5a",
+   "cls": 7
+  },
+  "11": {
+   "base": "#5a3620",
+   "shadow": "#26140c",
+   "cls": 1
+  },
+  "12": {
+   "base": "#6a1a1a",
+   "shadow": "#2a0a10",
+   "cls": 1
+  },
+  "13": {
+   "base": "#f2e6c8",
+   "shadow": "#8a6a50",
+   "cls": 1
+  }
+ },
+ "budget": {
+  "triangles": 11000,
+  "vertices": 9084,
+  "bones": 48,
+  "textures": {
+   "base": [
+    1024,
+    1024
+   ],
+   "shade": [
+    1024,
+    1024
+   ],
+   "face": [
+    1024,
+    1024
+   ],
+   "gild": [
+    1024,
+    1024
+   ]
+  },
+  "atlasCoverage": 0.455,
+  "glbBytes": 1767368,
+  "unpackedBytes": 2483560,
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
+  "mcTriangles": 585540,
+  "grid": [
+   482,
+   618,
+   148
+  ],
+  "surfaceErrorUnits": {
+   "mean": 0.00538,
+   "p95": 0.01492
+  }
+ }
+}
