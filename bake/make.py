@@ -49,6 +49,16 @@ def surface(probe, U, tx, tris, region=((-9., -1, -6), (9., 19, 6))):
     return V, F.astype(np.int64), dict(mcTriangles=len(f), grid=list(dims))
 
 
+def jaw_morph(probe, fig, bind, V, tx):
+    """The film opens the mouth in the geometry too: a face with mouth > 0 sets the jaw uniform, which drops the chin and the lower
+    lip (human.glsl headBase, headHuman).  The morph target is the head's surface at jaw 1, reached by moving each head vertex onto that
+    level set; the runtime sets its weight to the expression's mouth."""
+    Uj = fig_uniforms(fig, bind, Face(mouth=1.)); U0 = fig_uniforms(fig, bind)
+    h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; sel = np.nonzero((np.linalg.norm(h, axis=1) < 1.7) & (h[:, 1] < .2))[0]
+    D = np.zeros_like(V); D[sel] = probe.project(Uj, V[sel], tx, level=ISO) - V[sel]
+    D[np.linalg.norm(D, axis=1) < 2e-3] = 0; return D
+
+
 def face_atlas(fig, cell=256, grid=4):
     A = np.zeros((cell * grid, cell * grid, 4), np.uint8); cells = {}
     for i, (nm, F) in enumerate(EXPRESSIONS.items()):
@@ -87,6 +97,7 @@ def build(cid, spec):
     h = (V - U0['J'][3]) @ np.asarray(U0['Bh']).T; x0, y0, x1, y1 = fig.box
     uv1 = np.stack([(h[:, 0] - x0) / (x1 - x0), 1 - (h[:, 1] - y0) / (y1 - y0)], 1)
     ns, ink = S['ns'], S['ink']; parts = [dict(probe=probe, U=U0, texs=tx, M=np.eye(4), lo=0, hi=len(V))]; nbody = len(V)
+    jaw = jaw_morph(probe, fig, bind, V, tx) if fig.human else None
     for part in (gear.parts() if gear else []):                  # each prop meshed in its own space, set on its bone's bind
         pp = Probe(part.fig); Up = fig_uniforms(part.fig, None, u=part.u); c = np.array(part.fig.bound[:3]); r = part.fig.bound[3] + .5
         Vl, Fl, pinfo = surface(pp, Up, {}, spec['propTris'][part.name], (c - r, c + r))
@@ -127,7 +138,7 @@ def build(cid, spec):
                 material=dict(base='texture "base": rgb film base colour (sRGB), alpha film ambient occlusion',
                               shade='texture "shade": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend',
                               color0='COLOR_0: r film ink weight (outline strength), g face decal mask', classes=CLASSES),
-                face=dict(texture='face', grid=[4, 4], cellPx=256, cells=cells, box=list(fig.box), uv='TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal',
+                face=dict(texture='face', grid=[4, 4], cellPx=256, cells=cells, box=list(fig.box), jawMorph='jaw', mouth={k: f.mouth for k, f in EXPRESSIONS.items()}, uv='TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal',
                           blend='base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove',
                           shadowTint=[round(float(x), 4) for x in tint], flatAbove=.93),
                 palette=pal)
@@ -135,7 +146,8 @@ def build(cid, spec):
     path = os.path.join(ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
     GL.write(raw, name=cid, P=V[vmap] * K, N=ns[vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,
              names=[b.name for b in rig.bones], parents=rig.parent, local_t=bind_t, local_r=bind_q, ibm=ibm,
-             textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'))
+             textures=[(png(A), 'base'), (png(B), 'shade'), (png(FA), 'face')], material_extras=dict(film=True), clips=clips, extras=dict(sidecar=cid + '.json'),
+             morphs=None if jaw is None else dict(jaw=np.concatenate([jaw, np.zeros((len(V) - nbody, 3))])[vmap] * K))
     pack(raw, path)
     assert min(os.path.getmtime(raw), os.path.getmtime(path)) >= t0, 'the GLB was not rewritten'     # a stale file once passed validation
     side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2])),

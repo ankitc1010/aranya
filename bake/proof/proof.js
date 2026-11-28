@@ -139,7 +139,8 @@ const renderAll = () => { renderer.clear(); shots.forEach((c, i) => {
   mixer.stopAllAction(); const name = c.clip ?? cfg.clip; const a = action(name);
   if (!side.clips[name].loop) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
   a.play(); mixer.setTime(c.t); placeString();
-  toon.uniforms.faceCell.value = side.face.cells[c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'];
+  const fname = c.face ?? cfg.face ?? side.clips[c.clip ?? cfg.clip]?.face ?? 'neutral'; toon.uniforms.faceCell.value = side.face.cells[fname];
+  const ji = body.morphTargetDictionary?.[side.face.jawMorph]; if (ji !== undefined) body.morphTargetInfluences[ji] = side.face.mouth?.[fname] ?? 0;
   const cam = new THREE.PerspectiveCamera(c.fov, cfg.w / cfg.h, .05, 200);
   cam.position.copy(v3(c.eye).multiplyScalar(K)); cam.lookAt(v3(c.at).multiplyScalar(K));
   for (const [row, mask] of [[1, false], [0, true]]) {

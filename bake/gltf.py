@@ -59,9 +59,10 @@ def continuous(q):
     return q
 
 
-def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, local_r, ibm, textures, material_extras, clips, extras):
+def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, local_r, ibm, textures, material_extras, clips, extras, morphs=None):
     """P/N/UV0/UV1 float, C0 uint8 (n,4), J uint8 (n,4), W float (n,4), F (m,3).  local_t/local_r: bind local TRS per bone.
-    textures: list of (png bytes, name); the first is the base colour.  ibm: (bones, 4, 4) inverse bind matrices."""
+    textures: list of (png bytes, name); the first is the base colour.  ibm: (bones, 4, 4) inverse bind matrices.
+    morphs: {name: (n, 3) position offsets} as morph targets at weight 0."""
     w = Writer(); j = w.j
     attrs = dict(POSITION=w.accessor(P, FLOAT, ARRAY, minmax=True), NORMAL=w.accessor(N, FLOAT, ARRAY), TEXCOORD_0=w.accessor(UV0, FLOAT, ARRAY),
                  TEXCOORD_1=w.accessor(UV1, FLOAT, ARRAY), COLOR_0=w.accessor(C0, UBYTE, ARRAY, normalized=True),
@@ -73,7 +74,11 @@ def write(path, *, name, P, N, UV0, UV1, C0, J, W, F, names, parents, local_t, l
     # standard viewer ignores both, and packers keep a texture (and its UV set) only when a material slot uses it
     j['materials'] = [dict(name=name + '_film', pbrMetallicRoughness=dict(baseColorTexture=dict(index=tex[0]), metallicFactor=0., roughnessFactor=1.),
                            occlusionTexture=dict(index=tex[1], strength=0.), emissiveTexture=dict(index=tex[2], texCoord=1), emissiveFactor=[0., 0., 0.], extras=mx)]
-    j['meshes'] = [dict(name=name, primitives=[dict(attributes=attrs, indices=idx, material=0)])]
+    prim = dict(attributes=attrs, indices=idx, material=0); mesh = dict(name=name, primitives=[prim])
+    if morphs:
+        prim['targets'] = [dict(POSITION=w.accessor(d, FLOAT, minmax=True)) for d in morphs.values()]
+        mesh['weights'] = [0.] * len(morphs); mesh['extras'] = dict(targetNames=list(morphs))
+    j['meshes'] = [mesh]
     nb = len(names); j['nodes'] = []
     for i in range(nb):
         nd = dict(name=names[i], translation=[float(x) for x in local_t[i]], rotation=[float(x) for x in local_r[i]])
