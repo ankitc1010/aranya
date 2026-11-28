@@ -157,6 +157,8 @@ export interface Look {
     readonly clips: Readonly<Record<string, number>>;
     /** Each expression's jaw-morph weight, 0 to 1 (the sidecar's `face.mouth`). An expression it leaves out is 0. */
     readonly mouth: Readonly<Record<string, number>>;
+    /** The glb morph target the jaw weight drives (the sidecar's `face.jawMorph`), or null when the head has none. */
+    readonly jawMorph: string | null;
     readonly shadowTint: RGB;
     /** Where the decal's alpha times the mask passes this, the face reads as flat paint (film class 6). */
     readonly flatAbove: number;
@@ -364,6 +366,7 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     cellPx: num,
     cells: map(num),
     mouth: orNull(map(num)),
+    jawMorph: orNull(str),
     shadowTint: rgb,
     flatAbove: num,
   });

@@ -320,6 +320,7 @@ describe("seam: C1's Ram as it stands", () => {
     expect([clips.dash.face, clips.hurt!.face, clips.run.face]).toEqual(['set', 'hurt', 'neutral']);
     expect(Object.keys(look.face.mouth)).toEqual(Object.keys(look.face.cells));
     expect(look.face.mouth.shout).toBeGreaterThan(0);
+    expect(look.face.jawMorph).toBe('jaw');
   });
 
   it.skipIf(!c1)('keeps its hips in place: no travel in the gait loops, under 10 cm net in a one-shot', async () => {
