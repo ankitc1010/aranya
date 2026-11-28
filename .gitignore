@@ -3,3 +3,6 @@ dist/
 bake/out/
 *.log
 .cache/
+out/
+todo.md
+proto/
