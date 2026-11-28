@@ -1,0 +1,802 @@
+{
+ "id": "rama",
+ "film": {
+  "figure": "placeholder mannequin",
+  "bindPose": "tools/placeholder/bake.py BONES"
+ },
+ "metresPerFilmUnit": null,
+ "heightM": 1.8,
+ "floorM": 0.0,
+ "skeleton": {
+  "bones": [
+   "root",
+   "hips",
+   "spine",
+   "chest",
+   "neck",
+   "head",
+   "upperarm_L",
+   "forearm_L",
+   "hand_L",
+   "upperarm_R",
+   "forearm_R",
+   "hand_R",
+   "thigh_L",
+   "shin_L",
+   "foot_L",
+   "thigh_R",
+   "shin_R",
+   "foot_R"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   3,
+   6,
+   7,
+   3,
+   9,
+   10,
+   1,
+   12,
+   13,
+   1,
+   15,
+   16
+  ],
+  "roles": {
+   "root": "root",
+   "hips": "hips",
+   "spine": "spine",
+   "chest": "chest",
+   "neck": "neck",
+   "head": "head",
+   "upperarm_L": "upperarm_L",
+   "forearm_L": "forearm_L",
+   "hand_L": "hand_L",
+   "upperarm_R": "upperarm_R",
+   "forearm_R": "forearm_R",
+   "hand_R": "hand_R",
+   "thigh_L": "thigh_L",
+   "shin_L": "shin_L",
+   "foot_L": "foot_L",
+   "thigh_R": "thigh_R",
+   "shin_R": "shin_R",
+   "foot_R": "foot_R"
+  }
+ },
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true,
+   "fps": 60,
+   "source": "authored",
+   "note": "weight on the right leg, a 3 s breath through the chest",
+   "frames": 181,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       3.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "fps": 60,
+   "source": "authored",
+   "note": "1.0 m/s, 1 s cycle, feet down 62% of it: heel strike 15 degrees, toe-off 26, pelvis bob 1.8 cm high at mid-stance, 4 degrees lean, elbows near 24, opposite arm swing",
+   "frames": 61,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.6333
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.5,
+       1.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0,
+   "stride": 1.0,
+   "maxPlantedSlideCm": 0.07
+  },
+  "run": {
+   "seconds": 0.6667,
+   "loop": true,
+   "fps": 60,
+   "source": "authored",
+   "note": "3.0 m/s, 0.667 s cycle, feet down 34% of it: heel strike 12 degrees, toe-off 38, pelvis bob 3.0 cm low at mid-stance, 14 degrees lean, elbows near 92, opposite arm swing, a heel kick and knee drive",
+   "frames": 41,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.2333
+      ],
+      [
+       0.6667,
+       0.6667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.3333,
+       0.5667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 3.0,
+   "stride": 2.0,
+   "maxPlantedSlideCm": 0.73
+  },
+  "sprint": {
+   "seconds": 0.6,
+   "loop": true,
+   "fps": 60,
+   "source": "authored",
+   "note": "4.3 m/s, 0.6 s cycle, feet down 30% of it: heel strike 10 degrees, toe-off 42, pelvis bob 3.2 cm low at mid-stance, 20 degrees lean, elbows near 95, opposite arm swing, a higher kick and knee drive",
+   "frames": 37,
+   "face": "determined",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1833
+      ],
+      [
+       0.6,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.3,
+       0.4833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 4.3,
+   "stride": 2.58,
+   "maxPlantedSlideCm": 0.7
+  },
+  "run_start": {
+   "seconds": 0.5,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "idle to run in .5 s: speed eases out to 3.0 m/s, R steps first, L lands on the run cycle phase 0",
+   "frames": 31,
+   "face": "determined",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.2833
+      ],
+      [
+       0.5,
+       0.5
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.05
+      ],
+      [
+       0.2167,
+       0.4
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.0323,
+   "stride": null,
+   "maxPlantedSlideCm": 0.01,
+   "rootSpeedCurve": [
+    0.0989,
+    0.2922,
+    0.4789,
+    0.6589,
+    0.8322,
+    0.9989,
+    1.1589,
+    1.3122,
+    1.4589,
+    1.5989,
+    1.7322,
+    1.8589,
+    1.9789,
+    2.0922,
+    2.1989,
+    2.2989,
+    2.3922,
+    2.4789,
+    2.5589,
+    2.6322,
+    2.6989,
+    2.7589,
+    2.8122,
+    2.8589,
+    2.8989,
+    2.9322,
+    2.9589,
+    2.9789,
+    2.9922,
+    2.9989,
+    3.0
+   ],
+   "exitClip": "run",
+   "exitPhase": 0.0
+  },
+  "run_stop": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "run at its L landing (phase 0) braking to idle in .6 s: a braking step with R, L steps up, the body leans back then settles",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.2667
+      ],
+      [
+       0.4667,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.2,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.973,
+   "stride": null,
+   "maxPlantedSlideCm": 0.14,
+   "rootSpeedCurve": [
+    2.9174,
+    2.7554,
+    2.598,
+    2.4452,
+    2.2971,
+    2.1535,
+    2.0147,
+    1.8804,
+    1.7508,
+    1.6258,
+    1.5054,
+    1.3897,
+    1.2785,
+    1.1721,
+    1.0702,
+    0.973,
+    0.8804,
+    0.7924,
+    0.7091,
+    0.6304,
+    0.5563,
+    0.4869,
+    0.4221,
+    0.3619,
+    0.3063,
+    0.2554,
+    0.2091,
+    0.1674,
+    0.1304,
+    0.098,
+    0.0702,
+    0.0471,
+    0.0285,
+    0.0147,
+    0.0054,
+    0.0008,
+    0.0
+   ],
+   "entryClip": "run",
+   "entryPhase": 0.0
+  },
+  "dash": {
+   "seconds": 0.25,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a low burst at 5 m/s: R pushes off behind, L lands ahead, arms swept back",
+   "frames": 16,
+   "face": "fierce",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.2,
+       0.25
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 5.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.13
+  },
+  "hurt": {
+   "seconds": 0.3,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a hit from the front: a .06 s snap back through the spine, then most of the way back to idle",
+   "frames": 19,
+   "face": "hurt",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "turn_l": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "90 degrees left on the spot: the root carries the yaw (rootYawDeg); head leads, chest follows, pelvis lags; R steps round, then L",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3667
+      ],
+      [
+       0.5333,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1167
+      ],
+      [
+       0.4,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "rootYawDeg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.056,
+    0.671,
+    1.923,
+    3.761,
+    6.133,
+    8.987,
+    12.274,
+    15.94,
+    19.935,
+    24.208,
+    28.706,
+    33.379,
+    38.176,
+    43.044,
+    47.933,
+    52.791,
+    57.567,
+    62.209,
+    66.667,
+    70.888,
+    74.821,
+    78.416,
+    81.62,
+    84.382,
+    86.651,
+    88.376,
+    89.504,
+    89.986,
+    90.0,
+    90.0,
+    90.0,
+    90.0,
+    90.0
+   ]
+  },
+  "turn_r": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "90 degrees right on the spot: the root carries the yaw (rootYawDeg); head leads, chest follows, pelvis lags; L steps round, then R",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1167
+      ],
+      [
+       0.4,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3667
+      ],
+      [
+       0.5333,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "rootYawDeg": [
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.056,
+    -0.671,
+    -1.923,
+    -3.761,
+    -6.133,
+    -8.987,
+    -12.274,
+    -15.94,
+    -19.935,
+    -24.208,
+    -28.706,
+    -33.379,
+    -38.176,
+    -43.044,
+    -47.933,
+    -52.791,
+    -57.567,
+    -62.209,
+    -66.667,
+    -70.888,
+    -74.821,
+    -78.416,
+    -81.62,
+    -84.382,
+    -86.651,
+    -88.376,
+    -89.504,
+    -89.986,
+    -90.0,
+    -90.0,
+    -90.0,
+    -90.0,
+    -90.0
+   ]
+  },
+  "bow_draw": {
+   "seconds": 0.3333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "idle to full draw: the bow arm rises toward the target ahead, the draw hand comes back to the jaw",
+   "frames": 21,
+   "face": "determined",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "bow_aim": {
+   "seconds": 1.0,
+   "loop": true,
+   "fps": 60,
+   "source": "authored",
+   "note": "held at full draw, a small tremble",
+   "frames": 61,
+   "face": "fierce",
+   "events": {},
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       1.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "bow_release": {
+   "seconds": 0.3333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the string goes at .033 s (event release): the draw hand flies back, the bow arm drops a little",
+   "frames": 21,
+   "face": "fierce",
+   "events": {
+    "release": 0.0333
+   },
+   "translatedBones": [
+    "hips"
+   ],
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  }
+ },
+ "material": {
+  "base": "texture \"base\": rgb base colour (sRGB) per palette block, alpha 1",
+  "shade": "texture \"shade\": rgb shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend",
+  "color0": "COLOR_0: r ink weight (outline strength), g face decal mask (0: the placeholder has no painted face)",
+  "classes": {
+   "1": "matte (skin, cloth, stone)",
+   "2": "gold leaf",
+   "5": "hair or fur",
+   "6": "flat painted"
+  }
+ },
+ "face": {
+  "texture": "face",
+  "grid": [
+   4,
+   4
+  ],
+  "cellPx": 16,
+  "cells": {
+   "neutral": 0,
+   "determined": 1,
+   "fierce": 2,
+   "hurt": 3
+  },
+  "box": null,
+  "uv": "TEXCOORD_1: all 0; the placeholder carries no decal and its eyes are geometry",
+  "blend": "as C1",
+  "shadowTint": [
+   0.5,
+   0.45,
+   0.62
+  ],
+  "flatAbove": 0.93
+ },
+ "palette": {
+  "1": {
+   "base": "#4f7fb0",
+   "shadow": "#27406f",
+   "cls": 1
+  },
+  "2": {
+   "base": "#1d1826",
+   "shadow": "#0c0a14",
+   "cls": 5
+  },
+  "3": {
+   "base": "#e8962a",
+   "shadow": "#9a4a18",
+   "cls": 1
+  },
+  "4": {
+   "base": "#5a1e1a",
+   "shadow": "#2a0c0c",
+   "cls": 1
+  },
+  "5": {
+   "base": "#e0b040",
+   "shadow": "#7a5018",
+   "cls": 2
+  },
+  "6": {
+   "base": "#141018",
+   "shadow": "#08060c",
+   "cls": 6
+  }
+ },
+ "budget": {
+  "triangles": 4423,
+  "vertices": 2316,
+  "bones": 18,
+  "textures": {
+   "base": [
+    64,
+    64
+   ],
+   "shade": [
+    64,
+    64
+   ],
+   "face": [
+    64,
+    64
+   ]
+  },
+  "glbBytes": 492748
+ }
+}
