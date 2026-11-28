@@ -59,7 +59,8 @@ def build(cid, spec):
     W = shares(probe, srig, U0, V, tx); w = SK.weights_from_shares(srig, W, SK.adjacency(F, nV))
     fits = [(mm, u) for mm in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if mm.loop else np.linspace(0, 1, 12))]
     fcaps = [spec['capture'](mm.at(u)) for mm, u in fits]
-    w = SK.refine(probe, srig, [c.figs[0]['U'] for c in fcaps], V, w, tx, lam=.2, iters=4, level=MK.ISO); w = np.c_[w, np.zeros((nV, nb - ns))]
+    if ns > 2: w = SK.refine(probe, srig, [c.figs[0]['U'] for c in fcaps], V, w, tx, lam=.2, iters=4, level=MK.ISO, cand=min(6, ns))
+    w = np.c_[w, np.zeros((nV, nb - ns))]
     names = list(keep); Pm = np.concatenate([keep[n]['P'] for n in names]) if names else np.zeros((0, 3)); wm = np.zeros((len(Pm), nb)); resid = {}
     if names:
         Gf = np.array([rig.globals(c.figs[0]['U'], state_of(spec, c, keep)) for c in fcaps]); lo = 0
@@ -92,13 +93,20 @@ def build(cid, spec):
         U = cap.figs[0]['U']; lay = layers_of(spec, cap) if names else {}; L = []
         for i, n in enumerate(names):
             t = owner == i; L.append(dict(frag=lay[n]['frag'], u=lay[n]['u'], texs=lay[n]['texs'], F=F2[t], UV=UV, P=Vall[vmap], N=Nall[vmap], uv=src_uv[vmap]))
-        A, B, cover, cut = bake_atlas([dict(probe=probe, U=U, texs=spec['texs'](cap), M=np.eye(4), lo=0, hi=nV)], Vall, F2, UV, vmap, owner, L, spec['tex'])
+        A, B, cover, cut = bake_atlas([dict(probe=probe, U=U, texs=spec['texs'](cap), M=np.eye(4), lo=0, hi=nV)], Vall, F2, UV, vmap, owner, L, spec['tex'], spec.get('emissiveScale', 1.))
         return A, B, cover, cut
 
     looks = spec.get('variants') or [('film', cap0)]; tex = []
     for vn, cap in looks:
         A, B, cover, cut = atlases(cap() if callable(cap) else cap); tex.append((vn, A, B))
         Image.fromarray(A).save(os.path.join(out, f'base_{vn}.png')); Image.fromarray(B).save(os.path.join(out, f'shade_{vn}.png'))
+    if spec.get('variant_mid'):                      # how far the film's look halfway between two variants is from the runtime's mix of them
+        Am, Bm, _, _ = atlases(spec['variant_mid']()); lin = lambda x: (x[..., :3] / 255.) ** 2.2; cov = LK.raster(F2, UV, spec['tex'])[0] >= 0
+        lower = (spec.get('material') or {}).get('moodVariants', [tex[0][0]])[0]; (_, A0, B0), (_, A1, B1) = sorted(tex[:2], key=lambda x: x[0] != lower)
+        err = lambda X0, X1, Xm: np.abs(np.clip((lin(X0) + lin(X1)) / 2, 0, 1) ** (1 / 2.2) * 255 - Xm[..., :3])[cov]
+        cls = lambda B: np.round(B[..., 3] / 255. * LK.CLASS_SCALE)
+        mid = dict(baseMeanAbs8bit=round(float(err(A0, A1, Am).mean()), 2), baseP95=round(float(np.percentile(err(A0, A1, Am).max(-1), 95)), 1),
+                   shadeMeanAbs8bit=round(float(err(B0, B1, Bm).mean()), 2), classDiffers=round(float((cls(B0) != cls(Bm))[cov].mean()), 4))
     FA, cells = (MK.face_atlas(fig, face['cell'], 4, face['exprs']) if face else (None, {}))
     if face: Image.fromarray(FA).save(os.path.join(out, 'face.png'))
 
@@ -137,6 +145,7 @@ def build(cid, spec):
                            blend=face['blend'], shadowTint=[round(float(x), 4) for x in tint], flatAbove=face['flatAbove']) if face else None),
                 palette={int(i): dict(base=MK.hexs(fig.Pb[i]), shadow=MK.hexs(fig.Ps[i]), cls=int(fig.Pc[i])) for i in range(len(fig.Pb)) if fig.Pc[i] > 0})
     if spec.get('side'): side.update(spec['side'])
+    if spec.get('variant_mid'): side['material']['variantMidpoint'] = dict(note='the film drawn at the middle value against the mix of the two variants, in 8-bit sRGB over the covered texels; class compared with the lower variant, as the film keeps it at the middle', **mid)
     path = os.path.join(MK.ASSETS, cid + '.glb'); raw = os.path.join(out, cid + '_raw.glb')
     texs_of = lambda A, B: [(MK.png(A), 'base'), (MK.png(B), 'shade')] + ([(MK.png(FA), 'face')] if face else [])
     GL.write(raw, name=cid, P=Vall[vmap] * unit, N=Nall[vmap], UV0=UV, UV1=uv1[vmap], C0=np.round(C0[vmap] * 255), J=J4[vmap], W=W4[vmap], F=F2,

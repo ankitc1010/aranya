@@ -12,7 +12,8 @@ const side = await (await fetch(cfg.sidecar)).json();
 const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(cfg.glb);
 const K = side.metresPerFilmUnit;
 // a figure whose colours change by a uniform carries one material per look (KHR_materials_variants); cfg.mood mixes the first two
-const mats = gltf.parser.json.materials, tex = mats[0].extras.textures, tex2 = (mats[1] ?? mats[0]).extras.textures;
+const mats = gltf.parser.json.materials, mv = side.material.moodVariants, byVariant = (v) => mats.find((m) => m.extras.variant === v);
+const tex = (mv ? byVariant(mv[0]) : mats[0]).extras.textures, tex2 = (mv ? byVariant(mv[1]) : mats[0]).extras.textures;
 const load = async (i) => { if (i === undefined) return new THREE.DataTexture(new Uint8Array(4), 1, 1); const t = await gltf.parser.getDependency('texture', i); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 const [tBase, tShade, tFace, tBase2, tShade2] = await Promise.all([load(tex.base), load(tex.shade), load(tex.face), load(tex2.base), load(tex2.shade)]);
 const cutout = side.material.cutout ? 1 : 0, burnOn = side.material.burn ? 1 : 0;
@@ -51,7 +52,7 @@ bool gone(){
   return burnOn > .5 && burn > 0. && burnEdge() < 0.;
 }`;
 const toonFS = cutFS + `
-uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood; uniform vec3 faceTint;
+uniform sampler2D tBase, tFace, tBase2, tShade2; uniform float faceCell, flatAbove, mood, emissiveScale; uniform vec3 faceTint;
 uniform vec3 keyDir, keyCol, ambCol, rimDir, rimCol, bounceDir, bounceCol, envT, envM, envB;
 uniform float edge, soft, hiAmt, air;
 varying vec2 vUv1; varying vec3 vN; varying vec3 vPw;
@@ -60,7 +61,7 @@ vec3 hexc(float r, float g, float b){ return pow(vec3(r, g, b) / 255., vec3(2.2)
 void main(){
   if (gone()) discard;
   vec4 B = mix(texture2D(tBase, vUv), texture2D(tBase2, vUv), mood), S = mix(texture2D(tShade, vUv), texture2D(tShade2, vUv), mood);
-  ivec2 tc = ivec2(vUv * vec2(textureSize(tShade, 0))); float cls = floor((mood < .5 ? texelFetch(tShade, tc, 0).a : texelFetch(tShade2, tc, 0).a) * 8. + .5);
+  ivec2 tc = ivec2(vUv * vec2(textureSize(tShade, 0))); float cls = floor((mood <= .5 ? texelFetch(tShade, tc, 0).a : texelFetch(tShade2, tc, 0).a) * 8. + .5);
   vec3 base = B.rgb, sh = S.rgb; float ao = B.a, ink = vC.r, mask = vC.g;
   if (mask > 0. && vUv1.x >= 0. && vUv1.y >= 0. && vUv1.x <= 1. && vUv1.y <= 1.) {
     vec2 cell = vec2(mod(faceCell, 4.), floor(faceCell / 4.)); vec4 d = texture2D(tFace, (cell + vUv1) / 4.);
@@ -92,7 +93,7 @@ void main(){
     float sp = smoothstep(.93, .985, dot(reflect(rd, n), keyDir)); c += keyCol * sp * .9;
   } else if (cls < 3.5) {
     c = mix(sh, base, smoothstep(.2, .9, dif)) * Lg; vec3 r = reflect(rd, n); c += keyCol * pow(max(0., dot(r, keyDir)), 28.) * 1.4 + base * .6 * Lg * fr;
-  } else if (cls < 4.5) { c = base; }
+  } else if (cls < 4.5) { c = base * emissiveScale; }
   else if (cls < 5.5) { float hb = smoothstep(.10, .0, abs(dot(mat3(viewMatrix) * n, vec3(-.25, .92, .0)) - .62)) * .8; c += base * keyCol * hb * k * 1.2; }
   else if (cls < 6.5) { c = base * mix(ambCol, keyCol, .55); }
   else { float e = rc.y * .7 + rc.x * .2; float b2 = smoothstep(-.2, -.1, e) * .35 + smoothstep(.2, .26, e) * .5 + smoothstep(.6, .66, e) * 1.2; c = base * Lg * (.35 + b2) + keyCol * smoothstep(.95, .99, dot(reflect(rd, n), keyDir)) * .6; }
@@ -131,7 +132,7 @@ const toon = new THREE.ShaderMaterial({
   vertexShader: skinVS, fragmentShader: toonFS, vertexColors: true, side: THREE.DoubleSide,
   uniforms: {
     tBase: { value: tBase }, tShade: { value: tShade }, tFace: { value: tFace }, faceCell: { value: 0 },
-    tBase2: { value: tBase2 }, tShade2: { value: tShade2 }, mood: { value: cfg.mood ?? 0 }, cutout: { value: cutout }, burnOn: { value: burnOn }, burn: { value: 0 },
+    tBase2: { value: tBase2 }, tShade2: { value: tShade2 }, mood: { value: cfg.mood ?? 0 }, emissiveScale: { value: side.material.emissiveScale ?? 1 }, cutout: { value: cutout }, burnOn: { value: burnOn }, burn: { value: 0 },
     faceTint: { value: v3(side.face?.shadowTint ?? [1, 1, 1]) }, flatAbove: { value: side.face?.flatAbove ?? 1 },
     keyDir: { value: dir(L.key) }, keyCol: { value: v3(L.keyCol) }, ambCol: { value: v3(L.amb) }, rimDir: { value: dir(L.rim) }, rimCol: { value: v3(L.rimCol) },
     bounceDir: { value: dir(L.bounce) }, bounceCol: { value: v3(L.bounceCol) }, envT: { value: v3(L.envT) }, envM: { value: v3(L.envM) }, envB: { value: v3(L.envB) },

@@ -247,10 +247,11 @@ def frag_texels(layers, size):
     return out[1], out[2]
 
 
-def bake_atlas(sdf_parts, V, F2, UV, vmap, owner_layer, layers, size):
+def bake_atlas(sdf_parts, V, F2, UV, vmap, owner_layer, layers, size, emissive_scale=1.):
     """the two atlases, as look.bake makes them, for a mesh that mixes SDF triangles (owner_layer -1) and film mesh triangles (the
-    layer they came from).  Texels a mesh layer's shader discarded keep class 0: the runtime discards them.  Returns base, shade,
-    coverage and the cut-out mask"""
+    layer they came from).  Texels a mesh layer's shader discarded keep class 0: the runtime discards them.  Emissive texels (class
+    4) are stored divided by emissive_scale, so lamps brighter than white keep their hue.  Returns base, shade, coverage and the
+    cut-out mask"""
     tri, bc = LK.raster(F2, UV, size); m = tri >= 0; base = np.zeros((size, size, 4), np.float32); shade = np.zeros((size, size, 4), np.float32)
     lay = np.where(m, owner_layer[np.maximum(tri, 0)], -2); sd = lay == -1
     if sd.any():
@@ -264,7 +265,7 @@ def bake_atlas(sdf_parts, V, F2, UV, vmap, owner_layer, layers, size):
     if layers:
         g1, g2 = frag_texels(layers, size); mk = (lay >= 0) & (g1[..., 3] >= 1.)
         base[mk, :3] = g1[mk, :3]; base[mk, 3] = 1.; shade[mk, :3] = g2[mk, :3]; shade[mk, 3] = np.floor(g1[mk, 3]); kept |= mk
-    cut = m & ~kept
+    cut = m & ~kept; base[np.round(shade[..., 3]) == 4, :3] /= emissive_scale
     base, _ = LK.dilate(base, kept, 16); shade, _ = LK.dilate(shade, kept, 16); shade[cut, 3] = 0.
     A = np.concatenate([LK.srgb8(base[..., :3]), np.round(np.clip(base[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
     B = np.concatenate([LK.srgb8(shade[..., :3]), np.round(np.clip(shade[..., 3:] / LK.CLASS_SCALE, 0, 1) * 255).astype(np.uint8)], -1)
