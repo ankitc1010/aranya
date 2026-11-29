@@ -114,7 +114,9 @@ export const shipFire = defineMechanic((o: { readonly spots: readonly Vec2[]; re
         next -= ctx.dt;
         if (zone && next <= 0) {
           next = zone.every * (0.8 + ctx.rng() * 0.4);
-          const aim: Vec2 = [h.pos[0] + h.vel[0] * 1.1 + (ctx.rng() - 0.5) * 5, h.pos[2] + Math.max(5, h.vel[2] * 1.1 + 5)];
+          // Ahead and mostly to one side of his line, so a bolt is fire to run around or leap, not a wall.
+          const side = ctx.rng() < 0.3 ? 0 : (ctx.rng() < 0.5 ? -1 : 1) * (1.6 + ctx.rng() * 2.4);
+          const aim: Vec2 = [h.pos[0] + h.vel[0] + side, h.pos[2] + Math.max(8, h.vel[2] * 1.6 + 6)];
           let best = -1, bestD = 6;
           o.spots.forEach((s, i) => {
             const d = Math.hypot(s[0] - aim[0], s[1] - aim[1]);
