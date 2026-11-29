@@ -4,7 +4,7 @@ import type { Ground } from '../physics';
 import { createPose, forward, mulQuat, rotateVec, type ModelPose, type Pose } from '../pose';
 import type { Contact } from './locomotion';
 import type { AnimDrive } from './animator';
-import { axisAngle, fromTo, orientJoint, placeJoint, refresh, turnJoint } from './quat';
+import { axisAngle, diffQuat, expQuat, fromTo, logQuat, orientJoint, placeJoint, refresh, turnJoint } from './quat';
 
 /**
  * Foot planting and ground IK, the last layer. A foot the clip says is planted is locked where it landed in the world
@@ -56,10 +56,13 @@ export type Hold = 'lock' | 'carry' | 'air';
 /**
  * A foot's hold on the ground. A locked foot is pinned at `at` in the world. A foot locks on the tick the source
  * plants it, where it is shown, and lets go when the source lifts it. When the clip's foot strays past slack from the
- * lock, the foot steps: it lets go, lifts, and rejoins the clip's foot over `release` before it may lock again. On
- * letting go, the gap between where the foot was shown and where the clip has it becomes `off`, in the character's
- * frame, and fades over `release`: a lifting foot follows the clip at once, and a dash carries its feet along instead
- * of dragging them over the ground.
+ * lock, the foot steps: it lets go, lifts, and rejoins the clip's foot over `stepTime` before it may lock again.
+ *
+ * On letting go, the thigh's and shin's turn from the leg solved to the clip's foot to the leg as it stands at the lock
+ * (or where the foot was last shown, when an act carries the feet with the body) becomes `turn`, and fades over
+ * `release`, or `stepTime` for a step. It fades in joint space, not as a position offset through IK: a lock can leave the leg nearly straight to a
+ * foot well behind the clip's (a turn, a reversal, a blend the lock hid), and near full reach IK bends the knee about
+ * twice as fast as the clip does for the same foot motion.
  */
 export interface FootLock {
   locked: boolean;
@@ -67,11 +70,13 @@ export interface FootLock {
   stepping: boolean;
   /** World x and z of the lock. */
   readonly at: Float64Array;
-  /** Character x and z offset from the clip's foot, fading after a release. */
-  readonly off: Float64Array;
-  /** Last tick's goal in the character's frame: where a foot carried by the body (a dash) continues from. */
+  /** The thigh's then the shin's turn away from the leg solved to the clip's foot, as rotation vectors, fading after a release. */
+  readonly turn: Float32Array;
+  /** Last tick's foot in the character's frame: where a foot carried by the body (a dash) continues from. */
   readonly shown: Float64Array;
-  /** 1 while locked, falling to 0 over `release` after it lets go. */
+  /** Last tick's foot in the world: where a foot caught mid-release locks. */
+  readonly seen: Float64Array;
+  /** 1 while locked, falling to 0 over `release` (or `stepTime`) after it lets go. */
   blend: number;
   /** How far the leg fell short of the lock on the last tick, metres, on the ground plane. */
   miss: number;
@@ -97,7 +102,7 @@ export interface FeetState {
 }
 
 export function createFeet(rig: Rig): FeetState {
-  const lock = (): FootLock => ({ locked: false, stepping: false, at: new Float64Array(2), off: new Float64Array(2), shown: new Float64Array(2), blend: 0, plant: 0, miss: 0 });
+  const lock = (): FootLock => ({ locked: false, stepping: false, at: new Float64Array(2), turn: new Float32Array(6), shown: new Float64Array(2), seen: new Float64Array(2), blend: 0, plant: 0, miss: 0 });
   const rest = createPose(rig.names.length);
   forward(rig, rig.rest, rest);
   // A standing character's knees point along his forward, +Z.
@@ -153,6 +158,9 @@ const FEET_KEYS = ['l', 'r'] as const;
 const goal = new Float64Array(6);
 const normal = new Float64Array(6);
 const floor = new Float64Array(2);
+/** Per foot, whether it lets go this tick, and from where in the character's frame, x and z. */
+const letsGo = new Uint8Array(2);
+const from = new Float64Array(4);
 const q = new Float32Array(8);
 
 /**
@@ -191,20 +199,17 @@ export function applyFeet(
       lock.stepping = true;
     } else if (!was && !lock.stepping && holds) {
       // Lock where the foot is shown, so a foot caught mid-release does not jump to the clip's foot.
-      const k = smooth(lock.blend);
-      const sx = ax + lock.off[0]! * k, sz = az + lock.off[1]! * k;
-      lock.at[0] = px + sx * c + sz * sn;
-      lock.at[1] = pz - sx * sn + sz * c;
+      lock.at[0] = lock.blend > 0 ? lock.seen[0]! : px + ax * c + az * sn;
+      lock.at[1] = lock.blend > 0 ? lock.seen[1]! : pz - ax * sn + az * c;
       lock.locked = true;
     }
     // The lock in the character's frame.
     const lx = lock.at[0]! - px, lz = lock.at[1]! - pz;
     const cx = lx * c - lz * sn, cz = lx * sn + lz * c;
-    if (was && !lock.locked) {
-      // A lift lets go where the foot is in the world; an act that outruns its clip carries the foot with the body.
-      lock.off[0] = (hold === 'lock' ? cx : lock.shown[0]!) - ax;
-      lock.off[1] = (hold === 'lock' ? cz : lock.shown[1]!) - az;
-    }
+    // A lift lets go where the foot is in the world; an act that outruns its clip carries the foot with the body.
+    letsGo[i] = was && !lock.locked ? 1 : 0;
+    from[i * 2] = hold === 'lock' ? cx : lock.shown[0]!;
+    from[i * 2 + 1] = hold === 'lock' ? cz : lock.shown[1]!;
     let gx: number, gz: number;
     lock.plant = !s.primed && plants ? 1 : Math.max(0, Math.min(1, lock.plant + (plants && !lock.stepping ? dt : -dt) / t.release));
     if (lock.locked) {
@@ -213,9 +218,8 @@ export function applyFeet(
       gz = cz;
     } else {
       lock.blend = Math.max(0, lock.blend - dt / (lock.stepping ? t.stepTime : t.release));
-      const k = smooth(lock.blend);
-      gx = ax + lock.off[0]! * k;
-      gz = az + lock.off[1]! * k;
+      gx = ax;
+      gz = az;
     }
     // A step lifts and sets down with no jerk at either end: sin² over its course.
     let gy = ay + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
@@ -237,8 +241,6 @@ export function applyFeet(
     goal[i * 3] = gx;
     goal[i * 3 + 1] = gy;
     goal[i * 3 + 2] = gz;
-    lock.shown[0] = gx;
-    lock.shown[1] = gz;
     normal[i * 3] = nx * c - nz * sn;
     normal[i * 3 + 1] = ny;
     normal[i * 3 + 2] = nx * sn + nz * c;
@@ -274,9 +276,43 @@ export function applyFeet(
   }
 
   for (let i = 0; i < 2; i += 1) {
-    const f = FEET_KEYS[i]!, leg = rig.legs[f];
+    const f = FEET_KEYS[i]!, leg = rig.legs[f], lock = s[f];
     rotateVec(model.rot, leg.thigh * 4, s.knee[f][0]!, s.knee[f][1]!, s.knee[f][2]!, v3, 0);
+    if (letsGo[i]) {
+      // Both solves start from the clip's leg, so `turn` holds only what the lock changed.
+      clipLeg.set(pose.rot.subarray(leg.thigh * 4, leg.thigh * 4 + 4), 0);
+      clipLeg.set(pose.rot.subarray(leg.shin * 4, leg.shin * 4 + 4), 4);
+      at3[0] = from[i * 2]!; at3[1] = goal[i * 3 + 1]!; at3[2] = from[i * 2 + 1]!;
+      twoBoneIk(rig, leg, at3, 0, v3, t.soft, pose, model);
+      held.set(pose.rot.subarray(leg.thigh * 4, leg.thigh * 4 + 4), 0);
+      held.set(pose.rot.subarray(leg.shin * 4, leg.shin * 4 + 4), 4);
+      pose.rot.set(clipLeg.subarray(0, 4), leg.thigh * 4);
+      pose.rot.set(clipLeg.subarray(4, 8), leg.shin * 4);
+      refreshLeg(rig, leg, pose, model);
+    }
     twoBoneIk(rig, leg, goal, i * 3, v3, t.soft, pose, model);
+    if (letsGo[i]) {
+      diffQuat(held, 0, pose.rot, leg.thigh * 4, q, 0);
+      logQuat(q, 0, lock.turn, 0);
+      diffQuat(held, 4, pose.rot, leg.shin * 4, q, 0);
+      logQuat(q, 0, lock.turn, 3);
+    }
+    if (!lock.locked && lock.blend > 0) {
+      const k = smooth(lock.blend), u = lock.turn;
+      expQuat(u[0]! * k, u[1]! * k, u[2]! * k, q, 0);
+      mulQuat(q, 0, pose.rot, leg.thigh * 4, pose.rot, leg.thigh * 4);
+      expQuat(u[3]! * k, u[4]! * k, u[5]! * k, q, 0);
+      mulQuat(q, 0, pose.rot, leg.shin * 4, pose.rot, leg.shin * 4);
+      refreshLeg(rig, leg, pose, model);
+      // Swung in joint space, a straightened leg would sweep its foot through the ground: the ankle stops at the floor,
+      // or at this tick's goal height (the clip's foot after the pelvis drop and any step lift) where that is lower.
+      const lo = Math.min(floor[i]!, goal[i * 3 + 1]!);
+      if (model.pos[leg.foot * 3 + 1]! < lo) {
+        at3[0] = model.pos[leg.foot * 3]!; at3[1] = lo; at3[2] = model.pos[leg.foot * 3 + 2]!;
+        rotateVec(model.rot, leg.thigh * 4, s.knee[f][0]!, s.knee[f][1]!, s.knee[f][2]!, v3, 0);
+        twoBoneIk(rig, leg, at3, 0, v3, t.soft, pose, model);
+      }
+    }
     // The sole keeps the clip's orientation from before lean, turned toward the ground's normal by at most maxTilt.
     const nx = normal[i * 3]!, ny = normal[i * 3 + 1]!, nz = normal[i * 3 + 2]!;
     const tilt = Math.min(Math.acos(Math.max(-1, Math.min(1, ny))), t.maxTilt);
@@ -291,6 +327,10 @@ export function applyFeet(
     o.at[0] = px + x * c + z * sn;
     o.at[1] = py + y;
     o.at[2] = pz - x * sn + z * c;
+    lock.shown[0] = x;
+    lock.shown[1] = z;
+    lock.seen[0] = o.at[0];
+    lock.seen[1] = o.at[2];
     s[f].miss = s[f].locked ? Math.hypot(x - goal[i * 3]!, z - goal[i * 3 + 2]!) : 0;
     o.planted = hold !== 'air' && contact[f] > 0.5 && !s[f].stepping;
     o.locked = s[f].locked;
@@ -299,6 +339,15 @@ export function applyFeet(
 }
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
+const clipLeg = new Float32Array(8);
+const held = new Float32Array(8);
+const at3 = new Float64Array(3);
+const LEG3 = new Uint16Array(3);
+
+function refreshLeg(rig: Rig, leg: Leg, pose: Pose, model: ModelPose): void {
+  LEG3[0] = leg.thigh; LEG3[1] = leg.shin; LEG3[2] = leg.foot;
+  refresh(rig, LEG3, pose, model);
+}
 
 const r = new Float32Array(4);
 

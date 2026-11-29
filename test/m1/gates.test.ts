@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BodySource } from '../../src/sim/anim/animator';
+import type { AnimSample, BodySource } from '../../src/sim/anim/animator';
 import { clipSource, createAnimator } from '../../src/sim/anim/animator';
 import type { Stance } from '../../src/sim/anim/motion';
 import type { Clip } from '../../src/sim/character';
@@ -149,18 +149,34 @@ const STANCES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
 
 describe('gate: pose jump, worst ratio to the playing clips\' own motion at most 1.5 (probe pose jump)', () => {
   const rows: string[] = [];
-  // Open defects, measured at the merge of `motion` (60376fb): a foot released 15 to 27 cm from its clip's foot, then faded
-  // at a fixed rate. Each may not get worse; the follow-up fix removes its row. Every other scenario holds 1.5.
+  // Open defects, each held at its measured ratio: it may not get worse, and the fix that brings it to 1.5 removes its row.
+  // Every other scenario holds 1.5. Cover (2.33 at 60376fb, 2.15 since the release eases the leg in joint space): the
+  // cover space's reversal slides the clip's planted foot 12 cm under its lock, and the knee it leaves 42 degrees
+  // straighter than the clip's can only bend back fast or sweep the foot through the floor.
   const OPEN: Readonly<Record<string, number>> = {
-    'facing follows: run, swerve, reverse, stop (the slice start, stop and turn)': 1.9,
-    'roll r': 1.74,
-    'cover enter, shuffle, leave': 2.33,
+    'cover enter, shuffle, leave': 2.15,
+  };
+  // Information beside the gate: how deep a sole of a foot no lock holds goes under the flat ground, so a fix that
+  // smooths the legs by swinging a foot through the floor shows here.
+  const model = createPose(ch.rig.names.length), v = new Float32Array(3);
+  const underfoot = (p: Pose, feet: AnimSample['feet']) => {
+    forward(ch.rig, p, model);
+    let cm = 0;
+    for (const k of ['l', 'r'] as const) {
+      const leg = ch.rig.legs[k], sole = leg.sole!, j = leg.foot;
+      for (let i = 0; i < sole.length && !feet[k].locked; i += 3) {
+        rotateVec(model.rot, j * 4, sole[i]!, sole[i + 1]!, sole[i + 2]!, v, 0);
+        cm = Math.max(cm, -(feet[k].at[1] + v[1]!) * 100);
+      }
+    }
+    return cm;
   };
   const judge = (group: string, list: typeof MOVES) => {
     for (const [name, s] of list) {
-      const m = run(ch, body(ch), s.script, s.seconds).probe.read().poseJumpDeg;
+      let under = 0;
+      const m = run(ch, body(ch), s.script, s.seconds, { onTick: ({ anim, sample }) => { under = Math.max(under, underfoot(anim.pose, sample.feet)); } }).probe.read().poseJumpDeg;
       const w = m.worst!;
-      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg`);
+      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg; free sole ${under.toFixed(1)} cm under`);
       expect.soft([group, name, m.worstRatio <= (OPEN[name] ?? 1.5) + 0.005]).toEqual([group, name, true]);
     }
   };

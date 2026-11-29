@@ -71,12 +71,14 @@ def face_atlas(fig, expressions=EXPRESSIONS, cell=256, grid=4):
 
 
 GLTFPACK = os.path.join(HERE, 'node_modules', '.bin', 'gltfpack')
+COMPRESSION = ('EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT); '
+               'textures lossless WebP (EXT_texture_webp), decoded by the browser (libwebp, BSD)')
 
 
 def pack(raw, path):
     """meshopt-compress the GLB (EXT_meshopt_compression, KHR_mesh_quantization; three.js decodes it with MeshoptDecoder, MIT).
     UVs stay float (-vtf) so no texture transform is needed; clips stay at 60 fps (-af 60).  The texture names in the material's
-    extras are rewritten from the slots that carry them, as the packer renumbers textures."""
+    extras are rewritten from the slots that carry them, as the packer renumbers textures, and `webp` re-encodes the textures last."""
     subprocess.run([GLTFPACK, '-i', raw, '-o', path, '-cc', '-kn', '-km', '-ke', '-af', '60', '-vtf'], check=True, capture_output=True)
     b = bytearray(open(path, 'rb').read()); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n])
     for m in j['materials']:
@@ -87,7 +89,40 @@ def pack(raw, path):
     js = json.dumps(j, separators=(',', ':')).encode()
     while len(js) % 4: js += b' '
     rest = bytes(b[20 + n:]); out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
-    open(path, 'wb').write(out)
+    open(path, 'wb').write(webp(out))
+
+
+WEBP = 'EXT_texture_webp'
+
+
+def webp(glb):
+    """The GLB with its PNG images re-encoded as lossless WebP (EXT_texture_webp, required, no PNG fallback), about 40% fewer image
+    bytes.  The browser uploads the same texels: every pixel is kept, the colour under a clear one too (`exact`), and a grey PNG
+    becomes RGB with three equal channels, as the browser decodes it anyway.  three's GLTFLoader reads the extension and the browser
+    decodes it with its own libwebp (BSD).  The binary chunk is laid out again in the same order, so every other byte keeps its
+    content and only moves.  A GLB with no PNG left comes back unchanged."""
+    n = struct.unpack('<I', glb[12:16])[0]; j = json.loads(glb[20:20 + n]); data = glb[20 + n + 8:]
+    pngs = {i for i, im in enumerate(j.get('images', [])) if im.get('mimeType') == 'image/png'}
+    if not pngs: return glb
+    views = {j['images'][i]['bufferView'] for i in pngs}
+    spans = [bv for bv in j['bufferViews'] if bv.get('buffer', 0) == 0] + \
+            [bv['extensions']['EXT_meshopt_compression'] for bv in j['bufferViews'] if bv.get('extensions', {}).get('EXT_meshopt_compression', {}).get('buffer') == 0]
+    out = bytearray()
+    for span in sorted(spans, key=lambda x: x.get('byteOffset', 0)):
+        o = span.get('byteOffset', 0); chunk = bytes(data[o:o + span['byteLength']])
+        if any(span is j['bufferViews'][v] for v in views):
+            b = io.BytesIO(); Image.open(io.BytesIO(chunk)).save(b, 'WEBP', lossless=True, quality=100, method=6, exact=True); chunk = b.getvalue()
+        while len(out) % 4: out.append(0)
+        span['byteOffset'] = len(out); span['byteLength'] = len(chunk); out += chunk
+    while len(out) % 4: out.append(0)
+    j['buffers'][0]['byteLength'] = len(out)
+    for i in pngs: j['images'][i]['mimeType'] = 'image/webp'
+    for t in j['textures']:
+        if t.get('source') in pngs: t.setdefault('extensions', {})[WEBP] = dict(source=t.pop('source'))
+    for k in ('extensionsUsed', 'extensionsRequired'): j[k] = j.get(k, []) + [WEBP]
+    js = json.dumps(j, separators=(',', ':')).encode()
+    while len(js) % 4: js += b' '
+    return struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(out)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(out), 0x004E4942) + bytes(out)
 
 
 def build(cid, spec):
@@ -162,7 +197,7 @@ def build(cid, spec):
     pack(raw, path)
     assert min(os.path.getmtime(raw), os.path.getmtime(path)) >= t0, 'the GLB was not rewritten'     # a stale file once passed validation
     side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=len(rig.bones), textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, face=list(FA.shape[:2]), **{nm: list(im.shape[:2]) for nm, im in maps[3:]}),
-                          atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw), compression='EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)', **info)
+                          atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw), compression=COMPRESSION, **info)
     json.dump(side, open(os.path.join(ASSETS, cid + '.json'), 'w'), indent=1)
     np.savez(os.path.join(out, 'bind.npz'), V=V[:nbody], F=F, w=w[:nbody], vmap=vmap)
     print(cid, 'tris', len(F2), 'verts', len(vmap), 'glb', os.path.getsize(path), 'bytes', 's', round(time.time() - t0, 1))
