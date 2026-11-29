@@ -59,8 +59,8 @@ export type Hold = 'lock' | 'carry' | 'air';
  * lock, the foot steps: it lets go, lifts, and rejoins the clip's foot over `stepTime` before it may lock again.
  *
  * On letting go, the thigh's and shin's turn from the leg solved to the clip's foot to the leg as it stands at the lock
- * (or where the foot was last shown, when an act carries the feet with the body) becomes `turn`, and fades over the
- * release. It fades in joint space, not as a position offset through IK: a lock can leave the leg nearly straight to a
+ * (or where the foot was last shown, when an act carries the feet with the body) becomes `turn`, and fades over
+ * `release`, or `stepTime` for a step. It fades in joint space, not as a position offset through IK: a lock can leave the leg nearly straight to a
  * foot well behind the clip's (a turn, a reversal, a blend the lock hid), and near full reach IK bends the knee about
  * twice as fast as the clip does for the same foot motion.
  */
@@ -305,7 +305,7 @@ export function applyFeet(
       mulQuat(q, 0, pose.rot, leg.shin * 4, pose.rot, leg.shin * 4);
       refreshLeg(rig, leg, pose, model);
       // Swung in joint space, a straightened leg would sweep its foot through the ground: the ankle stops at the floor,
-      // or at the clip's own foot where that is lower.
+      // or at this tick's goal height (the clip's foot after the pelvis drop and any step lift) where that is lower.
       const lo = Math.min(floor[i]!, goal[i * 3 + 1]!);
       if (model.pos[leg.foot * 3 + 1]! < lo) {
         at3[0] = model.pos[leg.foot * 3]!; at3[1] = lo; at3[2] = model.pos[leg.foot * 3 + 2]!;
