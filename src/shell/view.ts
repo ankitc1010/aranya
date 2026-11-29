@@ -84,6 +84,7 @@ export function createView(): View {
   const meterFill = el('i', '', meterBar);
   const vignette = el('div', 'vignette', hudEl);
   const stand = el('div', 'stand', hudEl);
+  vignette.hidden = stand.hidden = true;
   const cross = el('div', 'cross', hudEl);
   el('i', 'head', cross);
 
@@ -95,6 +96,7 @@ export function createView(): View {
   };
 
   let landscape = false;
+  let hudShown = false;
   let stickRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
   let lastReadout = '';
   let recent: { readonly pressed: string; readonly until: number } = { pressed: '', until: 0 };
@@ -115,7 +117,7 @@ export function createView(): View {
       rotate.hidden = landscape;
       controls.hidden = !landscape;
       canvas.hidden = !landscape;
-      hudEl.hidden = !landscape;
+      hudEl.hidden = !(landscape && hudShown);
       for (const c of columns) c.hidden = !landscape;
       if (l.kind !== 'landscape') {
         readoutEl.hidden = true;
@@ -125,7 +127,7 @@ export function createView(): View {
         const r = l.controls[c];
         box(els[c], r);
         const pill = COMBAT_BUTTONS[c as CombatButton]?.slot.size === 'pill';
-        els[c].style.fontSize = `${Math.round(Math.max(10, r.h * (c === 'focus' ? 0.2 : pill ? 0.34 : 0.26)))}px`;
+        els[c].style.fontSize = `${Math.round(Math.max(10, r.h * (c === 'focus' ? 0.18 : pill ? 0.34 : 0.22)))}px`;
       }
       stickRect = l.controls.stick;
       box(canvas, l.game);
@@ -163,6 +165,8 @@ export function createView(): View {
     },
 
     hud(h, mode) {
+      hudShown = true;
+      hudEl.hidden = !landscape;
       const label = (b: keyof typeof LABEL, now: string) => {
         const text = (LABEL[b] as Record<string, string>)[now] ?? NAME[b];
         put(`label.${b}`, text, () => (els[b].textContent = text));
