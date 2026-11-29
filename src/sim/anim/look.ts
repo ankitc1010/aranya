@@ -32,6 +32,7 @@ export interface LookState {
   readonly joints: readonly Joint[];
 }
 
+/** The joints whose rotation look writes: the last spine joint, the neck and the head. */
 export const lookJoints = (rig: Rig): readonly Joint[] => [rig.spine[rig.spine.length - 1]!, rig.neck, rig.head];
 
 export function createLook(rig: Rig): LookState {
@@ -63,6 +64,7 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, t.halflife, dt);
   [s.weight, s.weightVel] = spring(s.weight, s.weightVel, weightGoal, t.weightHalflife, dt);
 
+  // Pitch up is a turn about his right, -X.
   axisAngle(0, 1, 0, s.yaw, q, 0);
   axisAngle(-1, 0, 0, s.pitch, q, 4);
   mulQuat(q, 0, q, 4, q, 0);

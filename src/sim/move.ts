@@ -1,5 +1,6 @@
 import type { Radians, Seconds } from './math';
 
+/** The controller's numbers. The hero tests pin what they imply: time to run speed, stop distance, turn time. */
 export interface MoveTuning {
   readonly walk: number;
   readonly run: number;
@@ -10,16 +11,16 @@ export interface MoveTuning {
   readonly accelHalflife: Seconds;
   readonly brakeHalflife: Seconds;
   /**
-   * The most his feet can push sideways or back, m/s². A turn at speed widens and a stop lengthens to stay inside
-   * them; a slow one feels neither.
+   * The most his feet can push sideways or back, m/s²: about what a body sells with planted feet and a lean. A turn
+   * at speed widens and a stop lengthens to stay inside them; a slow one feels neither.
    */
   readonly maxTurn: number;
   readonly maxBrake: number;
-  /** The least he brakes by while slowing, m/s². */
+  /** The least he brakes by while slowing, m/s², so a stop ends instead of creeping on. */
   readonly minBrake: number;
   /** Facing spring halflife, lerped by speed from standing to running. */
   readonly turnHalflife: { readonly still: Seconds; readonly run: Seconds };
-  /** How fast a moving hero's heading swings toward the stick. The speed damps on its own. */
+  /** How fast a moving hero's heading swings toward the stick. The speed damps on its own, so a curve keeps its pace. */
   readonly steerHalflife: Seconds;
   /**
    * A stick further than this off his heading is a reversal: he plants and brakes along his heading, then pivots
@@ -28,7 +29,7 @@ export interface MoveTuning {
   readonly pivotFrom: Radians;
   /**
    * Slow, with the stick further than pivotHold off his facing, he turns on his planted feet before he pushes off,
-   * creeping toward the stick at no more than pivotCreep.
+   * creeping toward the stick at no more than pivotCreep so the stick still moves him on its tick.
    */
   readonly pivotHold: Radians;
   readonly pivotCreep: number;
@@ -36,7 +37,7 @@ export interface MoveTuning {
   readonly airControl: number;
 }
 
-export const G = 9.81;
+const G = 9.81;
 
 export const MOVE: MoveTuning = {
   walk: 1.7,
