@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BodySource } from '../../src/sim/anim/animator';
+import type { AnimSample, BodySource } from '../../src/sim/anim/animator';
 import { clipSource, createAnimator } from '../../src/sim/anim/animator';
 import type { Stance } from '../../src/sim/anim/motion';
 import type { Clip } from '../../src/sim/character';
@@ -156,11 +156,27 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
     'roll r': 1.74,
     'cover enter, shuffle, leave': 2.33,
   };
+  // Information beside the gate: how deep a sole of a foot no lock holds goes under the flat ground, so a fix that
+  // smooths the legs by swinging a foot through the floor shows here.
+  const model = createPose(ch.rig.names.length), v = new Float32Array(3);
+  const underfoot = (p: Pose, feet: AnimSample['feet']) => {
+    forward(ch.rig, p, model);
+    let cm = 0;
+    for (const k of ['l', 'r'] as const) {
+      const leg = ch.rig.legs[k], sole = leg.sole!, j = leg.foot;
+      for (let i = 0; i < sole.length && !feet[k].locked; i += 3) {
+        rotateVec(model.rot, j * 4, sole[i]!, sole[i + 1]!, sole[i + 2]!, v, 0);
+        cm = Math.max(cm, -(model.pos[j * 3 + 1]! + v[1]!) * 100);
+      }
+    }
+    return cm;
+  };
   const judge = (group: string, list: typeof MOVES) => {
     for (const [name, s] of list) {
-      const m = run(ch, body(ch), s.script, s.seconds).probe.read().poseJumpDeg;
+      let under = 0;
+      const m = run(ch, body(ch), s.script, s.seconds, { onTick: ({ anim, sample }) => { under = Math.max(under, underfoot(anim.pose, sample.feet)); } }).probe.read().poseJumpDeg;
       const w = m.worst!;
-      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg`);
+      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg; free sole ${under.toFixed(1)} cm under`);
       expect.soft([group, name, m.worstRatio <= (OPEN[name] ?? 1.5) + 0.005]).toEqual([group, name, true]);
     }
   };
