@@ -309,12 +309,17 @@ export default play({
       *run(s) {
         const { sita } = s.cast;
         yield* s.scene(function* () {
-          // He kneels and sets the sword's point to the ground; the line he walked takes fire all the way round.
-          s.camera.closeUp(s.hero, { side: 40, distance: 2.4, seconds: 0.6 });
+          // Low by his blade: he kneels, sets the sword's point to the ground and draws, and as he raises it the line
+          // he walked takes fire all the way round the hut.
           s.hero.face('hut');
-          yield* s.hero.act('kneel', { hold: true });
+          s.camera.track(s.hero, { offset: [1.5, 0.45, 1.9], fov: 46 });
+          yield* s.wait(0.6);
+          yield* s.hero.act('rekha', { speed: 0.55, hold: true });
           s.sound('flame_up');
+          s.fx('sparks', s.hero, { size: 1.4, seconds: 1.2 });
           s.fx('rekha', 'hut', { size: 7.5, seconds: 60 });
+          s.camera.shake(0.25, 0.6);
+          yield* s.wait(0.9);
           // From over the river bank, the whole ring alight round the hut.
           s.camera.wide('hut', { heading: 45, distance: 16, height: 11, seconds: 2.5 });
           yield* s.wait(2.5);
