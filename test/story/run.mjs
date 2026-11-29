@@ -16,6 +16,8 @@ const { values: arg } = parseArgs({
     lead: { type: 'string', default: 'rama' },
     beat: { type: 'string', default: '0' },
     seconds: { type: 'string', default: '60' },
+    watch: { type: 'boolean', default: false },
+    every: { type: 'string', default: '2.5' },
   },
 });
 const W = 844, H = 390;
@@ -238,9 +240,14 @@ if (arg.chapter) {
   const end = Date.now() + Number(arg.seconds) * 1000;
   let n = 0;
   while (Date.now() < end) {
-    await sleep(1500);
+    await sleep(arg.watch ? Number(arg.every) * 1000 : 1500);
+    n += 1;
+    if (arg.watch) {
+      await still(`watch-${arg.chapter}-${String(n).padStart(3, '0')}`);
+      continue;
+    }
     if (await page.js(visible('.st-skip')).catch(() => false)) await click('.st-skip');
-    if (n++ % 4 === 0) await still(`chapter-${arg.chapter}-${n}`);
+    if (n % 4 === 1) await still(`chapter-${arg.chapter}-${n}`);
   }
 }
 

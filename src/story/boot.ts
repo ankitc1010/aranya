@@ -10,6 +10,7 @@ import ram from '../heroes/ram';
 import laxman from '../heroes/laxman';
 import { createRenderer, type Renderer } from '../render/renderer';
 import { createStoryCastView, type CastModelFiles, type StoryCastView } from '../render/story-cast';
+import { createStoryAir, type StoryAir } from '../render/story-air';
 import { pollPads, type Touch } from '../shell/devices';
 import { startLoop } from '../shell/loop';
 import type { Layout } from '../shell/layout';
@@ -99,6 +100,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   let lastInput: InputFrame | null = null;
   let renderer: Renderer | null = null;
   let castView: StoryCastView | null = null;
+  let air: StoryAir | null = null;
   let canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   // The shell's view boxes this first canvas to the layout's screen on every relayout, detached or not; each fresh
   // canvas copies its box from it.
@@ -135,6 +137,8 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   const releaseView = () => {
     castView?.dispose();
     castView = null;
+    air?.dispose();
+    air = null;
     renderer = null;
   };
 
@@ -246,12 +250,14 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         const l = layoutNow();
         if (l.kind === 'landscape') next.resize(l.screen.w, l.screen.h);
         castView = await createStoryCastView(next.scene, light, castFiles, names);
+        air = createStoryAir(next.scene, light);
       },
       draw(frames, alpha, cues, poses, fx, marker) {
         if (!renderer || !castView) return;
         const now = performance.now() / 1000;
         for (const b of fx) castView.fx(b, now);
         castView.draw(poses, now, marker);
+        air?.update(frames.cur.camera.eye, now);
         renderer.draw(frames, alpha, cues);
         d.view.hud(frames.cur.hud, frames.cur.focus.mode);
       },

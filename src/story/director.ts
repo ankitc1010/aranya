@@ -50,6 +50,7 @@ export function createDirector(start: View): Director {
   let glide = 0;
   let curve: Ease = 'inOut';
   let t = 0;
+  let total = 0;
   return {
     order(next, seconds, e = 'inOut') {
       from = view;
@@ -60,15 +61,26 @@ export function createDirector(start: View): Director {
     },
     step(dt) {
       t += dt;
+      total += dt;
       const target = shot(t);
-      view = glide > 0 && t < glide ? blendView(from, target, ease(curve, t / glide)) : target;
-      return view;
+      const v = glide > 0 && t < glide ? blendView(from, target, ease(curve, t / glide)) : target;
+      view = v;
+      return breathe(v, total);
     },
     get view() {
       return view;
     },
     settled: () => glide === 0 || t >= glide,
   };
+}
+
+/**
+ * A held camera is never quite still: a slow drift of a couple of centimetres, as a camera on a body breathes. The
+ * look point drifts less, so the frame floats without the subject sliding.
+ */
+export function breathe(v: View, t: number): View {
+  const e: Vec3 = [Math.sin(t * 0.37) * 0.028, Math.sin(t * 0.53 + 1.1) * 0.02, Math.cos(t * 0.41 + 0.4) * 0.028];
+  return { eye: [v.eye[0] + e[0], v.eye[1] + e[1], v.eye[2] + e[2]], at: [v.at[0] + e[0] * 0.3, v.at[1] + e[1] * 0.3, v.at[2] + e[2] * 0.3], fov: v.fov };
 }
 
 // ------------------------------------------------------------------ framing math
