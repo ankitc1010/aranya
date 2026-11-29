@@ -1,11 +1,11 @@
 import { spring, wrapAngle, type Radians, type Seconds } from '../math';
 import { planted, type Character, type Clip, type Joint, type Rig } from '../character';
-import { createPose, nlerpAt, sampleClip, type Pose } from '../pose';
+import { createPose, forward as fk, nlerpAt, sampleClip, type Pose } from '../pose';
 import type { AnimDrive, BodyFacts, BodySource } from './animator';
 import { BLEND_HALFLIFE } from './inertialize';
 import { LOCO, createMix, evalLoco, gaits, landFrom, nextLoco, type Gait, type Loco, type Play } from './locomotion';
 import type { MotionNeed, MotionRequest, MotionSourceFactory, Stance } from './motion';
-import { subtree } from './quat';
+import { fromTo, subtree, turnJoint } from './quat';
 
 /**
  * Layers 1 and 2 from Ram's baked clips. The capsule has moved; the source picks the frames that match it.
@@ -23,7 +23,9 @@ import { subtree } from './quat';
  *          not name plays at the move's own clock.
  *   upper  the upper clip's local rotations over the arms, hands, fingers and gear, and a share of the spine and
  *          chest, by weight. A held draw shows the aim sweep at the aim pitch, which follows the asked pitch on a
- *          critically damped spring so a step in aim never leaps.
+ *          critically damped spring so a step in aim never leaps. The legs' share of the spine and chest would bend
+ *          the aim, so while it is held the joint both arms hang from turns by the least rotation that lays the
+ *          line from the string hand to the bow hand where the sweep alone puts it.
  *
  * A new key on every discontinuity (a loco state, a stance, a move or upper instance, or a clip weight moving more
  * than KEY_STEP in one tick) hands the inertializer the change.
@@ -120,7 +122,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let bodyN = 0, upperN = 0;
   let halflife: Seconds = Infinity;
   let lastDt: Seconds = 1 / 60;
-  const scratch = createPose(J), up = createPose(J);
+  const scratch = createPose(J), up = createPose(J), shownModel = createPose(J), aimModel = createPose(J), turn = new Float32Array(4);
+  const { hand_R: string, hand_L: bow, upperarm_L: arm } = rig.roles;
+  const aim = string !== undefined && bow !== undefined && arm !== undefined ? { string, bow, root: rig.parent[arm] as Joint } : null;
 
   const add = (clip: Clip, time: Seconds, w: number, rate: number) => {
     if (w <= 1e-4) return;
@@ -340,6 +344,16 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       if (wj >= 1) for (let c = 0; c < 3; c += 1) out.pos[j * 3 + c] = up.pos[j * 3 + c]!;
       if (mask.gear[j]) for (let c = 0; c < 3; c += 1) out.scl[j * 3 + c] = up.scl[j * 3 + c]!;
     }
+    if (u.hold && u.clip.aimPitch && aim) aimTrue(out, aim);
+  }
+
+  /** Turns the arms' root so the string hand to bow hand line in `out` points where the aim sweep (in `up`) puts it. */
+  function aimTrue(out: Pose, a: { readonly string: Joint; readonly bow: Joint; readonly root: Joint }) {
+    fk(rig, out, shownModel);
+    fk(rig, up, aimModel);
+    const line = (m: Pose, k: number) => m.pos[a.bow * 3 + k]! - m.pos[a.string * 3 + k]!;
+    fromTo(line(shownModel, 0), line(shownModel, 1), line(shownModel, 2), line(aimModel, 0), line(aimModel, 1), line(aimModel, 2), turn, 0);
+    turnJoint(rig, a.root, turn, 0, out, shownModel);
   }
 }) satisfies MotionSourceFactory;
 
