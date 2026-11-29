@@ -3,6 +3,7 @@ import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
 import type { ArenaDef } from './combat/arena';
 import type { EncounterDef } from './combat/encounter';
+import { STORY_BODIES, type StoryPropKind } from '../world/chase/art';
 
 /**
  * A stage is one file in src/stages/ that default-exports `defineStage({...})`. The shell's glob finds it; its
@@ -49,7 +50,7 @@ export interface Scatter {
 }
 
 /** The prop kinds. render/renderer.ts gives each its art with `satisfies Record<PropKind, …>`, so a new kind fails the build until it has some. */
-export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post' | StoryPropKind;
 
 /** The collider each kind gets at scale 1, or null for foliage, which nothing collides with. */
 export const PROP_BODIES = {
@@ -58,6 +59,7 @@ export const PROP_BODIES = {
   post: { radius: 0.16, height: 1.8 },
   bush: null,
   grass: null,
+  ...STORY_BODIES,
 } as const satisfies Record<PropKind, { readonly radius: number; readonly height: number } | null>;
 
 /** Heights on a square grid centred on the origin: `res` samples a side, row-major by z then x, `size` metres a side. */
