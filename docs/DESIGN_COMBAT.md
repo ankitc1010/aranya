@@ -501,6 +501,8 @@ The skeleton changes four slice files without changing what runs:
 
 ### F1
 
+- **Cross-owner: `test/seam.test.ts`** (M1's file, approved by the coordinator on 2026-11-29). Its "every character in public/chars" block loaded every shipped model with Ram's clip needs, so the four `rk_*` models failed on Ram's required `bow_draw` and `bow_release`. It now loads `rk_*` with `FOE_CLIPS` from `combat/foe.ts` and every other model with Ram's needs.
+
 ### M1
 
 ## Budget
