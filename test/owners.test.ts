@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { rules, ruleOf } from '../tools/owners.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const OWNERS = ['P1', 'F1', 'M1', 'X1', 'shared', 'coordinator'];
+const OWNERS = ['P1', 'F1', 'M1', 'X1', 'X2', 'shared', 'coordinator'];
 
 describe('ownership', () => {
   it('every rule names a known owner, and the last rule is the catch-all', () => {
