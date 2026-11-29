@@ -183,9 +183,15 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     s = (H[:, [0, 2]] - H[0, [0, 2]]) @ u; w = max(1, round(smooth / DT)); sp = np.pad(s, w, mode='edge')
     s = np.array([sp[i:i + 2 * w + 1].mean() for i in range(len(s))]); s -= s[0]
     s += (float(np.hypot(*d)) - s[-1]) * np.linspace(0., 1., len(s))     # the root ends where the hips end, so the clip's hips end where they start
-    roots = [(H[0, 0] + u[0] * si, H[0, 2] + u[1] * si, f) for si in s]
-    poses = film_frames(body, R, H, roots, hands)
-    poses = [at(i * DT) for i in range(k0, lead_n)] + poses[max(0, lead_n - k0):]     # the authored lead stays the film's own pose
+    roots = np.array([(H[0, 0] + u[0] * si, H[0, 2] + u[1] * si) for si in s])
+    film = lambda: [at(i * DT) for i in range(k0, lead_n)] + film_frames(body, R, H, [(x, z, f) for x, z in roots], hands)[max(0, lead_n - k0):]
+    poses = film(); c, sn = math.cos(math.radians(f)), math.sin(math.radians(f))
+    for _ in range(2):              # the film's pelvis, not SOMA's hips joint, is what must end where it starts: carry the rest on the root
+        e = (np.array(poses[-1].pel)[[0, 2]] - np.array(poses[0].pel)[[0, 2]]) * RT.K / body.leg
+        if np.hypot(*e) < .003: break
+        roots = roots + np.outer(np.linspace(0., 1., len(roots)), [c * e[0] + sn * e[1], -sn * e[0] + c * e[1]]); poses = film()
+    d = roots[-1] - roots[0]; ang = math.degrees(math.atan2(d[0], d[1])) if np.hypot(*d) > .05 else ang
+    u = np.array([math.sin(math.radians(ang)), math.cos(math.radians(ang))]); s = (roots - roots[0]) @ u
     v = np.gradient(s) / DT * body.leg; n = len(poses)
     mark = lambda e: (ends[0] if e == 'lead' else ends[e[1] + 1]) - k0 if not isinstance(e, (int, float)) else e * mb.FPS - k0
     ev = {k: max(0., min(n - 1, mark(e))) / (n - 1) for k, e in (events or {}).items()}     # fractions of the clip, as cast.Motion.events are
