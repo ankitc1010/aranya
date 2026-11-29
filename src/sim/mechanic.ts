@@ -1,6 +1,8 @@
 import type { Radians, Seconds, Vec2, Vec3 } from './math';
 import type { Action, Strike } from './hero';
 import type { PropKind } from './stage';
+import type { Brain, Faction } from './combat/actor';
+import type { Kit } from './combat/moves';
 
 /**
  * A mechanic is one file in src/mechanics/ exporting `defineMechanic((opts) => ({ props, start }))`. A stage uses it
@@ -11,6 +13,12 @@ import type { PropKind } from './stage';
 export interface MechanicSpec {
   /** Props this mechanic places. Solid ones get colliders the hero's attacks can hit. */
   readonly props: readonly { readonly kind: PropKind; readonly at: Vec2; readonly yaw?: Radians; readonly scale?: number }[];
+  /**
+   * Actors this mechanic places when the stage starts: a gym's training targets. They are full actors (a capsule,
+   * hurtboxes on bones, vitals, reactions), so arrows, headshots and the kill cam work on them, with no demon code.
+   * Their brains are the mechanic's own. Ids are given by the world.
+   */
+  readonly actors?: readonly { readonly faction: Faction; readonly file: string; readonly kit: Kit<string>; readonly brain: Brain<string>; readonly at: Vec2; readonly yaw?: Radians }[];
   /** Called when the stage starts. The closure it returns over is the mechanic's state. */
   start(): MechanicRun;
 }

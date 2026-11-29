@@ -73,8 +73,10 @@ export interface ActorFrame {
   readonly yaw: Radians;
   readonly pose: Pose;
   readonly face: string;
-  /** The body move playing. */
+  /** The body move playing, or `loco`. */
   readonly move: string;
+  /** The upper-track move playing over it, or null. */
+  readonly upper: string | null;
   readonly health: number;
 }
 

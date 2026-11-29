@@ -72,7 +72,7 @@ function world(x: Setup): ResolveIn {
 const staff = ram.moves.staff.hits![0]!;
 const release = ram.moves.release.hits![0]!;
 const swing = (hit: HitSpec = staff): ActOut<string> => idle({
-  state: { body: null, upper: { move: 'staff', t: 0.12, instance: 41, dir: [0, 1], struck: [] }, buffered: null, ready: {}, nextInstance: 42 },
+  state: { body: null, upper: { move: 'staff', t: 0.12, instance: 41, dir: [0, 1], struck: [], speed: 0 }, buffered: null, ready: {}, nextInstance: 42 },
   live: [{ ref: { actor: -1 as ActorId, move: 'staff', instance: 41 }, hit, first: true }],
 });
 const loose = (aim: Vec3) => ({

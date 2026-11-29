@@ -132,6 +132,8 @@ export interface Running<M extends string> {
   readonly dir: Vec2;
   /** Hits of this instance already landed, by victim, so one swing hits each victim once. */
   readonly struck: readonly ActorId[];
+  /** The ground speed the stick asked for as it started: a lunge eases out to it, fixed for the whole move. */
+  readonly speed: number;
 }
 
 export interface ActState<M extends string> {
@@ -251,7 +253,7 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
 
   // 2 ends: a finished phase list, then `then`; past `free`, a pushed stick.
   const start = (m: M, dir: Vec2): Running<M> => {
-    const r: Running<M> = { move: m, t: 0, instance: nextInstance++, dir, struck: [] };
+    const r: Running<M> = { move: m, t: 0, instance: nextInstance++, dir, struck: [], speed: ctx.intent.move.speed };
     events.push({ kind: 'started', ref: ref(r), telegraph: def(m).telegraph ?? null });
     return r;
   };

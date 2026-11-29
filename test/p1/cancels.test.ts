@@ -36,7 +36,7 @@ const UP: Vitals = { health: 100, poise: 60, lastHit: -Infinity, state: { kind: 
 const vitalsFor = (row: Move | 'locomotion'): Vitals =>
   row === 'lastStand' ? { ...UP, health: 0, state: { kind: 'lastStand', by: 2 as never, until: 99 } } : row === 'death' ? { ...UP, health: 0, state: { kind: 'dead', at: 0 } } : UP;
 
-const run = (move: Move, t: number): Running<Move> => ({ move, t: t - DT, instance: 7, dir: [0, 1], struck: [] });
+const run = (move: Move, t: number): Running<Move> => ({ move, t: t - DT, instance: 7, dir: [0, 1], struck: [], speed: 0 });
 const isUpper = (m: Move | 'locomotion') => m !== 'locomotion' && ram.moves[m].track === 'upper';
 
 interface Setup {
