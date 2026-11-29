@@ -532,6 +532,13 @@ After F1's unit closed (the coordinator's handover, 2026-11-29):
 - **The frame gate's window is one set of numbers.** `test/f1/perf-window.mjs` holds the settle, the measured seconds and the hero's health for the run; `perf.mjs` and its Node replay both read it, so the ticks the replay checks are the ticks the browser measured. The run's hero gets 100000 health (`?probe&heroHealth=`, a measurement-only switch), because a passive hero downed mid-window put the world in last-stand slow motion and the demons stopped pressing him, which is not eight demons fighting.
 - **Balance is judged on the real pose.** Since the world poses Ram through M1's source, his idle holds the bow where demon hits land more on his torso than they did on P1.0's clip bridge: a passive Ram fell at tick 337 on the horde stage, against 468 before.
 
+The driver's findings (P1, 2026-11-29), each traced to where it starts:
+
+- **Letting go of Aim while running snapped the chest.** The aim layer took the bow's axis off only while aiming, so the term vanished the tick Aim was let go while the aim's weight was still near 1: the chest turned 3.2 degrees in a tick against 0.25 of natural motion. The layer now keeps the last measured axis and fades it with the weight; a release while running in eight directions has a worst pose-jump ratio of 0.54 to 0.96.
+- **Arrows that missed at 12 m were the driver's aim.** Hits and misses split by yaw error, not by a run before the volley: at 12 m a degree is about the torso's radius, and assist only bends a moving drag. The driver now fine-aims, and the hook's `state()` gives `hud.reticle` and `view.yaw` for it.
+- **The replay builds the drive's own stage** (`ARANYA_STAGE`, with every model the stage names). A gym drive replayed on the clearing diverged; on the gym, Node matches the browser to 15 digits, and `ARANYA_TICKS=a-b` prints those ticks.
+- **Two gate misses are past P1's seam.** The pose-jump worst (6.1) is the hips turning a smooth 8 degrees about four ticks after a stop, at speed 0 with the stick centred, no lean, no aim and the facing still, so the motion request is constant (M1's source). The loco foot-slide worst (5.2 cm) is the in-place reversal after a cover leave, the case M3 is fixing.
+
 ### F1
 
 - **Cross-owner: `test/seam.test.ts`** (M1's file, approved by the coordinator on 2026-11-29). Its "every character in public/chars" block loaded every shipped model with Ram's clip needs, so the four `rk_*` models failed on Ram's required `bow_draw` and `bow_release`. It now loads `rk_*` with `FOE_CLIPS` from `combat/foe.ts` and every other model with Ram's needs.
