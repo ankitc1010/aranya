@@ -9,5 +9,5 @@ ID = 'rk_brute'
 def spec():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'motion'))
     import attacks as AT
-    fig, rows = AT.ROWS[ID]; s = CA.soldier('chars.rakshasa.HULK', fig, CA.CHOP, rhand='grip')
+    fig, rows = AT.rows(ID); s = CA.soldier('chars.rakshasa.HULK', fig, CA.CHOP, rhand='grip')
     return {**s, 'motions': s['motions'] + [AT.motion(r, fig) for r in rows], 'fit': [m.name for m in s['motions']]}

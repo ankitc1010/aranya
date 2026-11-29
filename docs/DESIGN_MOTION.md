@@ -185,42 +185,62 @@ Layers 1 and 2 of D1's pose stack come from `createClipSource` in `src/sim/anim/
 
 ## The demons' attacks
 
-F1 writes each attack's motion need into the category files in `src/foes/`. That table drives this pipeline. `bake/motion/attacks.py` turns one attack row into a clip on the soldier's own rig.
+F1 writes each attack into the category files in `src/foes/`: its `windup`, `active` and `recover` seconds, and key poses in words at (phase, u), often with film-rig numbers. That table drives this pipeline. `bake/motion/attacks.py` turns one row into a clip on the soldier's own rig, and the rows are in `bake/motion/rows_<id>.py`.
 
 - **A row** (`Attack`) has:
-  - a name;
-  - one line of what a player sees;
-  - the start pose, the soldier's guard;
-  - the phases in order;
-  - the hit phase;
-  - a direction and a face.
-- **A phase** (`Phase`) has:
-  - a name;
-  - seconds;
-  - the key pose it ends on, authored on the film's rig in the figure frame where the phase ends;
-  - metres the root moves;
-  - an easing: `smooth`, `in`, `out` or `linear`.
-- **How a phase becomes motion.**
-  - A phase shorter than MotionBricks' shortest generation (0.6 s) is authored: the previous pose eased into the key pose. A blow that lands at full speed is an `in` phase followed by `linear` ones.
-  - A longer phase is generated from the last four 30 Hz frames toward its key pose and retargeted. It lasts the nearest length the model makes (steps of 4/30 s).
-  - The root moves along a smoothstep over each phase, and the feet are planted on it.
-- **What the sidecar gets.** Its events are each phase's start plus `hit`, the end of the hit phase. The skin weights stay fitted on the soldier's five archive clips.
+  - the soldier's guard as the start pose;
+  - F1's three phases with F1's seconds;
+  - in each phase, `Key`s authored on the film's rig at fraction u of the phase, each with an easing (`smooth`, `in`, `out`, `linear`) and how far the root moves;
+  - the hit at (phase, u), the start of active by default;
+  - a direction, and optionally a spin (degrees the root turns over active).
+- **How a segment becomes motion.**
+  - A segment between keys shorter than MotionBricks' shortest generation (0.6 s) is authored: the previous pose eased into the key.
+  - A longer one is generated toward the key and retargeted. It comes in steps of 4/30 s, so the keys after it land a little off F1's seconds.
+  - The root moves along a smoothstep over each segment, and the feet are planted on it. A foot only steps where a key lifts it.
+- **What the sidecar gets.** Its events are exactly `windup`, `active`, `recover` and `hit`, read off the clip's real times. The runtime should read them, not F1's nominal seconds. The soldier's five archive clips stay byte-identical, and the skin weights stay fitted on them.
+- **The tools.**
+  - `bake/motion/attacks.py <id> <attack>` draws a row's key poses with the film engine.
+  - `foe_check.py <id>` prints each soldier's table and checks it.
+  - `foe_strips.py <id>` writes `docs/motion/<id>_attacks.jpg`.
 
 **Adding the next attack.**
 
-1. Write its key poses in `attacks.py`. `weapon(c, fingers)` turns the weapon hand so the club, spear or sword points along `c`.
-2. Look at them with `bake/motion/attacks.py <soldier> <name>` (a contact sheet from the film engine).
-3. Add the row to `ROWS`.
-4. Rebake the soldier.
+1. Copy a row in `rows_<id>.py`. `weapon(c, fingers)` turns the weapon hand so the club, spear or sword points along `c`.
+2. Look at the key poses.
+3. Rebake the soldier.
+4. Run `foe_check.py`.
 
-**The worked example is the brute's `slam`** (2.02 s, planted slide 1.05 cm):
+All twenty are baked, five per soldier. Seconds are measured from the sidecars:
 
-| Phase | Seconds | Made by |
-| --- | --- | --- |
-| windup | 0.70 | MotionBricks: the club goes up behind his head and the front knee lifts |
-| swing | 0.07 | authored, `in` |
-| strike | 0.08 | authored, `linear`, into the ground in front of him (`hit` at its end, 0.85 s) |
-| impact | 0.20 | authored hold |
-| gather | 0.20 | authored |
-| step | 0.20 | authored |
-| recover | 0.60 | MotionBricks back to his guard |
+| Soldier | Attack | Clip s | Active from | Recover from | Planted slide cm |
+| --- | --- | --- | --- | --- | --- |
+| rk_brute | slam | 1.87 | 0.85 | 0.95 | 0.0 |
+| | sweep | 1.30 | 0.50 | 0.70 | 0.0 |
+| | charge | 2.47 | 0.73 | 1.67 | 2.35 (a run; the capsule carries the 10 m) |
+| | grab | 1.68 | 0.54 | 0.69 | 0.0 |
+| | stamp | 1.43 | 0.60 | 0.72 | 1.41 |
+| rk_sword | slash | 1.05 | 0.35 | 0.64 | 0.0 |
+| | stab | 1.13 | 0.45 | 0.65 | 0.0 |
+| | spin | 1.75 | 0.55 | 1.15 | 0.03 |
+| | cleave | 1.70 | 0.80 | 0.90 | 0.0 |
+| | leap | 1.83 | 0.54 | 1.13 | 0.58 |
+| rk_spear | thrust | 0.95 | 0.39 | 0.51 | 0.0 |
+| | lunge | 1.55 | 0.54 | 0.85 | 0.02 |
+| | sweep | 1.40 | 0.54 | 0.80 | 0.01 |
+| | throw | 1.70 | 0.73 | 0.78 | 1.08 |
+| | vault_strike | 1.90 | 0.65 | 1.20 | 1.08 |
+| rk_archer | aimed_shot | 1.22 | 0.72 | 0.77 | 0.0 |
+| | volley | 1.77 | 1.02 | 1.07 | 0.66 |
+| | fire_arrow | 1.35 | 0.80 | 0.85 | 0.0 |
+| | pin_shot | 2.05 | 1.20 | 1.25 | 0.56 |
+| | kick | 0.88 | 0.36 | 0.48 | 0.0 |
+
+The fast parts of an attack are authored; MotionBricks makes the slower windups and recoveries (the stamp's, leap's, throw's and vault strike's recoveries, and the volley's draw).
+
+Each figure's stills are `docs/motion/<id>_attacks.jpg`. Some need another pass:
+
+- The brute's sweep through-pose hides the club from the side.
+- The archer's `pin_shot` kneel reads as a deep lunge.
+- His `kick` leans back hard.
+- The spear's vault-strike pole angle is a reading of F1's words.
+- The volley's active phase starts at 1.02 s, against F1's 1.10, because its 0.7 s generated draw rounds to the model's steps.

@@ -1,6 +1,6 @@
 import type { Seconds, Vec3 } from '../math';
-import type { ActorId, Body, Faction, HurtZone, Vitals } from './actor';
-import type { ActOut, HitSpec, MoveRef, Reaction } from './moves';
+import type { ActorId, Body, BoneRole, Faction, HurtZone, Intent, Vitals } from './actor';
+import type { ActOut, HitSpec, Kit, MoveRef, Reaction } from './moves';
 import type { CombatSpace } from './space';
 
 /**
@@ -63,16 +63,26 @@ export interface PlacedHurtbox {
 export interface ResolveIn {
   readonly time: Seconds;
   readonly dt: Seconds;
-  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string> }[];
+  /**
+   * `kit` gives the vitals' limits, poise regen and whether this actor goes down into a last stand; `intent` gives
+   * where a missile aims (the hero's aim point, a demon's target).
+   */
+  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string> }[];
   readonly hurtboxes: readonly PlacedHurtbox[];
   readonly projectiles: readonly Projectile[];
   readonly space: CombatSpace;
+  /** A point in a bone's own space, in the world, from this tick's final pose or last tick's: blades sweep between them, missiles spawn at now. */
+  bone(actor: ActorId, bone: BoneRole, local: Vec3, when: 'now' | 'last'): Vec3;
+  /** The demon whose death ends the encounter, which the kill cam watches; null without one. */
+  readonly last: ActorId | null;
 }
 
 export interface ResolveOut {
   readonly vitals: ReadonlyMap<ActorId, Vitals>;
   readonly projectiles: readonly Projectile[];
   readonly hits: readonly Hit[];
+  /** Hits that met a victim inside its iframes: the perfect dodges the meter rewards. */
+  readonly dodges: readonly { readonly by: MoveRef; readonly to: ActorId }[];
   /** A projectile that will land a lethal hit on the encounter's last demon within KILLCAM_LEAD. */
   readonly finishing: { readonly projectile: number; readonly victim: ActorId; readonly eta: Seconds } | null;
 }
