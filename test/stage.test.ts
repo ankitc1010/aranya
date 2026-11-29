@@ -74,6 +74,13 @@ describe('the forest near Panchavati', () => {
     expect(places.filter(([x, z]) => onBlock(x, z, 0.8) || Math.abs(x) > 48 || Math.abs(z) > 48)).toEqual([]);
   });
 
+  it('stands every block on flat ground at y 0, the base its Box names', () => {
+    for (const b of arena.blocks) for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]] as const) {
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), hx = (b.size[0] / 2) * dx, hz = (b.size[2] / 2) * dz;
+      expect(Math.abs(heightAt(ground, b.at[0] + hx * c + hz * s, b.at[2] - hx * s + hz * c) - b.at[1])).toBeLessThan(0.02);
+    }
+  });
+
   it('is level across the path', () => {
     const path = panchavati.path;
     for (let i = 0; i + 1 < path.length; i += 1) {

@@ -18,6 +18,14 @@ const BOULDERS = [boulder(-9, -2, 0.4), boulder(11, 14, 0.8)];
 const LOW_RUINS = [ruin(-7, 6, [5, 1.1, 0.6], 0.1), ruin(6, 6.5, [4, 1.1, 0.6], -0.15), ruin(-6, 24, [0.6, 1.2, 5], 0), ruin(6.5, 23.5, [0.6, 1.1, 4], 0.1)];
 const HIGH_WALLS = [wall(-0.5, 7, [4.5, 2.4, 0.7], -0.05), wall(0, 28, [10, 2.6, 0.7], 0)];
 
+/** The ashram's clearing is flat ground, so every block stands at y 0; the forest's hills rise around it. */
+const CLEARING = [0, 8] as const;
+const FOREST = hills({ amp: 1.4, scale: 26, seed: 23 });
+const ramp = (d: number) => {
+  const t = Math.max(0, Math.min(1, (d - 22) / 12));
+  return t * t * (3 - 2 * t);
+};
+
 /**
  * The forest near Panchavati at dusk: rakshasas hold the ruined ashram across the clearing. Four waves, a checkpoint after
  * the second and the third. The last wave comes round the ashram's back wall while two of the third may still stand, so up
@@ -27,7 +35,7 @@ export default defineStage({
   hero: ram,
   light: 'dusk',
   seed: 23,
-  ground: { size: 100, height: hills({ amp: 1.4, scale: 26, seed: 23 }), pathWidth: 1.8 },
+  ground: { size: 100, height: (x, z) => FOREST(x, z) * ramp(Math.hypot(x - CLEARING[0], z - CLEARING[1])), pathWidth: 1.8 },
   path: [[0, -46], [0, -28], [2, -14], [3, 0], [3, 7], [1, 16], [0, 22], [0, 26]],
   spawn: { at: [0, -28], yaw: 0 },
   scatter: [
