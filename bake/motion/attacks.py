@@ -71,6 +71,8 @@ class Attack:
     feet: Callable = None          # footwork in the ground frame: (seconds, root metres along dir, root yaw degrees) -> Pose fields; None: the keys' feet
     plant: bool = True             # False: a move whose feet leave the ground or skid (its speed is then measured from the touching feet)
     root: Callable = None          # metres the root has moved along dir by clip seconds (a hero's drive law); None: each key's `move` on a smoothstep
+    measure: bool = False          # an unplanted clip's speed is measured from its touching feet, as the film's falls are (a hero's); False: the root's
+    mix: Callable = None           # (a, b, t) -> Pose between two keys on an authored segment; None: Pose.mix
 
 
 def weapon(c, fingers):
@@ -115,7 +117,8 @@ def motion(row, fig):
     nom, act, gen, prev, stepped = [0.], [0.], [], 0., False
     for tn, k in keys:
         if tn - prev < GEN_MIN:
-            d = round((tn - prev) * 60) / 60; f = (lambda a_, b, e: lambda x: a_.mix(b, e(x)))(end, k.pose, EASE[k.ease]); gen.append(False)
+            d = round((tn - prev) * 60) / 60; gen.append(False)
+            f = (lambda a_, b, e: lambda x: row.mix(a_, b, e(x)) if row.mix else a_.mix(b, e(x)))(end, k.pose, EASE[k.ease])
         else:
             ctx = [RT.soma_of(body, pose_at(t - (3 - i) * MV.DT), root(root_at(t - (3 - i) * MV.DT))) for i in range(4)]
             c = MV.generate(ctx, [mb.Slot(pose=RT.soma_of(body, k.pose, root(s + k.move)))], MV.tokens_for(tn - prev))
@@ -130,10 +133,11 @@ def motion(row, fig):
     if row.root is not None: speed = lambda x: (row.root(min(T, x * T + 1e-3)) - row.root(max(0., x * T - 1e-3))) / (min(T, x * T + 1e-3) - max(0., x * T - 1e-3))
     note = row.does + '; ' + ', '.join(f'{ph.name} {ev[ph.name]:.2f}-{(ev[row.phases[i + 1].name] if i < last else T):.2f} s' for i, ph in enumerate(row.phases))
     note += f'; {sum(not g for g in gen)} segments authored, {sum(gen)} MotionBricks' + (f'; {row.carried}' if row.carried else '')
-    a, b = row.turn; t0, t1 = ev[a], (ev[b] if b else T)
+    t0, t1 = (ev[row.turn[0]], ev[row.turn[1]] if row.turn[1] else T) if row.spin else (0., T)
     yaw = (lambda x: row.spin * CA.smooth01((x * T - t0) / (t1 - t0))) if row.spin else None
     stepped = row.feet is not None
-    m = CA.Motion(row.name, lambda x: pose_at(x * T), T, plant=row.plant and not row.spin, speed=speed, yaw=yaw, dir=row.dir, face=row.face, note=note,
+    planted = row.plant and not row.spin
+    m = CA.Motion(row.name, lambda x: pose_at(x * T), T, plant=planted, speed=None if row.measure and not planted else speed, yaw=yaw, dir=row.dir, face=row.face, note=note,
                   source='motionbricks' if any(gen) else 'authored', events={**{k: round(v / T, 4) for k, v in {**ev, **hit}.items()}})
     m.speed_of = None; return m
 

@@ -131,7 +131,7 @@ def build(cid, spec):
     V, F, info = surface(probe, U0, tx, spec['tris'], *([spec['region']] if 'region' in spec else []))
     rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
-    fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] if m.name in spec.get('fit', [m.name]) for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
+    fit = [fig_uniforms(fig, m.at(u)) for m in spec.get('fitMotions', spec['motions']) if m.name in spec.get('fit', [m.name]) for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
     part = probe.dist(U0, V, tx)[1]; own = np.where(np.isin(np.round(part), spec['rigidParts']), part, np.nan) if 'rigidParts' in spec else None
     w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO, own=own)
     S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)

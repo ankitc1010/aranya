@@ -138,16 +138,18 @@ START_F = lambda t: 1 - (1 - t) ** 2
 STOP_F = lambda t: (1 - t) ** 2
 
 
-def run_start(rest=None):
+def run_start(rest=None, stride=_stride_pose, period=RUN_T, lean0=16, ph0=START_PH):
+    """stride(f, ph, lean): the run's pose at speed fraction f, run phase ph and lean; period: the run cycle's; lean0: the run's lean;
+    ph0: the run phase the start pushes off from (another hero's run)"""
     rest = rest or idle(0)
 
     def at(t):
-        f = START_F(t); ph = START_PH + _phase(START_F, t) * START_S / RUN_T
-        lean = 16 + 14 * math.sin(math.pi * min(1, t / .8))             # leans hard into the first strides, settles to the run's 16
-        p = _stride_pose(f, ph, lean); dip = .35 * math.sin(math.pi * min(1, t / .3))
+        f = START_F(t); ph = ph0 + _phase(START_F, t) * START_S / period
+        lean = lean0 + 14 * math.sin(math.pi * min(1, t / .8))           # leans hard into the first strides, settles to the run's
+        p = stride(f, ph, lean); dip = .35 * math.sin(math.pi * min(1, t / .3))
         p = p.set(pel=(p.pel[0], p.pel[1] - dip, p.pel[2]))
         return rest.mix(p, smooth01(t / .3))
-    ph_end = (START_PH + _phase(START_F, 1.) * START_S / RUN_T) % 1
+    ph_end = (ph0 + _phase(START_F, 1.) * START_S / period) % 1
     return Motion('run_start', at, START_S, plant=True, speed=START_F, source='authored', link=dict(exitClip='run', exitPhase=round(ph_end, 4)),
                   note="idle (CONTRA) into lau.poses.run: speed eases out to the run's in .5 s, cadence from half to full, stride grows, a pelvis dip to push off and a lean that overshoots; feet planted")
 
@@ -155,19 +157,19 @@ def run_start(rest=None):
 STOP_PH = .0
 
 
-def run_stop(rest=None):
+def run_stop(rest=None, stride=_stride_pose, period=RUN_T, lean0=16):
     rest = rest or idle(0)
 
     def at(t):
-        f = STOP_F(t); ph = STOP_PH + _phase(STOP_F, t) * STOP_S / RUN_T
-        lean = 16 - 26 * math.sin(math.pi * min(1, t / .75)) + 4 * math.sin(math.pi * max(0, (t - .6) / .4))   # brakes leaning back, settles forward
-        p = _stride_pose(f, ph, lean).mix(rest, smooth01((t - .35) / .65))
+        f = STOP_F(t); ph = STOP_PH + _phase(STOP_F, t) * STOP_S / period
+        lean = lean0 - 26 * math.sin(math.pi * min(1, t / .75)) + 4 * math.sin(math.pi * max(0, (t - .6) / .4))   # brakes leaning back, settles forward
+        p = stride(f, ph, lean).mix(rest, smooth01((t - .35) / .65))
         if GATHER[0] < t < GATHER[1]:                    # the trailing foot steps up into the idle stance
             k = rear(); v = getattr(p, k); p = p.set(**{k: (v[0], v[1] + .9 * math.sin(math.pi * (t - GATHER[0]) / (GATHER[1] - GATHER[0])), v[2])})
         return p
 
     def rear():
-        a = _stride_pose(STOP_F(GATHER[0]), STOP_PH + _phase(STOP_F, GATHER[0]) * STOP_S / RUN_T, 0)
+        a = stride(STOP_F(GATHER[0]), STOP_PH + _phase(STOP_F, GATHER[0]) * STOP_S / period, 0)
         return 'lf' if a.lf[2] < a.rf[2] else 'rf'
     return Motion('run_stop', at, STOP_S, plant=True, speed=STOP_F, source='authored', link=dict(entryClip='run', entryPhase=STOP_PH),
                   note="lau.poses.run decelerating to idle (CONTRA) in .6 s: stride shortens, the body leans back to brake and settles forward, the trailing foot steps up into the stance; feet planted")

@@ -18,17 +18,20 @@ VIEWS = dict(q=-50, side=-90, front=0, back=180, rq=50)   # degrees the camera s
 
 
 def frames(c, n=5):
+    """a loop's four even steps; a one-shot's phase starts and phase middles, thinned to n by dropping whichever inner frame is closest to
+    its neighbours, but never the blow (the middle of an active phase)"""
     T = c['seconds']
     if c['loop']: return [(T * i / 4, '') for i in range(4)]
-    ev = sorted({round(v, 4): k for k, v in (c.get('events') or {}).items() if k not in ('hit', 'release', 'loose')}.items())
-    ts = {0.: ev[0][1] if ev and ev[0][0] == 0 else ''}
-    for t, k in ev: ts[t] = k
-    ts.setdefault(round(T, 4), 'end')
-    while len(ts) < 4:
-        a = sorted(ts); i = int(np.argmax(np.diff(a))); ts[round((a[i] + a[i + 1]) / 2, 4)] = ''
+    ev = sorted((round(v, 4), k) for k, v in (c.get('events') or {}).items() if k not in ('hit', 'release', 'loose'))
+    ts = {0.: ''}
+    for (a, k), (b, _) in zip(ev, ev[1:] + [(round(T, 4), 'end')]):
+        ts[a] = k
+        if b - a > 2 / 60: ts[round((a + b) / 2, 4)] = 'blow' if k == 'active' else ts.get(round((a + b) / 2, 4), '')
+    ts[round(T, 4)] = 'end'
     keep = sorted(ts)
     while len(keep) > n:
-        d = np.diff(keep); i = int(np.argmin(d[:-1] + d[1:])) + 1; keep.pop(i)
+        d = np.diff(keep); score = d[:-1] + d[1:]; score[[ts[t] == 'blow' for t in keep[1:-1]]] = np.inf
+        keep.pop(int(np.argmin(score)) + 1)
     return [(t, ts[t]) for t in keep]
 
 
