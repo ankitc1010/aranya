@@ -997,6 +997,1191 @@
    "rootSpeed": 0.0,
    "stride": null,
    "maxPlantedSlideCm": 0.0
+  },
+  "strafe_walk_f": {
+   "seconds": 1.0667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at 0 deg, loop frames 49..81 of 121 (residual 11.82)",
+   "frames": 65,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1667
+      ],
+      [
+       0.85,
+       0.8667
+      ],
+      [
+       0.9,
+       1.0667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.3667,
+       0.7
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.3168,
+   "stride": 1.4046,
+   "maxPlantedSlideCm": 0.14
+  },
+  "strafe_walk_fl": {
+   "seconds": 1.1333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at 45 deg, loop frames 54..88 of 121 (residual 8.91)",
+   "frames": 69,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.1833,
+       0.8333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.2167
+      ],
+      [
+       0.75,
+       1.1333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.2262,
+   "stride": 1.3897,
+   "maxPlantedSlideCm": 0.3,
+   "rootDirDeg": 45.0
+  },
+  "strafe_walk_l": {
+   "seconds": 0.9667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at 90 deg, loop frames 76..105 of 121 (residual 21.22)",
+   "frames": 59,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.2667,
+       0.7833
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.2
+      ],
+      [
+       0.8,
+       0.9667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.2283,
+   "stride": 1.1874,
+   "maxPlantedSlideCm": 0.54,
+   "rootDirDeg": 90.0
+  },
+  "strafe_walk_bl": {
+   "seconds": 1.0333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at 135 deg, loop frames 65..96 of 121 (residual 12.76)",
+   "frames": 63,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.6,
+       1.0333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.1167,
+       0.6667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.1424,
+   "stride": 1.1804,
+   "maxPlantedSlideCm": 0.49,
+   "rootDirDeg": 135.0
+  },
+  "strafe_walk_b": {
+   "seconds": 0.8,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at 180 deg, loop frames 56..80 of 121 (residual 6.02)",
+   "frames": 49,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3667
+      ],
+      [
+       0.7167,
+       0.8
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.3,
+       0.7833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.1818,
+   "stride": 0.9454,
+   "maxPlantedSlideCm": 0.23,
+   "rootDirDeg": 180.0
+  },
+  "strafe_walk_br": {
+   "seconds": 0.9667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at -135 deg, loop frames 52..81 of 121 (residual 16.45)",
+   "frames": 59,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.1333
+      ],
+      [
+       0.55,
+       0.9667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0167,
+       0.5667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0762,
+   "stride": 1.0403,
+   "maxPlantedSlideCm": 0.61,
+   "rootDirDeg": -135.0
+  },
+  "strafe_walk_r": {
+   "seconds": 0.9333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at -90 deg, loop frames 84..112 of 121 (residual 14.31)",
+   "frames": 57,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.0667
+      ],
+      [
+       0.5333,
+       0.9333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.05,
+       0.55
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.2002,
+   "stride": 1.1202,
+   "maxPlantedSlideCm": 0.91,
+   "rootDirDeg": -90.0
+  },
+  "strafe_walk_fr": {
+   "seconds": 1.0667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a walk, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 1.40 m/s at -45 deg, loop frames 68..100 of 121 (residual 6.81)",
+   "frames": 65,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.1,
+       0.4667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.2333
+      ],
+      [
+       0.6333,
+       0.6333
+      ],
+      [
+       0.6833,
+       1.0667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.2757,
+   "stride": 1.3607,
+   "maxPlantedSlideCm": 0.22,
+   "rootDirDeg": -45.0
+  },
+  "strafe_run_f": {
+   "seconds": 0.8,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at 0 deg, loop frames 66..90 of 121 (residual 5.25)",
+   "frames": 49,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.3333,
+       0.5667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1667
+      ],
+      [
+       0.75,
+       0.8
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.8245,
+   "stride": 2.2596,
+   "maxPlantedSlideCm": 0.12
+  },
+  "strafe_run_fl": {
+   "seconds": 0.7,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at 45 deg, loop frames 54..75 of 121 (residual 8.80)",
+   "frames": 43,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.15
+      ],
+      [
+       0.6167,
+       0.7
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.25,
+       0.5333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.7558,
+   "stride": 1.9291,
+   "maxPlantedSlideCm": 0.32,
+   "rootDirDeg": 45.0
+  },
+  "strafe_run_l": {
+   "seconds": 0.6,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at 90 deg, loop frames 77..95 of 121 (residual 13.96)",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.1833,
+       0.3833
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0667
+      ],
+      [
+       0.45,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.7897,
+   "stride": 1.6738,
+   "maxPlantedSlideCm": 0.18,
+   "rootDirDeg": 90.0
+  },
+  "strafe_run_bl": {
+   "seconds": 0.6,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at 135 deg, loop frames 72..90 of 121 (residual 9.30)",
+   "frames": 37,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.2667,
+       0.4333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1667
+      ],
+      [
+       0.5833,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.8227,
+   "stride": 1.6936,
+   "maxPlantedSlideCm": 0.11,
+   "rootDirDeg": 135.0
+  },
+  "strafe_run_b": {
+   "seconds": 0.5667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at 180 deg, loop frames 87..104 of 121 (residual 12.25)",
+   "frames": 35,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.0167
+      ],
+      [
+       0.4333,
+       0.5667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.15,
+       0.3333
+      ],
+      [
+       0.3833,
+       0.3833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.8642,
+   "stride": 1.623,
+   "maxPlantedSlideCm": 0.16,
+   "rootDirDeg": 180.0
+  },
+  "strafe_run_br": {
+   "seconds": 0.6333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at -135 deg, loop frames 46..65 of 121 (residual 19.46)",
+   "frames": 39,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.1833,
+       0.4167
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0667
+      ],
+      [
+       0.5333,
+       0.6333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.9614,
+   "stride": 1.8756,
+   "maxPlantedSlideCm": 0.29,
+   "rootDirDeg": -135.0
+  },
+  "strafe_run_r": {
+   "seconds": 0.6333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at -90 deg, loop frames 88..107 of 121 (residual 14.12)",
+   "frames": 39,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.3167,
+       0.4333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.4833,
+       0.6167
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.5828,
+   "stride": 1.6358,
+   "maxPlantedSlideCm": 0.26,
+   "rootDirDeg": -90.0
+  },
+  "strafe_run_fr": {
+   "seconds": 0.7,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "strafe at a run, facing forward, from idle: MotionBricks steered by root-only targets; MotionBricks steady 3.00 m/s at -45 deg, loop frames 77..98 of 121 (residual 9.62)",
+   "frames": 43,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0333,
+       0.0667
+      ],
+      [
+       0.1,
+       0.1
+      ],
+      [
+       0.1833,
+       0.4333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1167
+      ],
+      [
+       0.4333,
+       0.4333
+      ],
+      [
+       0.55,
+       0.7
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.7804,
+   "stride": 1.9463,
+   "maxPlantedSlideCm": 0.18,
+   "rootDirDeg": -45.0
+  },
+  "crouch_f": {
+   "seconds": 1.0667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at 0 deg, loop frames 54..86 of 121 (residual 24.42)",
+   "frames": 65,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3167
+      ],
+      [
+       0.8,
+       0.8
+      ],
+      [
+       0.85,
+       1.0667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.2667,
+       0.7667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.1696,
+   "stride": 1.2476,
+   "maxPlantedSlideCm": 0.19
+  },
+  "crouch_fl": {
+   "seconds": 1.2667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at 45 deg, loop frames 70..108 of 121 (residual 34.45)",
+   "frames": 77,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.0667
+      ],
+      [
+       0.6,
+       1.2667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.1667,
+       0.3167
+      ],
+      [
+       0.55,
+       0.8
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0516,
+   "stride": 1.332,
+   "maxPlantedSlideCm": 0.4,
+   "rootDirDeg": 45.0
+  },
+  "crouch_l": {
+   "seconds": 1.1667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at 90 deg, loop frames 67..102 of 121 (residual 22.22)",
+   "frames": 71,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.2
+      ],
+      [
+       0.75,
+       1.1667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.2167,
+       0.8833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0719,
+   "stride": 1.2506,
+   "maxPlantedSlideCm": 0.3,
+   "rootDirDeg": 90.0
+  },
+  "crouch_bl": {
+   "seconds": 1.0333,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at 135 deg, loop frames 44..75 of 121 (residual 13.94)",
+   "frames": 63,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.05
+      ],
+      [
+       0.4667,
+       1.0333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.2,
+       0.35
+      ],
+      [
+       0.5333,
+       0.6167
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.031,
+   "stride": 1.0654,
+   "maxPlantedSlideCm": 0.64,
+   "rootDirDeg": 135.0
+  },
+  "crouch_b": {
+   "seconds": 0.9,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at 180 deg, loop frames 90..117 of 121 (residual 15.07)",
+   "frames": 55,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0667,
+       0.4833
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0333
+      ],
+      [
+       0.5333,
+       0.9
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.2317,
+   "stride": 1.1085,
+   "maxPlantedSlideCm": 0.11,
+   "rootDirDeg": 180.0
+  },
+  "crouch_br": {
+   "seconds": 1.1,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at -135 deg, loop frames 66..99 of 121 (residual 17.17)",
+   "frames": 67,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0667,
+       0.8167
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.0167
+      ],
+      [
+       0.6667,
+       0.9667
+      ],
+      [
+       1.0667,
+       1.1
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0412,
+   "stride": 1.1454,
+   "maxPlantedSlideCm": 0.27,
+   "rootDirDeg": -135.0
+  },
+  "crouch_r": {
+   "seconds": 1.2,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at -90 deg, loop frames 60..96 of 121 (residual 10.33)",
+   "frames": 73,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.5167,
+       1.2
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.1833
+      ],
+      [
+       0.9667,
+       1.2
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.8798,
+   "stride": 1.0558,
+   "maxPlantedSlideCm": 0.56,
+   "rootDirDeg": -90.0
+  },
+  "crouch_fr": {
+   "seconds": 1.0667,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouch walk, facing forward: every target carries the authored crouch body along the velocity; MotionBricks steady 1.20 m/s at -45 deg, loop frames 68..100 of 121 (residual 23.01)",
+   "frames": 65,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.15
+      ],
+      [
+       0.5,
+       0.5
+      ],
+      [
+       0.5667,
+       1.0667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.45
+      ],
+      [
+       0.9833,
+       1.0667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 1.0609,
+   "stride": 1.1317,
+   "maxPlantedSlideCm": 0.12,
+   "rootDirDeg": -45.0
+  },
+  "crouch_idle": {
+   "seconds": 0.8,
+   "loop": true,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "crouched and still, breathing: the authored crouch held as the target; MotionBricks steady 0.00 m/s at 0 deg, loop frames 77..101 of 121 (residual 10.17)",
+   "frames": 49,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.8
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 2.77
   }
  },
  "material": {
@@ -1185,8 +2370,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 1677028,
-  "unpackedBytes": 3207804,
+  "glbBytes": 2114648,
+  "unpackedBytes": 4950412,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555874,
   "grid": [
