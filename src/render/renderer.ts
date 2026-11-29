@@ -37,6 +37,8 @@ export interface Renderer {
   /** Off (the default) draws every frame at the full pixel ratio; on lets late frames lower it (resolution.ts). */
   setDynamicResolution(on: boolean): void;
   stats(): RenderStats;
+  /** The story's actors and effects join this scene (S2's src/render/story-cast.ts). */
+  readonly scene: THREE.Scene;
 }
 
 export interface RenderStats {
@@ -262,6 +264,7 @@ export async function createRenderer(
   };
 
   const r: Renderer = {
+    scene,
     draw(frames, alpha, cues) {
       const now = performance.now();
       if (dynamic && lastDraw >= 0) {
