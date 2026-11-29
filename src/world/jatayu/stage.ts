@@ -5,7 +5,7 @@ import { defineArena, type Box } from '../../sim/combat/arena';
 import ram from '../../heroes/ram';
 import laxman from '../../heroes/laxman';
 import { BLAZE_DEPTH, EMBER_DEPTH } from '../chase/art';
-import { dressing } from '../chase/dress';
+import { dressing, rockRing } from '../chase/dress';
 import { rain } from '../vow/rain';
 import { probe } from '../chase/probe';
 
@@ -47,7 +47,7 @@ const smooth = (a: number, b: number, x: number) => {
 /** A burnt clearing in the forest, a little higher toward its rim, and too steep to leave at the edge. */
 function height(x: number, z: number): number {
   const fromCentre = Math.hypot(x - 2, z - 2);
-  return LAND(x, z) * smooth(22, 36, fromCentre) + 9 * smooth(SIZE / 2 - 7, SIZE / 2 - 1, Math.max(Math.abs(x), Math.abs(z)));
+  return LAND(x, z) * smooth(22, 36, fromCentre) + 14 * smooth(SIZE / 2 - 7, SIZE / 2 - 4, Math.max(Math.abs(x), Math.abs(z)));
 }
 
 type Prop = { readonly kind: PropKind; readonly at: Vec2; readonly yaw?: number; readonly scale?: number };
@@ -56,16 +56,17 @@ function jatayuDressing(): Prop[] {
   const rng = seeded(6060);
   const out: Prop[] = [];
   const [jx, jz] = JATAYU_MARKS.jatayu;
-  // The forest around the clearing: green at the edge, burnt where the fight passed over it.
-  for (let i = 0; i < 230; i += 1) {
-    const a = rng() * Math.PI * 2, r = 19 + rng() * 22;
-    const at: Vec2 = [2 + Math.sin(a) * r, 2 + Math.cos(a) * r];
-    if (Math.max(Math.abs(at[0]), Math.abs(at[1])) > SIZE / 2 - 3) continue;
-    const burnt = nearestOnPath(TRAIL, at[0], at[1]).dist < 16;
+  // The forest around the clearing: green at the edge, burnt where the fight passed over it. It keeps back from the
+  // trail and from every place a scene is played and shot, so no trunk stands between the camera and the brothers.
+  const open = (at: Vec2) => nearestOnPath(TRAIL, at[0], at[1]).dist > 9 && Object.values(JATAYU_MARKS).every((m) => Math.hypot(m[0] - at[0], (m.length === 3 ? m[2] : m[1]) - at[1]) > 9);
+  for (let i = 0; i < 320; i += 1) {
+    const at: Vec2 = [(rng() - 0.5) * (SIZE - 18), (rng() - 0.5) * (SIZE - 18)];
+    if (!open(at)) continue;
+    const burnt = nearestOnPath(TRAIL, at[0], at[1]).dist < 18;
     out.push({ kind: burnt ? (rng() < 0.6 ? 'charred' : 'tree') : 'tree', at, yaw: rng() * 6.28, scale: 0.9 + rng() * 0.5 });
   }
-  // Broken trees beside the trail: snapped trunks, as stumps.
-  for (const [x, z, s] of [[-7, -19, 0.45], [6.5, -12, 0.35], [-6, -4, 0.5], [7.5, 2, 0.4], [-4.5, 9, 0.3], [11, 6.5, 0.55]] as const) out.push({ kind: 'charred', at: [x, z], yaw: x * z, scale: s });
+  // Broken trees beside the trail: snapped trunks, as stumps, low enough to see over.
+  for (const [x, z, s] of [[-7.5, -19, 0.3], [7, -12, 0.25], [-6.5, -4, 0.3], [8, 2, 0.28], [-5.5, 9, 0.22], [11.5, 6.5, 0.3]] as const) out.push({ kind: 'charred', at: [x, z], yaw: x * z, scale: s });
   // His feathers along the way, thicker toward him, and a drift of them where he lies.
   for (const [x, z] of [[-0.8, -18.3], [-2.4, -7.6], [0.8, -0.8], [2.2, 8.4], [3.6, 11.5], [1.4, 13.2]] as const) out.push({ kind: 'feather', at: [x, z], yaw: x * 2.1 + z, scale: 1.1 });
   for (let i = 0; i < 16; i += 1) {
@@ -123,6 +124,6 @@ export default defineStage({
   path: TRAIL,
   spawn: { at: JATAYU_MARKS.start, yaw: 0 },
   scatter: [],
-  mechanics: [dressing(jatayuDressing()), pyre(JATAYU_MARKS.pyre), rain({ centre: JATAYU_MARKS.byPyre, radius: 16, count: 360 }), probe([...TRAIL, JATAYU_MARKS.kneel, JATAYU_MARKS.byPyre])],
+  mechanics: [dressing([...jatayuDressing(), ...rockRing(SIZE, 8, 6161)]), pyre(JATAYU_MARKS.pyre), rain({ centre: JATAYU_MARKS.byPyre, radius: 16, count: 360 }), probe([...TRAIL, JATAYU_MARKS.kneel, JATAYU_MARKS.byPyre])],
   arena: defineArena({ blocks: [log(-4.6, -15, 6, 0.7), log(5.8, -6.5, 5.5, -1.1), log(-3.8, 2.4, 7, 0.35)] }),
 });

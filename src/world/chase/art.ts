@@ -5,7 +5,7 @@
  */
 
 export type StoryPropKind =
-  | 'burning' | 'charred' | 'flame' | 'blaze' | 'ember' | 'thorns' | 'leafhut' | 'feather' | 'pyre' | 'water' | 'raindrop' | 'fordstone' | 'flowers' | 'seat' | 'rekha' | 'jewel';
+  | 'burning' | 'charred' | 'flame' | 'blaze' | 'ember' | 'thorns' | 'leafhut' | 'feather' | 'pyre' | 'water' | 'raindrop' | 'fordstone' | 'flowers' | 'seat' | 'rekha' | 'jewel' | 'ash';
 
 export const STORY_BODIES = {
   burning: { radius: 0.32, height: 6.5 },
@@ -15,7 +15,7 @@ export const STORY_BODIES = {
   fordstone: { radius: 0.75, height: 1.05 },
   // Knee-low, so the brothers' blows find it (melee arcs read solid props) and a body steps over what is cut.
   thorns: { radius: 0.8, height: 0.25 },
-  flame: null, blaze: null, ember: null, feather: null, water: null, raindrop: null, flowers: null, seat: null, rekha: null, jewel: null,
+  flame: null, blaze: null, ember: null, feather: null, water: null, raindrop: null, flowers: null, seat: null, rekha: null, jewel: null, ash: null,
 } as const satisfies Record<StoryPropKind, { readonly radius: number; readonly height: number } | null>;
 
 type V3 = readonly [number, number, number];
@@ -83,7 +83,9 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
     parts: [
       { shape: 'cyl', r: [0.1, 0.27], h: 5.2, seg: 7, at: [0, 0, 0], col: CHAR },
       branch(2.8, 0.6, 0.85, 1.6), branch(3.6, 2.9, 0.95, 1.4), branch(4.4, 4.8, 0.7, 1.2), branch(4.9, 1.6, 0.5, 0.9),
-      { shape: 'blob', r: 0.7, squash: [1.2, 0.7, 1], jag: 0.35, seed: 71, at: [0.6, 4.4, 0.3], col: [0x3a2a1c, 0x6a4a2a] },
+      // A few scorched leaves left at the branch ends: small and ragged, so it reads as a burnt tree, not a slab.
+      { shape: 'blob', r: 0.42, squash: [1, 0.8, 1], jag: 0.45, seed: 71, detail: 0, at: [1.1, 4.0, 0.5], col: [0x3a2a1c, 0x6a4a2a] },
+      { shape: 'blob', r: 0.32, squash: [1, 0.8, 1], jag: 0.45, seed: 72, detail: 0, at: [-0.9, 4.3, -0.6], col: [0x3a2a1c, 0x5a3e24] },
     ],
     ink: true, far: 120, tints: [[1, 1, 1], [0.85, 0.82, 0.8], [1.15, 1.05, 0.95]], casts: true,
   },
@@ -178,6 +180,14 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
       { shape: 'blob', r: 0.3, squash: [1.4, 0.2, 1], jag: 0.2, seed: 161, at: [0.8, 0, 0.1], col: [0xc84a2a, 0xe0703a] },
     ],
     ink: true, far: 60, tints: [[1, 1, 1]], casts: false,
+  },
+  // Burnt ground: a ragged dark scorch lying flat where the fire has passed.
+  ash: {
+    parts: [
+      { shape: 'blob', r: 1, squash: [1.5, 0.012, 1.1], jag: 0.35, seed: 181, at: [0, 0.03, 0], col: [0x1c1612, 0x2e241c] },
+      { shape: 'blob', r: 0.5, squash: [1.3, 0.012, 1], jag: 0.4, seed: 182, at: [0.9, 0.04, 0.4], col: [0x3a2a1e, 0x4a3424] },
+    ],
+    ink: false, far: 70, tints: [[1, 1, 1], [0.8, 0.8, 0.8], [1.25, 1.15, 1.05]], casts: false,
   },
   jewel: {
     parts: [

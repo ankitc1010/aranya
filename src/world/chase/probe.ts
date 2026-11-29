@@ -5,6 +5,7 @@ import { defineMechanic, type MechanicCtx } from '../../sim/mechanic';
 interface Probe {
   pos?: readonly number[];
   facing?: number;
+  vel?: readonly number[];
   route?: readonly Vec2[];
 }
 
@@ -21,6 +22,7 @@ export const probe = defineMechanic((route: readonly Vec2[]) => ({
         if (p === undefined) return;
         p.pos = ctx.hero.pos;
         p.facing = ctx.hero.facing;
+        p.vel = ctx.hero.vel;
         p.route = route;
       },
     };

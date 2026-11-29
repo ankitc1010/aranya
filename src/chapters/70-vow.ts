@@ -54,7 +54,7 @@ export default play({
           yield* s.say('laxman.calm', 'She was taken in the hour called Vinda. Jatayu said it. What is taken then is found again.');
           yield* s.wait(1.2);
           // He stands, and turns from the hut to the south.
-          s.camera.twoShot(ram, laxman, { side: -1, distance: 4.2, height: 1.3, seconds: 1.5 });
+          s.camera.twoShot(ram, laxman, { side: -1, distance: 3, height: 0.5, seconds: 1.5 });
           yield* ram.act('get_up');
           ram.face('south');
           laxman.face('south');

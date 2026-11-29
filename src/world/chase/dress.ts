@@ -73,6 +73,20 @@ export function chaseDressing(): Prop[] {
     }
   }
   out.push(...RIDGE_ROCKS);
+  // Scorched ground down the lane wherever the ship's fire has fallen.
+  for (let z = -82; z < RIDGE.foot; z += 1.9) {
+    const zone = zoneOf(z);
+    if (zone !== 'fire' && zone !== 'thorns' && zone !== 'last') continue;
+    if (rng() < 0.35) continue;
+    out.push({ kind: 'ash', at: along(z + rng(), (rng() - 0.5) * 2 * (floorHalf(z) - 1)), yaw: rng() * 6.28, scale: 0.8 + rng() * 1.4 });
+  }
+  // The plain below the ridge, seen from its edge: the forest the Pushpaka escapes over, far down.
+  for (let x = -66; x <= 66; x += 7) {
+    for (const z of [101.5, 106]) {
+      if (rng() < 0.25) continue;
+      out.push({ kind: rng() < 0.3 ? 'charred' : 'tree', at: [x + (rng() - 0.5) * 4, z + (rng() - 0.5) * 2], yaw: rng() * 6.28, scale: 1.8 + rng() * 0.8 });
+    }
+  }
   // The yard: the hut, its broken line, her seat and flowers, ashoka and kadamba standing over it, grass.
   const [hx, hz] = CHASE_MARKS.hut;
   out.push({ kind: 'leafhut', at: CHASE_MARKS.hut, yaw: 0 }, { kind: 'rekha', at: CHASE_MARKS.hut, yaw: 0 });
@@ -83,6 +97,20 @@ export function chaseDressing(): Prop[] {
     const a = rng() * 6.28, r = 3 + rng() * 11;
     const at: Vec2 = [hx + Math.sin(a) * r, hz + 6 + Math.cos(a) * r];
     if (nearestOnPath(LANE, at[0], at[1]).dist > 1.2 && Math.hypot(at[0] - hx, at[1] - hz) > 3.4) out.push({ kind: 'grass', at, yaw: a });
+  }
+  return out;
+}
+
+/**
+ * A wall of great rocks around a square clearing, `inset` metres in from the world's edge: colliders a leap cannot
+ * clear and a slope cannot outflank, so nobody walks off the world.
+ */
+export function rockRing(size: number, inset: number, seed: number): Prop[] {
+  const rng = seeded(seed);
+  const h = size / 2 - inset;
+  const out: Prop[] = [];
+  for (let t = -h; t < h; t += 3.4) {
+    for (const [x, z] of [[t, -h], [h, t], [-t, h], [-h, -t]] as const) out.push({ kind: 'rock', at: [x + (rng() - 0.5) * 0.6, z + (rng() - 0.5) * 0.6], yaw: rng() * 6.28, scale: 2.5 + rng() * 0.6 });
   }
   return out;
 }
@@ -104,20 +132,20 @@ const ruin = (z: number, east: number, size: Box['size'], yaw: number): Box => {
 };
 
 /**
- * The solid blocks: charred logs across the lane to leap (the leap is the chase's verb), the hollow's cover for the
- * ambush, and logs past the river. Every one stands where the gully's floor is flat at height 0: the renderer draws a
+ * The solid blocks: charred logs across the lane to leap (the leap is the chase's verb), each leaving a way round at
+ * one end for a brother who does not leap, the hollow's cover for the ambush, and logs past the river. Every one stands where the gully's floor is flat at height 0: the renderer draws a
  * block at its given height and physics sets it on the ground, and only there do the two agree.
  */
 export const CHASE_BLOCKS: readonly Box[] = [
-  log(-74.5, 0.5, 9, 0.12), log(-61, -0.8, 10, -0.15), log(-50.5, 0.3, 9.5, 0.2),
-  log(-31, 0, 9, -0.1), log(-26, 1.5, 5, 0.6),
+  log(-74.5, 1.6, 8, 0.12), log(-61, -1.8, 8, -0.15), log(-50.5, 1.5, 8, 0.2),
+  log(-31, -1.6, 7.5, -0.1), log(-26, 2.5, 4.5, 0.6),
   boulder(-9, -8.5, 0.4), boulder(-1, 9, 0.9), boulder(4.5, -6, 2.2, 0.8),
   log(-6, 3.5, 4.2, 0.8), log(1.5, -2.5, 4, -0.5), ruin(-3.5, -11, [4.5, 1.15, 0.6], 0.3), ruin(5, 11.5, [0.6, 1.1, 4.5], 0.1),
-  log(31, 2, 8.5, -0.2), log(45, -0.5, 10, 0.1), log(51, 1, 6, -0.4), log(70.5, 0, 9.5, 0.15),
+  log(31, 2, 7.5, -0.2), log(45, -1.6, 8, 0.1), log(51, 1.5, 6, -0.4), log(70.5, 1.6, 8, 0.15),
 ];
 
 /**
  * The ridge's edge, walled with great rocks too tall to leap: props, not blocks, because blocks are drawn at the
  * height they are given while the world puts their colliders on the ground, and the ridge stands 6 m up.
  */
-export const RIDGE_ROCKS: readonly Prop[] = [-10.5, -7.6, -4.7, -1.8, 1.1, 4, 6.9, 9.8, 12.7].map((e, i) => ({ kind: 'rock', at: along(RIDGE.edge - 0.4 + (i % 2) * 0.6, e), yaw: i * 1.9, scale: 2.1 + (i % 3) * 0.25 }));
+export const RIDGE_ROCKS: readonly Prop[] = [-16, -13.1, -10.2, -7.3, -4.4, -1.5, 1.4, 4.3, 7.2, 10.1, 13, 15.9].map((e, i) => ({ kind: 'rock', at: along(RIDGE.edge - 0.4 + (i % 2) * 0.6, e), yaw: i * 1.9, scale: 2.1 + (i % 3) * 0.25 }));
