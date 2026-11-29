@@ -159,7 +159,7 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     move whose capsule carries the height (a jump, a vault): the body then tucks and reaches about a hip that stays level.
     travel: degrees from the facing that the lead travels in.  trim: seconds of the lead dropped from the clip (a run or a sprint
     that only gives the model its context).  events: name -> seconds, or 'lead' or ('step', k) for the end of the lead or of step
-    k; times count from the trimmed start."""
+    k; times count from the trimmed start, in seconds here and fractions on the Motion."""
     at, lead_s, *lv = lead; lv = lv[0] if lv else (lambda s: 0.); f = face
     lead_n = int(round(lead_s * mb.FPS)); u0 = np.array([math.sin(math.radians(f + travel)), 0., math.cos(math.radians(f + travel))])
     Rs, Hs, z = [], [], 0.
@@ -184,7 +184,7 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     poses = [at(i * DT) for i in range(k0, lead_n)] + poses[max(0, lead_n - k0):]     # the authored lead stays the film's own pose
     v = np.gradient(s) / DT * body.leg; n = len(poses)
     mark = lambda e: (ends[0] if e == 'lead' else ends[e[1] + 1]) - k0 if not isinstance(e, (int, float)) else e * mb.FPS - k0
-    ev = {k: round(max(0., min(n - 1, mark(e))) * DT, 4) for k, e in (events or {}).items()}
+    ev = {k: max(0., min(n - 1, mark(e))) / (n - 1) for k, e in (events or {}).items()}     # fractions of the clip, as cast.Motion.events are
     m = Motion(name, interp(poses, False), (n - 1) * DT, plant=plant, source='motionbricks', dir=round(ang - f, 3), events=ev,
                speed=lambda t: float(np.interp(t * (n - 1), np.arange(n), v)), note=note, **kw)
     if lift:

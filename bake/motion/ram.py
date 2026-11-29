@@ -85,7 +85,7 @@ def roll(d):
     K = [(0., LAND), (ROLL_GO / T, ball_at(d, 0))] + [((ROLL_GO + ROLL_ROLL * k / n) / T, ball_at(d, 360 * k / n)) for k in range(1, n + 1)] + [(1., LAND)]
     peak = 7.2; speed = lambda t: peak * math.sin(math.pi * min(1., t * T / (ROLL_GO + ROLL_ROLL))) ** .8 * (1 - .6 * max(0., (t * T - ROLL_GO - ROLL_ROLL) / ROLL_RISE))
     return CA.Motion(f'roll_{d}', lambda t: CA.keys(t, K), T, source='authored', dir=DIRS[d], speed=speed,
-                     events=dict(go=0., roll=ROLL_GO, rise=ROLL_GO + ROLL_ROLL),
+                     events=dict(go=0., roll=ROLL_GO / T, rise=(ROLL_GO + ROLL_ROLL) / T),
                      note=f"combat roll {d}: LAND crouch, the tucked BALL turned a full circle about the axis across the travel in {ROLL_ROLL} s, rise to LAND; feet not pinned")
 
 
