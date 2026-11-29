@@ -145,18 +145,6 @@ async function drive(L, gpu) {
     }
   };
 
-  // Steers the view until the hero's yaw is within `tol` of `target`: positive yaw is toward +x, a drag right turns toward -x.
-  const turnTo = async (target, aiming = false, tol = 4 * RAD) => {
-    const perH = aiming ? 70 * RAD : HIP_RAD_PER_H;
-    for (let i = 0; i < 25; i += 1) {
-      const s = await state();
-      const err = wrap(target - s.yaw);
-      if (Math.abs(err) < tol) return s;
-      await drag(clamp((-err / perH) * 0.8, -0.45, 0.45), 60);
-      await sleep(80);
-    }
-    return state();
-  };
   // Runs at the jog toward (x, z), turning the view as he goes, and walks the last 2.5 m. `stop` false leaves him running.
   // A hero at rest turns nowhere, so every heading is set by running into it: approach along the line you want to face.
   const goto = async (x, z, tol = 0.8, stop = true, ms = 20000) => {
@@ -287,7 +275,7 @@ async function drive(L, gpu) {
   const leap = async (label, { psi, at, across, mag = 0.8, still = null }) => {
     await runAlong(psi, (x) => across(x) > at - 1.5, mag, 6000);
     let near = await state();
-    while (across(near) <= at) near = await state();
+    for (const t = Date.now(); across(near) <= at && Date.now() - t < 4000; ) near = await state();
     await tap('jump');
     const go = await until((x) => x.action === 'leap' || x.action === 'jump', 400, 10);
     let apex = near, file = null, crossed = Infinity;
@@ -296,7 +284,8 @@ async function drive(L, gpu) {
       const x = await state();
       if (x.pos[1] > apex.pos[1]) apex = x;
       if (Math.abs(across(x)) < 0.3) crossed = Math.min(crossed, x.pos[1]);
-      if (still && !file && x.action === 'leap' && across(x) > -0.25) file = await frozenShot(still, across);
+      // Without --shots there is no still to take, and a freeze would hold the sim on every poll of the leap.
+      if (still && arg.shots && !file && x.action === 'leap' && across(x) > -0.25) file = await frozenShot(still, across);
       if ((x.action !== 'leap' && x.action !== 'jump') || Date.now() - t0 > 2500) break;
       await sleep(10);
     }
@@ -444,8 +433,96 @@ async function drive(L, gpu) {
   num('lean rms error deg', scripted.lean.rmsErrorDeg);
 
   const settle = [];
+  if (on('staff')) {
+  // 13. the staff, at the far target nearest the one at (0, 22), which the earlier steps' arrows may have felled
+  await via([[4.2, 5], [4.2, 17], [0, 19]], { tol: 1.3 });
+  const ahead = (await state()).others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(a.pos, [0, 0, 22]) - dist(b.pos, [0, 0, 22]))[0];
+  await goto(ahead.pos[0], ahead.pos[2] - 1.2);
+  await tap('fire');
+  const st = await until((x) => x.upper === 'staff', 400, 10);
+  check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `target ${ahead.id}, d ${fx(dist((await state()).pos, ahead.pos))}`);
+  await sleep(1200);
+
+  }
+
+  if (on('kill')) {
+  // 14. kill cam and last stand
+  const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
+  await via([[0, 15]]);
+  const killed = [];
+  for (let round = 0; round < 9; round += 1) {
+    s = await state();
+    const alive = s.others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(s.pos, a.pos) - dist(s.pos, b.pos));
+    if (alive.length === 0) break;
+    const t = alive[0];
+    if (dist(s.pos, t.pos) > 14) { await goto(t.pos[0], t.pos[2], 13, true); s = await state(); }
+    // Every arrow flies to the nearest hostile he can see, its head while he draws: the reticle names it, wherever the
+    // view looks, so there is no turning onto it and no fine aim.
+    await aimDown();
+    const marked = await until((x) => x.hud.reticle.target === t.id && x.hud.reticle.zone === 'head', 1500, 30);
+    check(`the next arrow is for target ${t.id}, the nearest, at the head while drawn`, !!marked, marked ?? (await state()));
+    await sleep(500);
+    let used = 0;
+    for (; used < 6; used += 1) {
+      await tap('fire');
+      await sleep(900);
+      const now = (await state()).others.find((o) => o.id === t.id);
+      if (now.health <= 0) { killed.push(t.id); break; }
+    }
+    log(`target ${t.id} from ${fx(dist(s.pos, t.pos), 1)} m: ${used + 1} aimed arrows from health ${t.health}`);
+    check(`target ${t.id} falls to its aimed arrows, two at most: each struck its head`, used + 1 <= Math.ceil(t.health / 85), await state(), `arrows ${used + 1}`);
+    await aimUp();
+    await sleep(500);
+  }
+  s = await state();
+  check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
+
+  // Stands where the sparring target swats him, facing it: a quick-draw from the ground flies at it, the nearest.
+  const faceSpar = async () => {
+    await via([[-5.5, 10], [-2.5, 3]]);
+    await runAlong(-Math.PI / 2, (x) => x.pos[0] < -5.5, 0.5);
+    await stickOff();
+    await sleep(300);
+  };
+  await faceSpar();
+  let ls = null;
+  for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
+    // The swat's arc reaches 1.9 m and pushes him 3: a hit can leave him out of reach of the next, so he steps back in.
+    // A swat can also leave him beside the swatter, outside its front arc, where the next one cannot reach him.
+    const SPAR_FACING = Math.atan2(7, -3);
+    const outside = (x) => dist(x.pos, [-7, 0, 3]) > 1.7 || Math.abs(wrap(Math.atan2(x.pos[0] + 7, x.pos[2] - 3) - SPAR_FACING)) > 0.95;
+    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && outside(x)), 4000, 40);
+    if (!ls) { const x = await state(); const sp = x.others.find((o) => o.id === 6); log(`waiting for the swats: hero ${x.pos.map((v) => fx(v, 1))} health ${fx(x.hud.health, 0)}, target ${sp.pos.map((v) => fx(v, 1))} ${sp.move}`); }
+    if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
+  }
+  check('three swats down him into last stand', !!ls, ls ?? (await state()));
+  if (ls) {
+    check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
+    await shot('last-stand');
+    let kc = null;
+    // Down on one elbow, wherever the swats left him facing, the next arrow is for the swatter, the nearest hostile.
+    const sx = await state();
+    check('in the last stand the next arrow is for the swatter', sx.hud.reticle.target === 6, sx, `reticle ${sx.hud.reticle.target}`);
+    // The window is 3.5 s and the swatter takes three arrows: a thumb taps as fast as the bow comes round, and the
+    // act system buffers a press made early.
+    for (let i = 0; i < 12 && !kc; i += 1) {
+      await tap('fire');
+      kc = await until((x) => x.focus.mode === 'killcam', 350, 15);
+      if (!kc) { const x = await state(); log(`  last-stand arrow ${i}: ${x.action}/${x.upper} swatter health ${x.others.find((o) => o.id === 6).health} lastStand ${x.hud.lastStand}`); }
+    }
+    check('the last hostile\'s death rides the kill cam', !!kc, kc ?? (await state()));
+    if (kc) await shot('kill-cam');
+    const up = await until((x) => x.hud.health > 0 && x.action !== 'lastStand' && x.action !== 'down', 15000, 100);
+    check('he gets up with health above 0', !!up, up ?? (await state()), `health ${up?.hud.health}`);
+  }
+  const fin = await state();
+  log('after step 14', JSON.stringify({ action: fin.action, focus: fin.focus, health: fin.hud.health, others: fin.others.map((o) => [o.id, o.health, o.move]) }));
+
+  }
+
   if (on('settle')) {
-  // 12. aim settle in eight directions, camera facing south from open ground
+  // 12. aim settle in eight directions, camera facing south from open ground. With a hostile in sight the bow aims at
+  // it, not where the drag puts the view, so this runs once every target is down, after step 14.
   await via([[4.4, 2], [4.4, -9]]);
   await aimDown();
   await sleep(400);
@@ -467,105 +544,6 @@ async function drive(L, gpu) {
   await stickOff();
   await aimUp();
   await sleep(500);
-
-  }
-
-  if (on('staff')) {
-  // 13. the staff
-  await via([[4.2, 5], [4.2, 17], [0, 19], [0, 22]], { tol: 1.3 });
-  await tap('fire');
-  const st = await until((x) => x.upper === 'staff', 400, 10);
-  check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `d ${fx(dist((await state()).pos, [0, 0, 22]))}`);
-  await sleep(1200);
-
-  }
-
-  if (on('kill')) {
-  // 14. kill cam and last stand
-  const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
-  await via([[0, 15]]);
-  const killed = [];
-  for (let round = 0; round < 9; round += 1) {
-    s = await state();
-    const alive = s.others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(s.pos, a.pos) - dist(s.pos, b.pos));
-    if (alive.length === 0) break;
-    const t = alive[0];
-    if (dist(s.pos, t.pos) > 14) { await goto(t.pos[0], t.pos[2], 13, true); s = await state(); }
-    await aimDown();
-    const bearing = () => state().then((x) => Math.atan2(t.pos[0] - x.pos[0], t.pos[2] - x.pos[2]));
-    await turnTo(await bearing(), true, 3 * RAD);
-    // A player fires when the reticle marks the target: at 12 m a degree off is the torso's radius, and assist only
-    // bends a moving drag, so the last degrees are fine drags until the reticle names it.
-    for (let i = 0; i < 12; i += 1) {
-      const x = await state();
-      if (x.hud.reticle.target === t.id) break;
-      await drag(clamp(-wrap((await bearing()) - x.yaw) / (70 * RAD), -0.05, 0.05), 40);
-      await sleep(120);
-    }
-    await sleep(400);
-    log(`aim at target ${t.id}: yaw error ${fx(wrap((await bearing()) - (await state()).yaw) / RAD, 1)} deg, reticle on ${(await state()).hud.reticle.target}`);
-    let used = 0;
-    for (; used < 12; used += 1) {
-      await tap('fire');
-      await sleep(900);
-      const sn = await state();
-      const now = sn.others.find((o) => o.id === t.id);
-      if (used < 3) log(`  arrow ${used}: upper ${sn.upper} yaw ${fx(sn.yaw)} target ${now.move} health ${now.health}`);
-      if (now.health <= 0) { killed.push(t.id); break; }
-      if (used >= 2 && now.health >= t.health) break;
-    }
-    log(`target ${t.id} from ${fx(dist(s.pos, t.pos), 1)} m: ${used + 1} arrows, health ${(await state()).others.find((o) => o.id === t.id).health}`);
-    await aimUp();
-    await sleep(500);
-  }
-  s = await state();
-  check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
-
-  // Stands where the sparring target swats him, facing it: a quick-draw from the ground flies along the view.
-  const faceSpar = async () => {
-    await via([[-5.5, 10], [-2.5, 3]]);
-    await runAlong(-Math.PI / 2, (x) => x.pos[0] < -5.5, 0.5);
-    await stickOff();
-    await sleep(300);
-  };
-  await faceSpar();
-  let ls = null;
-  for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
-    // The swat's arc reaches 1.9 m and pushes him 3: a hit can leave him out of reach of the next, so he steps back in.
-    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 1.7), 4000, 40);
-    if (!ls) { const x = await state(); const sp = x.others.find((o) => o.id === 6); log(`waiting for the swats: hero ${x.pos.map((v) => fx(v, 1))} health ${fx(x.hud.health, 0)}, target ${sp.pos.map((v) => fx(v, 1))} ${sp.move}`); }
-    if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
-  }
-  check('three swats down him into last stand', !!ls, ls ?? (await state()));
-  if (ls) {
-    check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
-    await shot('last-stand');
-    let kc = null;
-    // Down on one elbow he fires along the view, at a hostile within HIP_CONE of it: a player turns the view onto the
-    // swatter first, wherever the swats left him. His yaw follows the look at once (the camera's lags on its spring),
-    // and the window is 3.5 s, so one full drag and at most one correction.
-    for (let i = 0; i < 3; i += 1) {
-      const x = await state();
-      const sp = x.others.find((o) => o.id === 6);
-      const err = wrap(Math.atan2(sp.pos[0] - x.pos[0], sp.pos[2] - x.pos[2]) - x.yaw);
-      log(`last stand: facing off the swatter by ${fx(err / RAD, 1)} deg, view ${fx(x.view.yaw)}, swatter health ${sp.health}, window ${fx(x.hud.lastStand ?? 0)} s`);
-      if (Math.abs(err) < 4 * RAD) break;
-      await drag(clamp(-err / HIP_RAD_PER_H, -0.45, 0.45), 40);
-    }
-    // The window is 3.5 s and the swatter takes three arrows: a thumb taps as fast as the bow comes round, and the
-    // act system buffers a press made early.
-    for (let i = 0; i < 12 && !kc; i += 1) {
-      await tap('fire');
-      kc = await until((x) => x.focus.mode === 'killcam', 350, 15);
-      if (!kc) { const x = await state(); log(`  last-stand arrow ${i}: ${x.action}/${x.upper} swatter health ${x.others.find((o) => o.id === 6).health} lastStand ${x.hud.lastStand}`); }
-    }
-    check('the last hostile\'s death rides the kill cam', !!kc, kc ?? (await state()));
-    if (kc) await shot('kill-cam');
-    const up = await until((x) => x.hud.health > 0 && x.action !== 'lastStand' && x.action !== 'down', 15000, 100);
-    check('he gets up with health above 0', !!up, up ?? (await state()), `health ${up?.hud.health}`);
-  }
-  const fin = await state();
-  log('after step 14', JSON.stringify({ action: fin.action, focus: fin.focus, health: fin.hud.health, others: fin.others.map((o) => [o.id, o.health, o.move]) }));
 
   }
 

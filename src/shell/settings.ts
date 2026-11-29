@@ -2,7 +2,6 @@ import { DEFAULT_SETTINGS, type ControlSettings } from '../sim/combat/controls';
 
 const KEY = 'aranya.controls';
 export const LOOK_RANGE = { look: [60, 300], aimLook: [30, 150] } as const;
-const ASSIST: readonly ControlSettings['aimAssist'][] = ['off', 'low', 'moderate', 'strong'];
 
 /** How the renderer may trade sharpness for frame time. Kept beside the controls in storage; the sim never reads it. */
 export interface RenderSettings {
@@ -43,7 +42,6 @@ export function parseSettings(raw: unknown): ControlSettings {
     look: num(o.look, LOOK_RANGE.look, DEFAULT_SETTINGS.look),
     aimLook: num(o.aimLook, LOOK_RANGE.aimLook, DEFAULT_SETTINGS.aimLook),
     invertY: typeof o.invertY === 'boolean' ? o.invertY : DEFAULT_SETTINGS.invertY,
-    aimAssist: ASSIST.find((a) => a === o.aimAssist) ?? DEFAULT_SETTINGS.aimAssist,
     leftHanded: typeof o.leftHanded === 'boolean' ? o.leftHanded : DEFAULT_SETTINGS.leftHanded,
   };
 }
@@ -65,4 +63,3 @@ export function saveSettings(s: Settings): void {
   }
 }
 
-export const ASSIST_LEVELS = ASSIST;

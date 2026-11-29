@@ -94,6 +94,11 @@ export default defineCategory({
       ),
     },
   ],
+  // Springs back off both feet: a hop that keeps the spear's reach between them.
+  dodge: {
+    chance: 0.3, cooldown: 3.5, tell: 0.1, distance: 2, go: 0.3, recover: 0.3, way: 'back', air: 0.4,
+    motion: need('dodge', 'flinches, then springs back and a little aside off both feet, the spear held across the body, landing crouched on guard', 'hurt'),
+  },
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.17 }], motion: need('flinch', 'upper body only: chest and head snap away from the blow behind the shield') },
     stagger: { phases: [{ name: 'hit', dur: 0.24 }, { name: 'recover', dur: 0.45 }], motion: need('stagger', 'directional stagger, a step back toward K_FALL by a third, the shield thrown wide', 'hurt') },

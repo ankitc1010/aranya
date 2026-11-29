@@ -3,6 +3,8 @@ import ram from '../../src/heroes/ram-combat';
 import { defineKit, initAct, phaseAt, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
 import type { Body, Intent, Vitals } from '../../src/sim/combat/actor';
 import type { Vec2, Vec3 } from '../../src/sim/math';
+import { kitOf } from '../../src/sim/combat/foe';
+import sword from '../../src/foes/sword';
 
 type Move = keyof typeof ram.moves;
 const DT = 1 / 60;
@@ -299,6 +301,27 @@ describe('moves (P1)', () => {
     expect(phaseAt(ram.moves.leap.phases, a.state.body!.t)?.[0]).toBe('land');
     a.step({ stick: [0, 1], grounded: true });
     expect(a.state.body).toBeNull();
+  });
+
+  it('a lunge that starts at a later phase stands rooted until then: a demon dodge flinches in place, then moves its distance, in iframes for both', () => {
+    const kit = kitOf(sword);
+    let s = initAct<string>(), pos: Vec3 = [0, 0, 0];
+    const rows: { t: number; x: number; invulnerable: boolean; move: string | null }[] = [];
+    for (let tick = 0; tick < 50; tick += 1) {
+      const out = stepAct(s, {
+        kit, intent: { move: { dir: tick === 0 ? [1, 0] : [0, 0], speed: 0, stance: 'stand' }, aim: null, want: tick === 0 ? 'dodge' : null, holding: false, target: null },
+        incoming: [], vitals: UP, body: { pos, vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true }, dt: { body: DT, upper: DT }, time: tick * DT, tick, target: null, landed: [],
+      });
+      pos = [pos[0] + out.want[0] * DT, 0, pos[2] + out.want[2] * DT];
+      rows.push({ t: tick * DT, x: pos[0], invulnerable: out.invulnerable, move: out.state.body?.move ?? null });
+      s = out.state;
+    }
+    const tell = rows.filter((r) => r.t < 0.1 - 1e-6), dodging = rows.filter((r) => r.move === 'dodge');
+    expect(Math.max(...tell.map((r) => r.x))).toBeLessThan(1e-9);
+    expect(tell.every((r) => r.invulnerable)).toBe(true);
+    expect(rows.filter((r) => r.t < 0.32 - 1e-6).every((r) => r.invulnerable)).toBe(true);
+    expect(rows.filter((r) => r.t > 0.33 && r.move === 'dodge').some((r) => r.invulnerable)).toBe(false);
+    expect(dodging.at(-1)!.x).toBeCloseTo(2.2, 1);
   });
 
   it('Running instances are fresh per start, and cooldowns gate a start from locomotion', () => {

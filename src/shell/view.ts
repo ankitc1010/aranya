@@ -3,7 +3,7 @@ import type { Hud } from '../sim/combat/world';
 import { has, type InputFrame } from '../sim/input';
 import type { StickShow } from './devices';
 import type { Control, Layout, Rect, Viewport } from './layout';
-import { ASSIST_LEVELS, LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
+import { LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
 
 /**
  * The page's DOM over the full-screen canvas: the controls, the HUD, the settings panel, the turn-the-phone prompt, the
@@ -314,16 +314,6 @@ function createPanel(root: HTMLElement): SettingsPanel {
   };
   toggle('Invert Y', 'invertY');
 
-  const assist = el('div', 'row', card);
-  el('span', '', assist).textContent = 'Aim assist';
-  const seg = el('div', 'seg', assist);
-  for (const level of ASSIST_LEVELS) {
-    const b = el('button', '', seg);
-    b.type = 'button';
-    b.textContent = level;
-    b.addEventListener('click', () => update({ aimAssist: level }));
-    sync.push(() => b.classList.toggle('on', current.aimAssist === level));
-  }
   toggle('Left-handed', 'leftHanded');
 
   const opacity = el('label', 'row', card);

@@ -90,11 +90,10 @@ export interface ControlSettings {
   readonly look: number;
   readonly aimLook: number;
   readonly invertY: boolean;
-  readonly aimAssist: 'off' | 'low' | 'moderate' | 'strong';
   readonly leftHanded: boolean;
 }
 
-export const DEFAULT_SETTINGS: ControlSettings = { look: 150, aimLook: 70, invertY: false, aimAssist: 'moderate', leftHanded: false };
+export const DEFAULT_SETTINGS: ControlSettings = { look: 150, aimLook: 70, invertY: false, leftHanded: false };
 
 /** Thumb offset in CSS px from the stick's origin (screen y grows down) to a stick (z forward): radial deadzone, full at STICK_RING.full of the radius. */
 export function stickOfThumb(dx: number, dy: number, radius: number): Vec2 {

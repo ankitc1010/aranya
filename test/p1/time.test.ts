@@ -11,7 +11,7 @@ function run(s: FocusState, seconds: number, events: (k: number) => readonly Foc
 
 describe('time scale (P1)', () => {
   it('the owner calls stand at their defaults', () => {
-    expect(OWNER_CALLS).toEqual({ focus: 'toggle', upperFast: true, dive: 'free', assistDrop: false, lastStand: { every: true, minMeter: 0 } });
+    expect(OWNER_CALLS).toEqual({ focus: 'toggle', upperFast: true, dive: 'free', lastStand: { every: true, minMeter: 0 } });
   });
 
   it('in Divya Drishti the world and the hero body run 0.3 s a real second and the upper track 0.6 s, eased in over 0.12 s', () => {

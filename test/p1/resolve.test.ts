@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import ram from '../../src/heroes/ram-combat';
-import { KILLCAM_LEAD, damageOf, reactionOf, resolve, type PlacedHurtbox, type Projectile, type ResolveIn } from '../../src/sim/combat/resolve';
+import { KILLCAM_LEAD, damageOf, reactionOf, resolve, type Hit, type PlacedHurtbox, type Projectile, type ResolveIn } from '../../src/sim/combat/resolve';
 import type { ActorId, Body, Intent, Vitals } from '../../src/sim/combat/actor';
-import type { ActOut, HitSpec, Kit } from '../../src/sim/combat/moves';
+import { initAct, stepAct, type ActOut, type HitSpec, type Kit } from '../../src/sim/combat/moves';
+import { kitOf } from '../../src/sim/combat/foe';
+import sword from '../../src/foes/sword';
 import type { CombatSpace } from '../../src/sim/combat/space';
 import type { Vec3 } from '../../src/sim/math';
 
@@ -31,9 +33,9 @@ const intent = (aim: Vec3 | null = null): Intent<string> => ({ move: { dir: [0, 
 function boxes(actor: ActorId, at: Vec3): PlacedHurtbox[] {
   const p = (dy: number): Vec3 => [at[0], at[1] + dy, at[2]];
   return [
-    { actor, zone: 'limb', a: p(0.9), b: p(0.45), radius: 0.09 },
-    { actor, zone: 'torso', a: p(1.05), b: p(1.5), radius: 0.19 },
-    { actor, zone: 'head', a: p(1.63), b: p(1.81), radius: 0.11 },
+    { actor, zone: 'limb', bone: 'thigh_L', a: p(0.9), b: p(0.45), radius: 0.09 },
+    { actor, zone: 'torso', bone: 'chest', a: p(1.05), b: p(1.5), radius: 0.19 },
+    { actor, zone: 'head', bone: 'head', a: p(1.63), b: p(1.81), radius: 0.11 },
   ];
 }
 
@@ -73,10 +75,10 @@ const staff = ram.moves.staff.hits![0]!;
 const release = ram.moves.release.hits![0]!;
 const swing = (hit: HitSpec = staff): ActOut<string> => idle({
   state: { body: null, upper: { move: 'staff', t: 0.12, instance: 41, dir: [0, 1], struck: [], speed: 0 }, buffered: null, ready: {}, nextInstance: 42 },
-  live: [{ ref: { actor: -1 as ActorId, move: 'staff', instance: 41 }, hit, first: true }],
+  live: [{ ref: { actor: -1 as ActorId, move: 'staff', instance: 41 }, hit, part: 0, first: true }],
 });
 const loose = (aim: Vec3) => ({
-  act: idle({ live: [{ ref: { actor: -1 as ActorId, move: 'release', instance: 77 }, hit: release, first: true }] }),
+  act: idle({ live: [{ ref: { actor: -1 as ActorId, move: 'release', instance: 77 }, hit: release, part: 0, first: true }] }),
   intent: intent(aim),
 });
 
@@ -90,6 +92,37 @@ function fly(first: ResolveIn, ticks = 240) {
     hits.push(...out.hits);
   }
   return { hits, out };
+}
+
+/** Ram's quick-draw locked on the foe, aimed at `aim` (its chest by default). */
+const guided = (aim: Vec3 = [0, 1.275, 10]) => ({
+  act: idle({ live: [{ ref: { actor: -1 as ActorId, move: 'quickDraw', instance: 88 }, hit: ram.moves.quickDraw.hits![0]!, part: 0, first: true }] }),
+  intent: { ...intent(aim), target: FOE },
+});
+
+/**
+ * Flies a guided arrow tick by tick: the foe stands at `foeAt(tick)` and is in iframes on the ticks `dodging` says.
+ * Returns the hits, the impacts, the dodges logged, and the arrow's path.
+ */
+function guide(first: ResolveIn, foeAt: (tick: number) => Vec3, dodging: (tick: number) => boolean = () => false, ticks = 240) {
+  let i = first, out = resolve(i);
+  const hits = [...out.hits], impacts = [...out.impacts], evaded = [...out.evaded], path: Vec3[] = out.projectiles.map((p) => p.pos);
+  const finishing = [out.finishing];
+  for (let k = 1; k < ticks && out.projectiles.length > 0; k += 1) {
+    const at = foeAt(k);
+    i = {
+      ...i, time: i.time + DT, projectiles: out.projectiles,
+      actors: i.actors.map((a) => ({ ...a, act: a.id === FOE ? idle({ invulnerable: dodging(k), state: { ...idle().state, body: dodging(k) ? { move: 'dodge', t: 0, instance: 5, dir: [1, 0], struck: [] } : null } }) : idle(), vitals: out.vitals.get(a.id)!, body: a.id === FOE ? body(at, Math.PI) : a.body })),
+      hurtboxes: [...boxes(RAM, [0, 0, 0]), ...boxes(FOE, at)],
+    };
+    out = resolve(i);
+    hits.push(...out.hits);
+    impacts.push(...out.impacts);
+    evaded.push(...out.evaded);
+    finishing.push(out.finishing);
+    path.push(...out.projectiles.map((p) => p.pos));
+  }
+  return { hits, impacts, evaded, path, finishing };
 }
 
 describe('resolve (P1)', () => {
@@ -106,10 +139,30 @@ describe('resolve (P1)', () => {
     const front = resolve(world({ ram: { act: swing() }, foe: { body: body([0, 0, 1.2], Math.PI) } }));
     expect(front.hits.map((h) => [h.to, h.zone])).toEqual([[FOE, 'torso']]);
     expect(front.vitals.get(FOE)!.health).toBe(100 - 18);
-    const again = resolve(world({ ram: { act: { ...swing(), state: { ...swing().state, upper: { ...swing().state.upper!, struck: [FOE] } } } }, foe: { body: body([0, 0, 1.2]) } }));
+    const again = resolve(world({ ram: { act: { ...swing(), state: { ...swing().state, upper: { ...swing().state.upper!, struck: [{ part: 0, to: FOE }] } } } }, foe: { body: body([0, 0, 1.2]) } }));
     expect(again.hits).toEqual([]);
     expect(resolve(world({ ram: { act: swing() }, foe: { body: body([0, 0, -1.2]) } })).hits).toEqual([]);
     expect(resolve(world({ ram: { act: swing() }, foe: null, friend: true })).hits).toEqual([]);
+  });
+
+  it('the sword demon’s two-hit slash strikes one victim with both of its hits, through the act step and resolve', () => {
+    const kit = kitOf(sword);
+    const at = body([0, 0, 1.2], Math.PI);
+    let s = initAct<string>(), landed: Hit[] = [];
+    const hits: Hit[] = [];
+    for (let tick = 0; tick < 90; tick += 1) {
+      const time = 5 + tick * DT;
+      const out = stepAct(s, {
+        kit, intent: { ...intent(), want: tick === 0 ? 'slash' : null }, incoming: [], vitals: up(220), body: at,
+        dt: { body: DT, upper: DT }, time, tick, target: null, landed,
+      });
+      const act = { ...out, live: out.live.map((l) => ({ ...l, ref: { ...l.ref, actor: FOE } })) };
+      landed = resolve({ ...world({ foe: { body: at, act } }), time }).hits.filter((h) => h.by.actor === FOE);
+      hits.push(...landed);
+      s = out.state;
+    }
+    expect(hits.map((h) => [h.to, h.reaction])).toEqual([[RAM, 'flinch'], [RAM, 'stagger']]);
+    expect(new Set(hits.map((h) => h.by.instance)).size).toBe(1);
   });
 
   it('a wall between them stops a melee hit', () => {
@@ -142,7 +195,7 @@ describe('resolve (P1)', () => {
 
   it('at zero health the hero goes into a last stand; a headshot of his recovers him; the window running out kills him', () => {
     const club: HitSpec = { ...staff, damage: 500 };
-    const foeSwing = idle({ live: [{ ref: { actor: -1 as ActorId, move: 'slam', instance: 9 }, hit: club, first: true }] });
+    const foeSwing = idle({ live: [{ ref: { actor: -1 as ActorId, move: 'slam', instance: 9 }, hit: club, part: 0, first: true }] });
     const down = resolve(world({ foe: { body: body([0, 0, 1.2], Math.PI), act: foeSwing } }));
     const v = down.vitals.get(RAM)!;
     expect(v.state).toMatchObject({ kind: 'lastStand', by: FOE });
@@ -176,10 +229,61 @@ describe('resolve (P1)', () => {
     expect(resolve(world({ foe: { vitals: { ...up(), poise: 20, lastHit: 4.5 } } })).vitals.get(FOE)!.poise).toBe(20);
   });
 
+  it('a guided arrow lands on the chest of a target that runs sideways after the loose', () => {
+    const run = (k: number): Vec3 => [k * DT * 4, 0, 10];
+    const { hits, impacts } = guide(world({ ram: guided(), foe: { body: body([0, 0, 10], Math.PI) } }), run);
+    expect(hits.map((h) => [h.to, h.zone])).toEqual([[FOE, 'torso']]);
+    expect(impacts).toHaveLength(1);
+    expect(impacts[0]!.into).toEqual({ actor: FOE, bone: 'chest' });
+    expect(Math.abs(impacts[0]!.at[0] - hits[0]!.at[0])).toBeLessThan(1e-9);
+    expect(hits[0]!.at[0]).toBeGreaterThan(0.4);
+  });
+
+  it('aimed at the head it lands on the head, for the headshot damage', () => {
+    const { hits } = guide(world({ ram: guided([0, 1.72, 10]), foe: { body: body([0, 0, 10], Math.PI) } }), () => [0, 0, 10]);
+    expect(hits.map((h) => [h.zone, h.damage])).toEqual([['head', 20 * 2.5]]);
+  });
+
+  it('flies a visible arc: about 3% of its length above the straight line at its middle', () => {
+    const { path } = guide(world({ ram: guided([0, 1.275, 30]), foe: { body: body([0, 0, 30], Math.PI) } }), () => [0, 0, 30]);
+    const rise = Math.max(...path.map((q) => q[1] - (1.45 + ((1.275 - 1.45) * q[2]) / 30)));
+    expect(rise).toBeGreaterThan(0.75);
+    expect(rise).toBeLessThan(1.0);
+  });
+
+  it('a dodge breaks the lock: the arrow passes beside him, away from his dodge, and ends in the world', () => {
+    const at = (k: number): Vec3 => [Math.min(k, 12) * DT * 6, 0, 10];
+    const { hits, impacts, evaded, path } = guide(world({ ram: guided(), foe: { body: body([0, 0, 10], Math.PI) }, wall: 25 }), at, (k) => k >= 2 && k <= 14);
+    expect(hits).toEqual([]);
+    expect(evaded.map((e) => [e.to, e.by.instance])).toEqual([[FOE, 88]]);
+    expect(impacts.map((x) => x.into)).toEqual([null]);
+    const passing = path.reduce((a, q) => (Math.abs(q[2] - 10) < Math.abs(a[2] - 10) ? q : a));
+    expect(passing[0]).toBeLessThan(-0.5);
+  });
+
+  it('an arrow whose target fell to another first ends in the body, with no hit', () => {
+    const { hits, impacts } = guide(world({ ram: guided(), foe: { body: body([0, 0, 10], Math.PI), vitals: { ...up(0), state: { kind: 'dead', at: 4 } } } }), () => [0, 0, 10]);
+    expect(hits).toEqual([]);
+    expect(impacts.map((x) => x.into)).toEqual([{ actor: FOE, bone: 'chest' }]);
+  });
+
+  it('the kill cam predicts a guided kill a tick after the loose, and a dodge spoils it', () => {
+    const lethal = world({ ram: guided(), foe: { body: body([0, 0, 10], Math.PI), vitals: up(10) }, last: FOE });
+    const still = guide(lethal, () => [0, 0, 10]);
+    expect(still.finishing[0]).toBeNull();
+    expect(still.finishing[1]).toMatchObject({ victim: FOE });
+    expect(still.finishing[1]!.eta).toBeLessThanOrEqual(KILLCAM_LEAD);
+    const dodged = guide(lethal, () => [0, 0, 10], (k) => k === 1);
+    expect(dodged.finishing.every((f) => f === null)).toBe(true);
+  });
+
   it('predicts the finishing arrow on the last demon inside KILLCAM_LEAD, and not one that will not kill', () => {
+    // The prediction waits a tick after the loose, for the target's chance to dodge.
     const shot = (health: number, dist: number) => {
-      const first = resolve(world({ ram: loose([0, 1.72 + 0.02, dist]), foe: { body: body([0, 0, dist]), vitals: up(health) }, last: FOE }));
-      return first.finishing;
+      const loosed = world({ ram: loose([0, 1.72 + 0.02, dist]), foe: { body: body([0, 0, dist]), vitals: up(health) }, last: FOE });
+      const first = resolve(loosed);
+      expect(first.finishing).toBeNull();
+      return resolve({ ...loosed, time: loosed.time + DT, projectiles: first.projectiles, actors: loosed.actors.map((a) => ({ ...a, act: idle() })) }).finishing;
     };
     const near = shot(30, 12);
     expect(near?.victim).toBe(FOE);

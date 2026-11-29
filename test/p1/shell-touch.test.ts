@@ -65,7 +65,7 @@ describe('stored settings', () => {
   });
 
   it('clamps sensitivity to the slider ranges and keeps valid fields', () => {
-    expect(parseSettings({ look: 9999, aimLook: 1, aimAssist: 'strong', leftHanded: true, invertY: true })).toEqual({ look: 300, aimLook: 30, aimAssist: 'strong', leftHanded: true, invertY: true });
+    expect(parseSettings({ look: 9999, aimLook: 1, leftHanded: true, invertY: true })).toEqual({ look: 300, aimLook: 30, leftHanded: true, invertY: true });
   });
 
   it('defaults the button opacity to 0.45 and falls back to it for anything missing or malformed', () => {

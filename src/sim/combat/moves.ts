@@ -36,8 +36,11 @@ export type HitShape =
   | { readonly kind: 'line'; readonly length: number; readonly width: number; readonly height: readonly [lo: number, hi: number] }
   /** A ring on the ground around a point ahead of the user: slams and stamps. `inner` > 0 leaves a safe centre. */
   | { readonly kind: 'ring'; readonly ahead: number; readonly inner: number; readonly outer: number; readonly height: number }
-  /** A projectile, spawned at the bone, aimed by `aim`. */
-  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob'; readonly count?: number; readonly spread?: Radians };
+  /**
+   * A projectile, spawned at the bone, aimed by `aim`: `guided` locks onto the user's target and flies an arc that
+   * ends on the zone of its hurtboxes nearest the aim point, wherever the target moves, unless the target dodges.
+   */
+  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob' | 'guided'; readonly count?: number; readonly spread?: Radians };
 
 /** What a landed hit does to the victim's body, before poise escalates it. */
 export type Reaction = 'flinch' | 'stagger' | 'knockdown' | 'launch' | 'grab';
@@ -93,7 +96,8 @@ export interface MoveDef<M extends string> {
 /** How a move moves the capsule. `stick` keeps the locomotion law with a speed cap; the rest ignore the stick. */
 export type Drive =
   | { readonly kind: 'stick'; readonly maxSpeed: number }
-  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds }
+  /** `from`: the lunge starts at that phase's start and the body stands rooted before it, as a dodge's flinch does. */
+  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds; readonly from?: PhaseName }
   /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
   /**
@@ -133,10 +137,16 @@ export interface Running<M extends string> {
   readonly instance: number;
   /** The direction it was started toward, for lunges and directional rolls. */
   readonly dir: Vec2;
-  /** Hits of this instance already landed, by victim, so one swing hits each victim once. */
-  readonly struck: readonly ActorId[];
+  /** Hits of this instance already landed, by the hit's place in its move and the victim: each hit strikes each victim once, so a two-hit slash lands both. */
+  readonly struck: readonly Struck[];
   /** The ground speed the stick asked for as it started: a lunge eases out to it, fixed for the whole move. 0 when absent. */
   readonly speed?: number;
+}
+
+/** One of a move's hits, by its index in `MoveDef.hits`, landed on one victim. */
+export interface Struck {
+  readonly part: number;
+  readonly to: ActorId;
 }
 
 export interface ActState<M extends string> {
@@ -157,8 +167,8 @@ export interface ActOut<M extends string> {
   readonly invulnerable: boolean;
   /** Poise damage scale this tick (armour), 1 without. */
   readonly armour: number;
-  /** Hits live this tick. */
-  readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly first: boolean }[];
+  /** Hits live this tick; `part` is the hit's index in its move's `hits`. */
+  readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly part: number; readonly first: boolean }[];
   readonly motion: Omit<MotionRequest, 'root' | 'dt'>;
   readonly events: readonly ActEvent[];
 }
@@ -190,7 +200,7 @@ export interface ActCtx<M extends string> {
   readonly tick: number;
   /** The body of `intent.target`, for tracking through a windup and a lunge toward it; null without a target. */
   readonly target: { readonly pos: Vec3; readonly vel: Vec3 } | null;
-  /** The hits this actor landed last tick: the act step adds their victims to `Running.struck`, and resolve skips a victim already struck by that instance. */
+  /** The hits this actor landed last tick: the act step adds them to `Running.struck`, and resolve skips a victim that hit of that instance already struck. */
   readonly landed: readonly Hit[];
 }
 
@@ -405,16 +415,16 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, velocity, upper !== null);
 
   // 6 live hits.
-  const live: { ref: MoveRef; hit: HitSpec; first: boolean }[] = [];
+  const live: { ref: MoveRef; hit: HitSpec; part: number; first: boolean }[] = [];
   for (const [r, sp] of [[body, span.body], [upper, span.upper]] as const) {
     if (r === null || sp === null) continue;
-    for (const hit of def(r.move).hits ?? []) {
+    for (const [part, hit] of (def(r.move).hits ?? []).entries()) {
       const [a, b] = windowTimes(def(r.move).phases, hit.live);
       const [t0, t1, fresh] = sp;
       const meets = fresh ? a <= t1 + EPS && b >= t1 - EPS : a <= t1 + EPS && b > t0 + EPS;
       if (!meets) continue;
       const first = fresh ? a <= t1 + EPS : a > t0 + EPS;
-      live.push({ ref: ref(r), hit, first });
+      live.push({ ref: ref(r), hit, part, first });
     }
   }
 
@@ -445,7 +455,7 @@ const EPS = 1e-6;
 type Span = readonly [t0: Seconds, t1: Seconds, fresh: boolean];
 
 function withStruck<M extends string>(r: Running<M>, landed: readonly Hit[]): Running<M> {
-  const add = landed.filter((h) => h.by.instance === r.instance && !r.struck.includes(h.to)).map((h) => h.to);
+  const add = landed.filter((h) => h.by.instance === r.instance && !r.struck.some((x) => x.part === h.part && x.to === h.to)).map((h) => ({ part: h.part, to: h.to }));
   return add.length === 0 ? r : { ...r, struck: [...r.struck, ...add] };
 }
 
@@ -507,14 +517,17 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       return flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt, strafe));
     case 'lunge': {
       const last = d.phases[d.phases.length - 1]!;
-      const T = total(d.phases) - last.dur;
-      if (r.t >= T - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
+      const end = total(d.phases) - last.dur;
+      const begin = k.from === undefined ? 0 : startOf(d.phases, k.from);
+      if (r.t >= end - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
+      if (r.t < begin - EPS) return brake();
+      const T = end - begin;
       // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
       // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.
       const exit = Math.min(r.speed ?? 0, (0.9 * k.distance) / T);
       const peak = exit + (k.distance / T - exit) / 0.75;
       // This tick moves the capsule over [t, t + dt] of the lunge, so the ticks sum to `distance` at any time scale.
-      const t0 = r.t, t1 = Math.min(T, r.t + dt);
+      const t0 = Math.max(0, r.t - begin), t1 = Math.min(T, r.t - begin + dt);
       const area = (u: number) => u - u ** 4 / 4;
       const u0 = Math.min(1, t0 / T), u1 = Math.min(1, t1 / T);
       const speed = u1 > u0 ? exit + ((peak - exit) * (area(u1) - area(u0))) / (u1 - u0) : exit;
@@ -630,7 +643,7 @@ export type KitError =
   | { readonly kind: 'unknownPhase'; readonly move: string; readonly phase: string }
   | { readonly kind: 'badDuration'; readonly move: string; readonly phase: string };
 
-/** A window, `holds` or `free` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
+/** A window, `holds`, `free` or a lunge's `from` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
 export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
   void file;
   const errors: KitError[] = [];
@@ -651,6 +664,7 @@ export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
     for (const h of d.hits ?? []) window(h.live);
     if (d.holds !== undefined) need(d.holds);
     if (d.free !== undefined) need(d.free[0]);
+    if (d.drive?.kind === 'lunge' && d.drive.from !== undefined) need(d.drive.from);
     for (const p of d.phases) if (p.dur < 0 || (p.dur === 0 && p.name !== d.holds)) errors.push({ kind: 'badDuration', move, phase: p.name });
   }
   return errors;
