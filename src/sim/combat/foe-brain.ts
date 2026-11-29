@@ -50,7 +50,7 @@ function lastEnd(a: AttackDef, ctx: BrainCtx): Seconds | null {
 function versusCover(a: AttackDef, t: Known, role: string): number {
   if (!t.covered) return 1;
   const missile = a.hits[0].shape.kind === 'missile' ? a.hits[0].shape : null;
-  if (a.hits.every((h) => h.throughCover)) return 1.6;
+  if (a.hits.every((h) => h.throughCover)) return 2.4;
   if (missile?.aim === 'lob') return 1.5;
   if (missile) return role === 'suppress' ? 0.8 : 0.15;
   return 1;
@@ -62,7 +62,8 @@ function scoreAttack(def: CategoryDef<string>, a: AttackDef, ctx: BrainCtx, t: K
   if (a.token && !ctx.orders.tokens.includes(a.token)) return 0;
   if (d < a.range[0] || d > a.range[1]) return 0;
   const lob = isRanged(a) && a.hits.some((h) => h.shape.kind === 'missile' && h.shape.aim === 'lob');
-  if (!t.visible && !(lob && t.seen <= LOB_FRESH)) return 0;
+  const pierces = a.hits.every((h) => h.throughCover);
+  if (!t.visible && !((lob || pierces) && t.seen <= LOB_FRESH)) return 0;
   const since = lastEnd(a, ctx);
   const novelty = since === null ? NOVELTY.fresh : clamp(NOVELTY.used + (ctx.time - since) / NOVELTY_REGROW, NOVELTY.used, NOVELTY.fresh);
   const favour = a.favours?.includes(ctx.orders.role) ? FAVOUR : 1;

@@ -18,7 +18,8 @@ import { busyHero, coverFacing, createThumb, groundOf, heroOf } from './driver';
  * Stills of the real world: the engine, the real models and the real renderer, stepped tick by tick. `?shot=<category>.
  * <attack>.<telegraph|active>` plays one demon of that category against the gates' busy hero until the attack starts, then
  * draws every tick to that moment of it; `?shot=flank` plays the flank gate's squad until the flank and 1.5 s more. The
- * camera is set for the still: over the hero's shoulder onto the attacker, or high behind his cover for the flank. Sets
+ * camera is set for the still: off the hero's shoulder onto the attacker, on the first side with no arena block in the
+ * way of either, or high behind his cover for the flank. Sets
  * `window.__shot` when drawn.
  */
 const CATS: Readonly<Record<string, CategoryDef<string>>> = { brute, archer, spear, sword };
@@ -33,6 +34,29 @@ async function character(file: string, clips: Parameters<typeof parseCharacter>[
 }
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Whether no arena block stands between two points: the slab test in each block's own frame, its base on y = at[1]. */
+function clear(stage: StageDef, a: Vec3, b: Vec3): boolean {
+  return !(stage.arena?.blocks ?? []).some((box) => {
+    const c = Math.cos(box.yaw), s = Math.sin(box.yaw);
+    const local = (p: Vec3): Vec3 => [(p[0] - box.at[0]) * c - (p[2] - box.at[2]) * s, p[1] - box.at[1] - box.size[1] / 2, (p[0] - box.at[0]) * s + (p[2] - box.at[2]) * c];
+    const la = local(a), lb = local(b), half = [box.size[0] / 2, box.size[1] / 2, box.size[2] / 2];
+    let t0 = 0, t1 = 1;
+    for (let k = 0; k < 3; k += 1) {
+      const dd = lb[k]! - la[k]!;
+      if (Math.abs(dd) < 1e-9) {
+        if (Math.abs(la[k]!) > half[k]!) return false;
+        continue;
+      }
+      let ta = (-half[k]! - la[k]!) / dd, tb = (half[k]! - la[k]!) / dd;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta);
+      t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+    return true;
+  });
+}
 
 async function main() {
   const flank = shot === 'flank';
@@ -54,7 +78,8 @@ async function main() {
   const thumb = createThumb(latch);
   const post = coverFacing(game.cover, [-0.5, 6.2], [0, 18]);
   const busy = busyHero(game.cover, latch, [3, -2], [-0.5, 6.2]);
-  const drive = (f: WorldFrame, t: number) => (flank ? thumb(f, [post.at[0], post.at[2]], 0.1, 0.6) : busy(f, t));
+  const pierces = !flank && CATS[cid!]!.attacks.find((a) => a.id === move)!.hits.some((h) => h.throughCover);
+  const drive = (f: WorldFrame, t: number) => (flank || pierces ? thumb(f, [post.at[0], post.at[2]], 0.1, 0.6) : busy(f, t));
 
   let start: { tick: number; actor: number } | null = null, end = Infinity, drawing = false;
   const attack = flank ? null : CATS[cid!]!.attacks.find((a) => a.id === move)!;
@@ -88,10 +113,15 @@ async function main() {
     target = [c[0] - 0.5, 0.6, c[1] + 1.5];
   } else {
     const len = Math.max(dist(h, d), 0.5), ux = (d[0] - h[0]) / len, uz = (d[1] - h[1]) / len;
-    const back = 2.6 + len * 0.3, side = 2.4 + len * 0.15;
-    eye = [h[0] - ux * back - uz * side, hero.pos[1] + 2 + len * 0.08, h[1] - uz * back + ux * side];
     const k = len > 6 ? 0.6 : 0.5;
     target = [h[0] + (d[0] - h[0]) * k, foe.pos[1] + 0.9, h[1] + (d[1] - h[1]) * k];
+    const chest = (a: typeof hero): Vec3 => [a.pos[0], a.pos[1] + 1.2, a.pos[2]];
+    const candidates: Vec3[] = [];
+    for (const lift of [0, 2.5]) for (const [b, sd] of [[1, 1], [1, -1], [0.6, 1], [0.6, -1], [1.4, 0]] as const) {
+      const back = (2.6 + len * 0.3) * b, side = (2.4 + len * 0.15) * sd;
+      candidates.push([h[0] - ux * back - uz * side, hero.pos[1] + 2 + len * 0.08 + lift, h[1] - uz * back + ux * side]);
+    }
+    eye = candidates.find((e) => clear(stage, e, chest(hero)) && clear(stage, e, chest(foe))) ?? [h[0] - ux * 4, hero.pos[1] + 9, h[1] - uz * 4];
   }
   const camera = { eye, target, fovY: 0.95 };
   const framed = { prev: { ...game.frames.prev, camera }, cur: { ...f, camera } };

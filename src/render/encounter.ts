@@ -151,7 +151,7 @@ const CUES = {
   chant: {
     build: () => {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.02, 6, 48), additive(0xb04cff)));
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.035, 6, 48), additive(0xb04cff)));
       for (let i = 0; i < 6; i += 1) g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.06), additive(0xd08cff)));
       g.add(sprite(0xc070ff));
       return g;
@@ -164,7 +164,7 @@ const CUES = {
         o.children[i]!.position.set(Math.sin(a) * 0.6, Math.sin(time * 5 + i) * 0.08, Math.cos(a) * 0.6);
       }
       o.children[7]!.position.set(at.hand.x - o.position.x, at.hand.y - o.position.y, at.hand.z - o.position.z);
-      o.children[7]!.scale.setScalar(0.35);
+      o.children[7]!.scale.setScalar(0.8 + 0.25 * Math.sin(time * 9));
     },
   },
   stamp: {

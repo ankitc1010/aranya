@@ -36,7 +36,10 @@ try {
       await sleep(100);
       r = await chrome.page.js('window.__shot ?? null').catch(() => null);
     }
-    if (!r?.ok) throw new Error(`${shot}: ${r?.error ?? 'never drew'}\n${problems.join('\n')}`);
+    if (!r?.ok) {
+      results.push({ shot, failed: r?.error?.split('\n')[0] ?? 'never drew' });
+      continue;
+    }
     const png = await chrome.page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 844, height: 390, scale: 1 } });
     const file = join(out, `${shot}.png`);
     writeFileSync(file, Buffer.from(png.data, 'base64'));
