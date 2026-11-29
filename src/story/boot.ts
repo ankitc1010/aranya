@@ -102,16 +102,8 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   let castView: StoryCastView | null = null;
   let air: StoryAir | null = null;
   let canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-  // The shell's view boxes this first canvas to the layout's screen on every relayout, detached or not; each fresh
-  // canvas copies its box from it.
-  const styled = canvas;
-  const restyle = () => {
-    canvas.style.cssText = styled.style.cssText;
-    canvas.hidden = styled.hidden;
-  };
   const layoutNow = () => d.page.layout();
   d.hooks.layout = (l) => {
-    restyle();
     if (l.kind === 'landscape') renderer?.resize(l.screen.w, l.screen.h);
   };
   d.hooks.settings = (s) => {
@@ -132,7 +124,6 @@ export async function bootStory(d: StoryBoot): Promise<void> {
       // A canvas that never had a context has nothing to free.
     }
     canvas = next;
-    restyle();
     return next;
   };
 
