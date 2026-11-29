@@ -178,14 +178,18 @@
   cursor: pointer;
 }
 
+/* The chapter's title, on black while its world loads and over its first frames: a film's title card. */
 .st-loading {
   z-index: 80;
   left: 50%;
-  top: 50%;
+  top: 46%;
   transform: translate(-50%, -50%);
-  font: italic 15px var(--serif);
-  text-shadow: 0 1px 4px #000;
-  animation: st-pulse 1.4s ease-in-out infinite;
+  font: 32px/1.1 var(--serif);
+  letter-spacing: 0.22em;
+  color: var(--gold);
+  white-space: nowrap;
+  text-shadow: 0 2px 12px #000;
+  animation: st-fadein 1.2s ease-out;
 }
 .st-fallen { inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6); }
 .st-fallen-box { flex: none; padding: 14px 24px; font: 18px/1.4 var(--serif); text-align: center; }
