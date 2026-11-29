@@ -121,6 +121,7 @@ const MOVES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
   ['slide', seq([1, at(0, 6.5, { stance: 'sprint' })], [1.3, { ...at(0, 6.5), start: 'slide' }], [0.8, at(0, 5.6)])],
   ['vault', seq([0.8, at(0, 5.6)], [0.8, { ...at(0, 5.6), start: 'vault' }], [0.8, at(0, 5.6)])],
   ['jump', seq([0.8, at(0, 5.6)], [1, { ...at(0, 5.6), start: 'jump' }], [0.8, at(0, 5.6)])],
+  ['crouch left, roll right, crouch on right', seq([0.8, at(90, 1.05, { stance: 'crouch' })], [0.7, { ...at(-90, 5.6, { stance: 'crouch' }), start: 'roll' }], [0.8, at(-90, 1.05, { stance: 'crouch' })])],
   ['cover enter, shuffle, leave', seq([0.8, at(0, 5.6)], [0.4, { ...at(0, 0), start: 'coverEnter' }], [0.8, at(90, 1.6, { stance: 'cover' })], [0.8, at(-90, 1.6)], [0.6, { ...at(0, 5.6), start: 'coverLeave' }], [0.8, at(0, 5.6)])],
   ...(['f', 'b', 'l', 'r'] as const).map((d) => [`hurt from ${d}`, seq([0.8, run28], [0.6, { ...at(0, 0), start: 'hurt', toward: dirAt(rad(DIRS[d] + 180)) }], [0.8, run28])] as const),
   ...(['f', 'b'] as const).map((d) => [`stagger from ${d}`, seq([0.8, run28], [0.8, { ...at(0, 0), start: 'stagger', toward: dirAt(rad(DIRS[d] + 180)) }], [0.8, run28])] as const),

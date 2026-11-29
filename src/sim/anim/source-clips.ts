@@ -132,7 +132,10 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const shifts: Readonly<Record<string, Clip | null>> = { 'stand>crouch': ch.clips['crouch_in'] ?? null, 'crouch>stand': ch.clips['crouch_out'] ?? null };
   let lastSpeed = 0;
   let landing: Clip | null = null;
-  /** Crouched or in cover: the way he last moved faster than CLIPS.pivotAbove, and how long he has been slower since. */
+  /**
+   * Crouched or in cover: the way he last moved faster than CLIPS.pivotAbove, and how long he has been slower since.
+   * A body move clears it, so the cycle a roll hands back to is not taken for a reversal.
+   */
   let heading: { readonly angle: Radians; slow: Seconds } | null = null;
   /** The gait clips and their weights, idle aside, on the last tick he moved at all. */
   let moved: [Clip, number][] = [];
@@ -344,6 +347,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       bump('act');
       loco = { kind: 'cycle' };
       stance = null;
+      heading = null;
       move = { instance: b.instance, clip: pick(clipsFor(tag), req, b.dir), at: -1 };
     }
     if (!move.clip) return `${locoTick(req, null, spaces[MOVE_STANCES[snake(tag)] ?? 'stand'], dt)}:${snake(tag)}`;
