@@ -147,7 +147,7 @@ export interface Clip {
    * strafe left is π/2). Absent means forward. `travel` and `speed` are measured along it.
    */
   readonly dir?: Radians;
-  /** Metres the hips would rise per frame (the sidecar's `rootRiseCurve`): the capsule carries it, so the clip stays level. */
+  /** Metres the hips stand above their start at each frame (the sidecar's `rootRiseCurve`): the capsule carries it, so the clip stays level. */
   readonly rise?: Float32Array;
   /** A pose sweep (the sidecar's `aimPitchDeg`): its first frame aims at `lo` and its last at `hi`, radians. */
   readonly aimPitch?: readonly [lo: Radians, hi: Radians];
