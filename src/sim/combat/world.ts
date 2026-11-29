@@ -225,6 +225,9 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   let look: Vec3 | null = null;
   let lookOffers: readonly { at: Vec3; radius: number }[] = [];
   let started: MoveRef[] = [];
+  /** Instances that landed a hit, and instances whose missiles are still in the air, for the `miss` event. */
+  const struckBy = new Set<number>();
+  const flying = new Map<number, MoveRef>();
   let telegraphCues: CombatCue[] = [];
   let lastDemon: ActorId | null = null;
 
@@ -269,6 +272,37 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       orders.set(sp.spec.id, sp.role === null ? NO_ORDERS : { ...NO_ORDERS, role: sp.role });
     }
     return { ...s, roster, bodies, vitals, acts, percepts, orders, intents, incoming, projectiles: s.projectiles.filter((p) => !gone.has(p.owner)) };
+  };
+
+  /**
+   * A move instance with hits that stopped running this tick, done or cut, without landing one: one `miss`. One that
+   * loosed missiles waits for its last projectile to go, since an arrow may land after its release has ended.
+   */
+  const misses = (s: WorldState, acts: ReadonlyMap<ActorId, ActOut<string>>, airborne: readonly Projectile[]): WorldEvent[] => {
+    const out: WorldEvent[] = [];
+    const settle = (ref: MoveRef) => {
+      if (!struckBy.has(ref.instance)) out.push({ kind: 'miss', ref });
+      struckBy.delete(ref.instance);
+    };
+    for (const [id, a] of acts) {
+      const kit = s.roster.get(id)!.kit;
+      for (const track of ['body', 'upper'] as const) {
+        const was = s.acts.get(id)?.[track] ?? null;
+        const now = a.state[track];
+        if (was === null || now?.instance === was.instance) continue;
+        const hits = kit.moves[was.move]?.hits ?? [];
+        if (hits.length === 0) continue;
+        const ref: MoveRef = { actor: id, move: was.move, instance: was.instance };
+        if (hits.some((h) => h.shape.kind === 'missile') && airborne.some((p) => p.ref.instance === was.instance)) flying.set(was.instance, ref);
+        else settle(ref);
+      }
+    }
+    for (const [instance, ref] of flying) {
+      if (airborne.some((p) => p.ref.instance === instance)) continue;
+      flying.delete(instance);
+      settle(ref);
+    }
+    return out;
   };
 
   /** Without an encounter, the kill cam watches the last hostile standing, as a gym's last training target. */
@@ -447,6 +481,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         if (v.state.kind === 'lastStand' && prior.vitals.get(h.to)!.state.kind === 'up') events.push({ kind: 'heroDown', by: h.by.actor });
       }
       for (const d of r.dodges) events.push({ kind: 'perfectDodge', actor: d.to });
+      for (const h of r.hits) struckBy.add(h.by.instance);
+      events.push(...misses(prior, acts, r.projectiles));
       started = [];
       for (const [id, out] of acts) {
         const kit = prior.roster.get(id)!.kit;
