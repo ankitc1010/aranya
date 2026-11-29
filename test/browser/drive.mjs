@@ -433,32 +433,6 @@ async function drive(L, gpu) {
   num('lean rms error deg', scripted.lean.rmsErrorDeg);
 
   const settle = [];
-  if (on('settle')) {
-  // 12. aim settle in eight directions, camera facing south from open ground
-  await via([[4.4, 2], [4.4, -9]]);
-  await aimDown();
-  await sleep(400);
-  for (let k = 0; k < 8; k += 1) {
-    const deg = k * 45;
-    await page.js('__aranya.reset()');
-    await push(deg, 0.8);
-    await sleep(500);
-    await flick(30 / 70);
-    await sleep(500);
-    await flick(-30 / 70);
-    await sleep(500);
-    const m = (await metrics()).aimSettle;
-    settle.push({ deg, ...m });
-    num(`aim settle ${deg} deg max ms`, m.maxMs, (v) => v <= 150);
-    num(`aim settle ${deg} deg settled deg`, m.settledDeg, (v) => v <= 3);
-    num(`aim settle ${deg} deg samples`, m.samples);
-  }
-  await stickOff();
-  await aimUp();
-  await sleep(500);
-
-  }
-
   if (on('staff')) {
   // 13. the staff, at the far target nearest the one at (0, 22), which the earlier steps' arrows may have felled
   await via([[4.2, 5], [4.2, 17], [0, 19]], { tol: 1.3 });
@@ -514,7 +488,10 @@ async function drive(L, gpu) {
   let ls = null;
   for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
     // The swat's arc reaches 1.9 m and pushes him 3: a hit can leave him out of reach of the next, so he steps back in.
-    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 1.7), 4000, 40);
+    // A swat can also leave him beside the swatter, outside its front arc, where the next one cannot reach him.
+    const SPAR_FACING = Math.atan2(7, -3);
+    const outside = (x) => dist(x.pos, [-7, 0, 3]) > 1.7 || Math.abs(wrap(Math.atan2(x.pos[0] + 7, x.pos[2] - 3) - SPAR_FACING)) > 0.95;
+    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && outside(x)), 4000, 40);
     if (!ls) { const x = await state(); const sp = x.others.find((o) => o.id === 6); log(`waiting for the swats: hero ${x.pos.map((v) => fx(v, 1))} health ${fx(x.hud.health, 0)}, target ${sp.pos.map((v) => fx(v, 1))} ${sp.move}`); }
     if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
   }
@@ -540,6 +517,33 @@ async function drive(L, gpu) {
   }
   const fin = await state();
   log('after step 14', JSON.stringify({ action: fin.action, focus: fin.focus, health: fin.hud.health, others: fin.others.map((o) => [o.id, o.health, o.move]) }));
+
+  }
+
+  if (on('settle')) {
+  // 12. aim settle in eight directions, camera facing south from open ground. With a hostile in sight the bow aims at
+  // it, not where the drag puts the view, so this runs once every target is down, after step 14.
+  await via([[4.4, 2], [4.4, -9]]);
+  await aimDown();
+  await sleep(400);
+  for (let k = 0; k < 8; k += 1) {
+    const deg = k * 45;
+    await page.js('__aranya.reset()');
+    await push(deg, 0.8);
+    await sleep(500);
+    await flick(30 / 70);
+    await sleep(500);
+    await flick(-30 / 70);
+    await sleep(500);
+    const m = (await metrics()).aimSettle;
+    settle.push({ deg, ...m });
+    num(`aim settle ${deg} deg max ms`, m.maxMs, (v) => v <= 150);
+    num(`aim settle ${deg} deg settled deg`, m.settledDeg, (v) => v <= 3);
+    num(`aim settle ${deg} deg samples`, m.samples);
+  }
+  await stickOff();
+  await aimUp();
+  await sleep(500);
 
   }
 
