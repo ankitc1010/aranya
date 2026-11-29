@@ -23,6 +23,7 @@ type V3 = readonly [number, number, number];
 /** How far below its base a blaze's art sits, and an ember's: lift them by this to show them on the ground. */
 export const BLAZE_DEPTH = 3;
 export const EMBER_DEPTH = 1;
+export const RAIN_DEPTH = 1;
 /** A water tile's surface above the riverbed it is placed on. */
 export const WATER_ABOVE_BED = 0.55;
 
@@ -133,8 +134,9 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
   },
   feather: {
     parts: [
-      { shape: 'blob', r: 0.5, squash: [0.16, 1, 0.035], jag: 0.05, seed: 131, at: [0, 0.4, 0], rot: [0.5, 0, 0.25], col: [0x2a1e16, 0x8a6a48] },
-      { shape: 'cyl', r: [0.006, 0.014], h: 1.0, seg: 4, at: [0, -0.05, 0], rot: [0.5, 0, 0.25], col: [0xd8ccb0, 0xf0e8d0] },
+      // Lying in the ash, its tip lifted a little.
+      { shape: 'blob', r: 0.42, squash: [0.17, 1, 0.04], jag: 0.05, seed: 131, at: [0, 0.07, 0.3], rot: [1.42, 0, 0], col: [0x2a1e16, 0x8a6a48] },
+      { shape: 'cyl', r: [0.006, 0.014], h: 0.85, seg: 4, at: [0, 0.05, -0.1], rot: [1.42, 0, 0], col: [0xd8ccb0, 0xf0e8d0] },
     ],
     ink: true, far: 70, tints: [[1, 1, 1], [0.8, 0.75, 0.7], [1.2, 1.1, 1]], casts: false,
   },
@@ -154,8 +156,9 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
     parts: [{ shape: 'box', size: [12, 0.04, 13], at: [0, WATER_ABOVE_BED, 0], axis: 'x', col: [0x2f6f94, 0x5aa0b8] }],
     ink: false, far: 160, tints: [[1, 1, 1], [1.05, 1.05, 1.08]], casts: false,
   },
+  // Sunk RAIN_DEPTH: only the drops a rain mechanic lifts are seen.
   raindrop: {
-    parts: [{ shape: 'cyl', r: [0.012, 0.012], h: 0.75, seg: 3, at: [0, 0, 0], col: [0x9ab0c8, 0xdce8f4], glow: 1.4 }],
+    parts: [{ shape: 'cyl', r: [0.012, 0.012], h: 0.75, seg: 3, at: [0, -RAIN_DEPTH, 0], col: [0x9ab0c8, 0xdce8f4], glow: 1.4 }],
     ink: false, far: 40, tints: [[1, 1, 1]], casts: false,
   },
   stone: {
