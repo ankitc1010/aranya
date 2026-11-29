@@ -17,7 +17,6 @@ const forest = defineEncounter({
   checkpoints: [{ after: 'pack', at: [2, 34], yaw: 0 }],
 });
 
-/** Steps the encounter, collecting what it said. */
 function stepper() {
   let s: EncounterState = initEncounter(forest);
   const log: { t: number; out: EncounterOut }[] = [];

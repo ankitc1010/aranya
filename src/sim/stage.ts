@@ -189,10 +189,8 @@ export function edgeOf(b: Box, o: { readonly height: 'low' | 'high'; readonly va
   };
 }
 
-/** Scatter keeps this far from an arena block's footprint, so nothing grows through a wall. */
 const BLOCK_CLEARANCE = 1.2;
 
-/** Whether ground point (x, z) lies within `pad` of a block's yawed footprint. */
 function onBlock(b: ArenaDef['blocks'][number], x: number, z: number, pad: number): boolean {
   const dx = x - b.at[0], dz = z - b.at[2];
   const c = Math.cos(b.yaw), s = Math.sin(b.yaw);

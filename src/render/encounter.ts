@@ -24,10 +24,8 @@ export interface EncounterView {
 
 const CATEGORIES = Object.values(import.meta.glob<{ default: CategoryDef<string> }>('../foes/*.ts', { eager: true })).map((m) => m.default);
 const BY_MODEL = new Map(CATEGORIES.map((c) => [c.model, c]));
-/** The hand that holds each category's weapon, where a glint shows. */
 const WEAPON_HAND = { brute: 'hand_R', archer: 'hand_L', spear: 'hand_R', sword: 'hand_R' } as const;
 
-/** One demon on screen: a clone of its model's rig sharing the model's geometry, textures and materials. */
 interface Demon {
   readonly file: string;
   readonly root: THREE.Object3D;
@@ -38,15 +36,11 @@ interface Demon {
   readonly pose: Pose;
 }
 
-/** An attack in progress as the view tracks it, in world seconds from the view's own clock. */
 interface Threat {
   readonly attack: AttackDef;
   readonly start: number;
-  /** Where the telegraph cue shows, world seconds: from the move's start when only the move is known, from the world's telegraph event once it comes. */
   cue: readonly [from: number, to: number];
-  /** The hero's feet when it began: the volley's ring falls there. */
   readonly hero: Vec3;
-  /** Root and yaw frozen when the hit goes live, so the marked ground stays where the blow lands. */
   frozen: { readonly at: Vec3; readonly yaw: number } | null;
   readonly decal: THREE.Mesh | null;
   readonly art: THREE.Object3D;
@@ -76,7 +70,6 @@ function starTexture(): THREE.Texture {
   return t;
 }
 
-/** Where a cue's art reads its place each frame: the demon's feet and facing, its weapon hand and head, the hero's feet when the attack began. */
 interface CueAt {
   readonly feet: Vec3;
   readonly yaw: number;
@@ -86,7 +79,6 @@ interface CueAt {
   readonly glow: THREE.SkinnedMesh;
 }
 
-/** Each cue's art: built once per use, then placed every frame by `k`, its progress through the cue 0..1. Every cue differs in colour, shape and place. */
 interface CueArt {
   build(): THREE.Object3D;
   place(o: THREE.Object3D, at: CueAt, k: number, time: number): void;
@@ -101,7 +93,6 @@ const sprite = (hex: number) => {
 };
 
 const CUES = {
-  /** A gold star flaring on the weapon: a thrust or shot is about to fly straight. */
   glint: {
     build: () => sprite(0xfff0b0),
     place(o, at, k) {
@@ -109,7 +100,6 @@ const CUES = {
       o.scale.setScalar(0.4 + 1.1 * Math.sin(Math.PI * Math.min(1, k * 1.3)));
     },
   },
-  /** Crimson rings thrown forward from the mouth: a charge or a hurled weapon. */
   roar: {
     build: () => {
       const g = new THREE.Group();
@@ -127,7 +117,6 @@ const CUES = {
       });
     },
   },
-  /** An orange ring on the ground round the hero, closing in: arrows will fall there. */
   groundRing: {
     build: () => {
       const g = new THREE.Group();
@@ -140,7 +129,6 @@ const CUES = {
       o.scale.setScalar(1.15 - 0.15 * k);
     },
   },
-  /** A white crescent swinging back over the weapon shoulder: a cut is coming. */
   windBack: {
     build: () => new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 28, 1, 0, Math.PI * 0.8), additive(0xffffff, 0.85)),
     place(o, at, k) {
@@ -149,7 +137,6 @@ const CUES = {
       o.rotateZ(-0.4 + k * 1.6);
     },
   },
-  /** The whole body glowing red under a red halo: an attack cover will not stop. */
   redFlash: {
     build: () => sprite(0xff1a1a),
     place(o, at, k, time) {
@@ -160,7 +147,6 @@ const CUES = {
       o.scale.setScalar(1.6 + 0.6 * pulse);
     },
   },
-  /** Violet runes circling the waist and burning in the hands: a slow, open windup to punish. */
   chant: {
     build: () => {
       const g = new THREE.Group();
@@ -180,7 +166,6 @@ const CUES = {
       o.children[7]!.scale.setScalar(0.35);
     },
   },
-  /** A dust ring bursting out across the ground from his feet: a shockwave, or a landing. */
   stamp: {
     build: () => new THREE.Mesh(onGround(new THREE.RingGeometry(0.88, 1, 56)), flat(0xc89a52, 0.85)),
     place(o, at, k) {
@@ -189,7 +174,6 @@ const CUES = {
       ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.85 * (1 - k * 0.6);
     },
   },
-  /** A yellow band at ankle height drawing in round him: a low attack, go over it or through it. */
   crouch: {
     build: () => new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.12, 48, 1, true), additive(0xffe03a, 0.8)),
     place(o, at, k) {
@@ -199,7 +183,6 @@ const CUES = {
   },
 } satisfies Record<TelegraphCue, CueArt>;
 
-/** The marked ground of an attack's first hit, laid on the ground ahead of the attacker; a lunge's reach is part of it. */
 function decalGeometry(a: AttackDef): THREE.BufferGeometry | null {
   const s = a.hits[0].shape;
   const lunge = a.drive?.kind === 'lunge' ? a.drive.distance : 0;
@@ -213,10 +196,8 @@ function decalGeometry(a: AttackDef): THREE.BufferGeometry | null {
 }
 
 const DECAL = 0xd8241e;
-/** A body move that cuts whatever attack ran: its cue and marked ground go at once. */
 const CUT_BY: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE]);
 
-/** Arena blocks by art kind: unit geometry standing on y 0, scaled to each box. */
 function blockGeometry(art: Box['art']): THREE.BufferGeometry {
   const rng = seeded(art.length * 31);
   const paint = (g: THREE.BufferGeometry, colour: (x: number, y: number, z: number) => readonly [number, number, number]) => {
@@ -265,7 +246,6 @@ function blockGeometry(art: Box['art']): THREE.BufferGeometry {
   }
 }
 
-/** The projectile art keys demons fire, as a shaft of this length and thickness and a tint; an unknown key draws a dart. */
 const MISSILES: Readonly<Record<string, { readonly length: number; readonly radius: number; readonly hex: number; readonly glow?: number }>> = {
   arrow: { length: 0.8, radius: 0.012, hex: 0x3b2a1a },
   fireArrow: { length: 0.8, radius: 0.014, hex: 0x3b2a1a, glow: 0xff7a1a },

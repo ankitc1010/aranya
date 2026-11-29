@@ -6,7 +6,6 @@ const key = (phase: KeyPose['at'][0], u: number, pose: string): KeyPose => ({ at
 
 const arrow = { kind: 'arrow', speed: 40, gravity: 4, radius: 0.06, life: 1.2, pierce: 0 };
 
-/** The grey archer with the bow in his left hand (chars.rakshasa.ARCHER): fragile, keeps his distance, shoots from cover. */
 export default defineCategory({
   id: 'archer',
   model: 'rk_archer',

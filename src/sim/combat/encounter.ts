@@ -46,7 +46,6 @@ export interface Spawn {
   readonly role: Role | null;
 }
 
-/** One demon the encounter spawned: its wave, and when it died. */
 interface Member {
   readonly id: ActorId;
   readonly wave: number;
@@ -56,16 +55,13 @@ interface Member {
 export type EncounterEvent = Extract<WorldEvent, { readonly kind: 'wave' | 'checkpoint' }>;
 
 interface EncounterFields {
-  /** The index of the last wave spawned, -1 before the first. */
   readonly wave: number;
-  /** World time that wave spawned. */
   readonly started: Seconds;
   readonly alive: readonly ActorId[];
   readonly checkpoint: CheckpointDef | null;
   readonly done: boolean;
   readonly members: readonly Member[];
   readonly nextId: number;
-  /** The wave and checkpoint events of the step that made this state. */
   readonly events: readonly EncounterEvent[];
 }
 
@@ -79,14 +75,11 @@ export interface EncounterOut {
   readonly last: ActorId | null;
 }
 
-/** Demons take ids from here up, clear of the hero's. */
 export const FIRST_FOE_ID = 100;
-/** A dead demon's body stays this long before it is despawned. */
 export const CORPSE: Seconds = 4;
 
 const BRAINS = new WeakMap<CategoryDef<string>, Brain>();
 
-/** One brain per category: `decideFoe` over that category's file. */
 export function brainOf(def: CategoryDef<string>): Brain {
   let b = BRAINS.get(def);
   if (!b) {
@@ -102,7 +95,6 @@ export function initEncounter(def: EncounterDef): EncounterState {
   return make({ wave: -1, started: 0, alive: [], checkpoint: null, done: false, members: [], nextId: FIRST_FOE_ID, events: [] });
 }
 
-/** The wave and checkpoint events of the step that made `s`, for the frame. */
 export function encounterEvents(s: EncounterState): readonly EncounterEvent[] {
   return s.events;
 }

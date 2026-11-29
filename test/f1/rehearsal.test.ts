@@ -8,7 +8,6 @@ import sword from '../../src/foes/sword';
 import { boxSpace, cid, coverMap, point, wall } from './fixtures';
 import { rehearse, type Hero, type Log } from './harness';
 
-/** The hero's low wall on his +z side at the origin, two boulders the demons can hold behind, and open ground to the sides. */
 const space = boxSpace([wall([0, 1.2], [4, 1, 0.4]), wall([6, 13], [1.2, 1.2, 1.2]), wall([-6, 13], [1.2, 1.2, 1.2])]);
 const cover = coverMap([
   point(1, [0, 0], Math.PI, 'low', [2]), point(2, [1.5, 0], Math.PI, 'low', [1]),
@@ -24,7 +23,6 @@ const step = (from: Vec2, to: Vec2, speed: number, stop = 0): Vec2 => {
   return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k];
 };
 
-/** A hero who stands in the open, rushes the nearest demon, runs from it, then crouches in cover, on a 24 s loop. */
 function busyHero(): (t: number, demons: readonly Vec2[]) => Hero {
   let at: Vec2 = [0, 0];
   return (t, demons) => {

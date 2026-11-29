@@ -5,7 +5,6 @@ import { direct, flankPoints, initSquad, ordersOf, SQUAD, squadEvents, type Dire
 import { boxSpace, cid, coverMap, id, point, wall } from './fixtures';
 
 const HERO = id(1);
-/** The hero at the origin crouched behind a low wall on his +z side; the demons come from +z. */
 const space = boxSpace([wall([0, 1.2], [4, 1, 0.4]), wall([6, 13], [1.2, 1.2, 1.2]), wall([-6, 13], [1.2, 1.2, 1.2])]);
 const cover = coverMap([
   point(1, [0, 0], Math.PI, 'low', [2]),
@@ -28,7 +27,6 @@ const role = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.role;
 const tokens = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.tokens ?? [];
 const holding = (s: SquadState, kind: 'melee' | 'ranged') => [...ordersOf(s)].filter(([, o]) => o.tokens.includes(kind)).map(([who]) => who as number).sort();
 
-/** Runs the director from `from` to `to` seconds at 60 Hz with fixed specs, returning every state. */
 function run(s: SquadState, from: number, to: number, specs: (t: number) => readonly Spec[], covered: (t: number) => boolean): SquadState[] {
   const out: SquadState[] = [];
   for (let t = from; t <= to + 1e-9; t += 1 / 60) out.push((s = direct(s, input(t, specs(t), covered(t)))));

@@ -37,7 +37,6 @@ async function character(file: string): Promise<{ glb: ArrayBuffer; character: F
   return { glb, character: r.value };
 }
 
-/** The film's one attack clip stretched over an attack's phases, so a still shows the swing near where the phase is. */
 function attackPose(c: FoeCharacter, a: AttackDef, t: number, out: Pose): void {
   const clip = c.clips.attack, hit = clip.events.hit ?? clip.events.release ?? clip.duration * 0.6;
   const at = t < a.windup ? (t / a.windup) * hit * 0.92 : t < a.windup + a.active ? hit : hit + ((t - a.windup - a.active) / a.recover) * (clip.duration - hit);

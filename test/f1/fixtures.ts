@@ -7,7 +7,6 @@ import type { CombatSpace } from '../../src/sim/combat/space';
 export const id = (n: number) => n as ActorId;
 export const cid = (n: number) => n as CoverId;
 
-/** Where segment a→b enters a yawed box, as a share of the segment, or null: the slab test in the box's own frame. */
 function enter(box: Box, a: Vec3, b: Vec3, pad = 0): number | null {
   const c = Math.cos(box.yaw), s = Math.sin(box.yaw);
   const local = (p: Vec3): Vec3 => {
@@ -33,7 +32,6 @@ function enter(box: Box, a: Vec3, b: Vec3, pad = 0): number | null {
   return t0;
 }
 
-/** A CombatSpace of boxes standing on y = 0 (a box's `at` is its centre). Actors are points that move freely. */
 export function boxSpace(boxes: readonly Box[]): CombatSpace & { readonly rays: number } {
   const statics = [...boxes];
   const actors = new Map<ActorId, Vec3>();
@@ -64,10 +62,6 @@ export function boxSpace(boxes: readonly Box[]): CombatSpace & { readonly rays: 
 
 export const wall = (at: Vec2, size: Vec3, yaw: Radians = 0): Box => ({ at: [at[0], size[1] / 2, at[1]], size, yaw, art: 'wall' });
 
-/**
- * A CoverMap over the given points whose `protects` asks the space: a point protects against `from` when a static stands
- * between `from` and a crouched body at the point (0.9 m up for low cover, 1.4 m for high).
- */
 export function coverMap(points: readonly CoverPoint[], space: CombatSpace): CoverMap {
   const byId = new Map(points.map((p) => [p.id, p]));
   const protects = (point: CoverId, from: Vec3) => {
@@ -93,12 +87,10 @@ export function coverMap(points: readonly CoverPoint[], space: CombatSpace): Cov
   };
 }
 
-/** A cover point behind a wall: `out` points away from the obstacle, toward where the body stands. */
 export function point(n: number, at: Vec2, out: Radians, height: 'low' | 'high' = 'low', links: readonly number[] = []): CoverPoint {
   return { id: cid(n), at: [at[0], 0, at[1]], out, height, edges: [], vaultable: height === 'low', links: links.map(cid) };
 }
 
 export const body = (at: Vec2, facing: Radians = 0, cover: CoverId | null = null): Body => ({ pos: [at[0], 0, at[1]], vel: [0, 0, 0], facing, facingVel: 0, grounded: true, cover });
 
-/** Yaw that faces from `a` toward `b`: zero faces +z, positive turns toward +x. */
 export const yawTo = (a: Vec2, b: Vec2): Radians => Math.atan2(b[0] - a[0], b[1] - a[1]);

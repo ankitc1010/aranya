@@ -3,29 +3,16 @@ import type { Seconds, Vec2, Vec3 } from '../math';
 import type { BrainCtx, Intent, Known } from './actor';
 import type { AttackDef, CategoryDef } from './foe';
 
-/**
- * Tuning of the demon brain. Scores are relative: the movement option and the attack with the highest score win, and an
- * attack starts only above ATTACK_FLOOR.
- */
 const ATTACK_FLOOR = 0.3;
-/** After an attack ends a demon waits this long before starting another, so attacks read one at a time. */
 const BREATHER: Seconds = 0.5;
-/** An attack never used scores this much more than one just used; the bonus regrows over NOVELTY_REGROW. */
 const NOVELTY = { fresh: 1.3, used: 0.6 } as const;
 const NOVELTY_REGROW: Seconds = 12;
-/** The bonus for keeping last tick's heading, so a demon does not dither between two near-equal moves. */
 const MOMENTUM = 0.15;
-/** A demon strafes one way for this long, then the other. */
 const STRAFE_SWAP: Seconds = 3;
-/** Reached its goal when this close. */
-const AT_GOAL = 1;
-/** A last known place this fresh is good enough to lob at. */
+const GOAL_RADIUS = 1;
 const LOB_FRESH: Seconds = 2;
-/** Without a token a melee demon waits this far beyond its spacing, ringing the fight. */
-const WAIT_OUT = 1.5;
-/** Chest height of the hero, for aim. */
+const WAIT_RING = 1.5;
 const CHEST = 1.2;
-/** A flanker on its way keeps at least this far from the hero, curving round him instead of running past his cover. */
 const FLANK_WIDE = 5;
 
 type Move = Intent['move'];
@@ -50,13 +37,11 @@ function speeds(def: CategoryDef<string>) {
 const lengthOf = (a: AttackDef) => a.windup + a.active + a.recover;
 const isRanged = (a: AttackDef) => a.hits.some((h) => h.shape.kind === 'missile');
 
-/** World time an attack last started, from its cooldown, or null if it never has. */
 function lastStart(a: AttackDef, ctx: BrainCtx): Seconds | null {
   const ready = ctx.act.ready[a.id];
   return ready === undefined ? null : ready - a.cooldown;
 }
 
-/** How much the hero's cover changes an attack's worth: cover stops a plain shot, a lob falls behind it, a piercing shot ignores it. */
 function versusCover(a: AttackDef, t: Known, role: string): number {
   if (!t.covered) return 1;
   const missile = a.hits[0].shape.kind === 'missile' ? a.hits[0].shape : null;
@@ -80,7 +65,6 @@ function scoreAttack(def: CategoryDef<string>, a: AttackDef, ctx: BrainCtx, t: K
   return a.weight * novelty * favour * hurt * versusCover(a, t, ctx.orders.role);
 }
 
-/** Whether a new attack may start on this track now: nothing running that it would collide with, and the breather over. */
 function free(def: CategoryDef<string>, ctx: BrainCtx, track: 'body' | 'upper'): boolean {
   if (ctx.act.body !== null) return false;
   if (track === 'upper' && ctx.act.upper !== null) return false;
@@ -91,7 +75,6 @@ function free(def: CategoryDef<string>, ctx: BrainCtx, track: 'body' | 'upper'):
   return ctx.time - Math.max(...ended) >= BREATHER;
 }
 
-/** The distance this demon wants to fight from now: in reach with a token, ringing the fight without one, at range for a bow. */
 function engageAt(def: CategoryDef<string>, ctx: BrainCtx): readonly [number, number] {
   const melee = def.attacks.filter((a) => !isRanged(a) && a.token === 'melee');
   const canMelee = melee.length > 0 && ctx.orders.tokens.includes('melee');
@@ -99,11 +82,10 @@ function engageAt(def: CategoryDef<string>, ctx: BrainCtx): readonly [number, nu
     const reach = Math.min(...melee.map((a) => a.range[1]));
     return [Math.min(...melee.map((a) => a.range[0])), reach * 0.85];
   }
-  if (melee.length > 0 && !def.attacks.some(isRanged)) return [def.spacing[1], def.spacing[1] + WAIT_OUT];
+  if (melee.length > 0 && !def.attacks.some(isRanged)) return [def.spacing[1], def.spacing[1] + WAIT_RING];
   return def.spacing;
 }
 
-/** Toward `goal`, bent away from `hero` while inside FLANK_WIDE of him, so the way round is a curve that stays out of reach. */
 function wide(me: Vec2, goal: Vec2, hero: Vec2): Vec2 {
   const toGoal = unit(sub(goal, me));
   const away = sub(me, hero);
@@ -120,7 +102,7 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
   const goal = ctx.orders.goal;
   const out: Option[] = [{ name: 'idle', score: 0.05, move: STILL }];
   const toGoal = goal ? sub(goal.at, me) : null;
-  const atGoal = toGoal !== null && len(toGoal) <= AT_GOAL;
+  const atGoal = toGoal !== null && len(toGoal) <= GOAL_RADIUS;
 
   if (goal && !atGoal) {
     const role = ctx.orders.role;
@@ -151,12 +133,6 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
   return out;
 }
 
-/**
- * The decision model: utility over the category's options, every tick, pure. Options are each attack (when in range,
- * off cooldown, and holding its token if it needs one), plus `approach`, `strafe`, `takeCover`, `flank`, `retreat`.
- * Each scores base weight times considerations (distance against the band, line of sight, role, health, the hero's
- * stance and cover), with a small bonus for the option chosen last tick.
- */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
   if (ctx.vitals.state.kind === 'dead') return { move: STILL, aim: null, want: null, holding: false, target: null };
   const t = ctx.percept.hostiles[0] ?? null;

@@ -12,13 +12,11 @@ const boulder = (x: number, z: number, yaw: number): Box => ({ at: [x, 0, z], si
 const ruin = (x: number, z: number, size: Box['size'], yaw: number): Box => ({ at: [x, 0, z], size, yaw, art: 'ruin' });
 const wall = (x: number, z: number, size: Box['size'], yaw: number): Box => ({ at: [x, 0, z], size, yaw, art: 'wall' });
 
-/** Logs across the way in, the ruined ashram's broken front wall across the clearing, and its back wall and sides at the far end. */
 const LOGS = [log(-3, -12, 4.2, 0.35), log(7, -6, 3.6, -0.5), log(-5, 17, 4, 0.9)];
 const BOULDERS = [boulder(-9, -2, 0.4), boulder(11, 14, 0.8)];
 const LOW_RUINS = [ruin(-7, 6, [5, 1.1, 0.6], 0.1), ruin(6, 6.5, [4, 1.1, 0.6], -0.15), ruin(-6, 24, [0.6, 1.2, 5], 0), ruin(6.5, 23.5, [0.6, 1.1, 4], 0.1)];
 const HIGH_WALLS = [wall(-0.5, 7, [4.5, 2.4, 0.7], -0.05), wall(0, 28, [10, 2.6, 0.7], 0)];
 
-/** The ashram's clearing is flat ground, so every block stands at y 0; the forest's hills rise around it. */
 const CLEARING = [0, 8] as const;
 const FOREST = hills({ amp: 1.4, scale: 26, seed: 23 });
 const ramp = (d: number) => {
@@ -26,11 +24,6 @@ const ramp = (d: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/**
- * The forest near Panchavati at dusk: rakshasas hold the ruined ashram across the clearing. Four waves, a checkpoint after
- * the second and the third. The last wave comes round the ashram's back wall while two of the third may still stand, so up
- * to eight demons fight at once.
- */
 export default defineStage({
   hero: ram,
   light: 'dusk',

@@ -4,7 +4,6 @@ const need = (move: string, describe: string, fallback = 'procedural') => ({ tag
 const attack = (move: string, describe: string, ...keys: [KeyPose, ...KeyPose[]]) => ({ ...need(move, describe), keys });
 const key = (phase: KeyPose['at'][0], u: number, pose: string): KeyPose => ({ at: [phase, u], pose });
 
-/** The blue brute with his club in the right hand (chars.rakshasa.HULK): slow, heavy, hard to stagger, and he keeps the hero moving. */
 export default defineCategory({
   id: 'brute',
   model: 'rk_brute',

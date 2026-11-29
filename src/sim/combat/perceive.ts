@@ -6,14 +6,6 @@ import type { MoveRef } from './moves';
 import type { Projectile } from './resolve';
 import type { CombatSpace } from './space';
 
-/**
- * Each actor sees hostiles inside its cone and range with a clear ray from eye to chest, hears shots and impacts inside
- * its hearing radius, and remembers a lost hostile's last known place for `memory` seconds. It runs for demons only:
- * the hero's percept is empty.
- *
- * It reads last tick's bodies and this tick's nothing else. Rays are capped per tick (RAYS_PER_TICK), round-robin over
- * pairs.
- */
 
 export interface PerceiveIn {
   readonly time: Seconds;
@@ -29,13 +21,9 @@ export interface PerceiveIn {
 
 export const RAYS_PER_TICK = 16;
 
-/** The factions whose actors perceive. The hero's side aims through `aimTargets` instead. */
 const PERCEIVERS: readonly Faction[] = ['rakshasa'];
-/** Eye and chest as shares of an actor's height. */
 const EYE = 0.92, CHEST = 0.7;
-/** A hostile projectile passing this close is heard, and reveals its owner. */
 const WHIZ = 4;
-/** Projectiles that will pass this close within REACT are threats. */
 const THREAT_RADIUS = 1.2, REACT: Seconds = 0.6;
 
 export const NO_PERCEPT: Percept = { hostiles: [], threats: [] };
@@ -53,10 +41,6 @@ function inCone(p: Actor, h: Actor): boolean {
   return Math.abs(wrapAngle(bearing - p.body.facing)) <= p.senses.fov / 2;
 }
 
-/**
- * Pure. Memory ages one tick of DT per call, so `memory` counts real seconds: PerceiveIn carries the world time but not
- * the time of the call before it.
- */
 export function perceive(i: PerceiveIn): ReadonlyMap<ActorId, Percept> {
   const byId = new Map(i.actors.map((a) => [a.id, a]));
   const hostile = (p: Actor, h: Actor) => (HOSTILE[p.faction] as readonly Faction[]).includes(h.faction);

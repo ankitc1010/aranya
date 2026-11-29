@@ -4,7 +4,6 @@ const need = (move: string, describe: string, fallback = 'procedural') => ({ tag
 const attack = (move: string, describe: string, ...keys: [KeyPose, ...KeyPose[]]) => ({ ...need(move, describe), keys });
 const key = (phase: KeyPose['at'][0], u: number, pose: string): KeyPose => ({ at: [phase, u], pose });
 
-/** The red horned swordsman with sword and shield (chars.rakshasa.HORN): fast, aggressive, and leaps over cover onto the hero. */
 export default defineCategory({
   id: 'sword',
   model: 'rk_sword',

@@ -11,7 +11,6 @@ const CATEGORIES = Object.values(files).map((m) => m.default);
 const rolesOf = (model: string) =>
   new Set(Object.keys((JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'public', 'chars', `${model}.json`), 'utf8')) as { skeleton: { roles: object } }).skeleton.roles));
 
-/** Brute with its attacks edited: `edit` gets each attack and its index. */
 function bruteWith(edit: (a: AttackDef, i: number) => AttackDef): CategoryDef<string> {
   return { ...brute, attacks: brute.attacks.map(edit) as unknown as CategoryDef<string>['attacks'] };
 }
@@ -91,7 +90,6 @@ describe('checkCategory refuses', () => {
   });
 });
 
-/** Every window and mark a move names must name one of its phases: the rule P1's checkKit enforces at load. */
 function phaseNames(m: MoveDef<string>): readonly string[] {
   const marks = (w: Window | undefined) => (w === undefined || w === 'any' ? [] : [w[0][0], ...(w[1] === 'end' ? [] : [w[1][0]])]);
   return [

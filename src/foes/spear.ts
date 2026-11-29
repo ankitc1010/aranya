@@ -4,7 +4,6 @@ const need = (move: string, describe: string, fallback = 'procedural') => ({ tag
 const attack = (move: string, describe: string, ...keys: [KeyPose, ...KeyPose[]]) => ({ ...need(move, describe), keys });
 const key = (phase: KeyPose['at'][0], u: number, pose: string): KeyPose => ({ at: [phase, u], pose });
 
-/** The green spearman with spear and shield (chars.rakshasa.SPEARMAN): fights at the end of his reach and throws when the hero hides. */
 export default defineCategory({
   id: 'spear',
   model: 'rk_spear',

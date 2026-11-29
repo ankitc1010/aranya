@@ -79,7 +79,6 @@ export interface AttackDef {
   readonly motion: FoeMotion;
 }
 
-/** The clips a demon's model is loaded with, beyond the core set: the film's one attack and its fall. */
 export const FOE_CLIPS = { attack: { need: 'required' }, fall: { need: 'required' } } as const satisfies Readonly<Record<string, ClipNeed>>;
 
 type Five<T> = readonly [T, T, T, T, T, ...T[]];
@@ -113,25 +112,18 @@ export type CategoryError =
   /** Two attacks with one id, or an attack named like a reaction or death move. */
   | { readonly kind: 'duplicateId'; readonly category: string; readonly attack: string }
   | { readonly kind: 'unknownBone'; readonly category: string; readonly bone: string }
-  /** The telegraph would fire before the attack starts. */
   | { readonly kind: 'leadPastWindup'; readonly category: string; readonly attack: string }
-  /** The brain may start it farther out than any of its hits reach. */
   | { readonly kind: 'outOfReach'; readonly category: string; readonly attack: string; readonly range: number; readonly reach: number }
   | { readonly kind: 'unkeyedPhase'; readonly category: string; readonly attack: string; readonly phase: AttackPhase }
-  /** `suppress` or `hold` given to a category with no ranged attack. */
   | { readonly kind: 'roleNeedsRanged'; readonly category: string; readonly role: Role };
 
-/** The move each reaction plays, and death's. An attack may not take one of these ids. */
 export const REACTION_MOVE = { flinch: 'flinch', stagger: 'stagger', knockdown: 'knockdown', launch: 'launch', grab: 'grabbed' } as const satisfies Record<Reaction, string>;
 export const DEATH_MOVE = 'death';
 const RESERVED: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE]);
 
-/** Two reaches closer than this share of the larger are one reach. */
 const SAME_REACH = 0.25;
-/** A start range may overshoot the reach by this much: the target closes while the attack winds up. */
-const REACH_SLACK = 0.3;
-/** A blade rides a hand or weapon bone: about this far from the root at full extension, before the shape's own length. */
-const ARM = 0.9;
+const WINDUP_CLOSING_SLACK = 0.3;
+const BLADE_ARM_REACH = 0.9;
 
 /**
  * "Shape" is a hit's kind and what a player reads from it (a hollow centre, ankle height, centred on the user, carried by a
@@ -147,7 +139,7 @@ export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<stri
     seen.add(a.id);
     if (a.telegraph.lead > a.windup) out.push({ kind: 'leadPastWindup', category, attack: a.id });
     const reach = reachOf(a);
-    if (a.range[1] > reach + REACH_SLACK) out.push({ kind: 'outOfReach', category, attack: a.id, range: a.range[1], reach });
+    if (a.range[1] > reach + WINDUP_CLOSING_SLACK) out.push({ kind: 'outOfReach', category, attack: a.id, range: a.range[1], reach });
     for (const phase of ATTACK_PHASES) {
       if (!a.motion.keys.some((k) => k.at[0] === phase)) out.push({ kind: 'unkeyedPhase', category, attack: a.id, phase });
     }
@@ -171,7 +163,6 @@ export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<stri
   return out;
 }
 
-/** What the director may ask of a category: melee and ranged are the token kinds its attacks need. */
 export function capabilities(def: CategoryDef<string>): { readonly melee: boolean; readonly ranged: boolean } {
   return { melee: def.attacks.some((a) => a.token === 'melee'), ranged: def.attacks.some((a) => a.token === 'ranged') };
 }
@@ -187,7 +178,7 @@ function shapeReach(s: HitShape): number {
     case 'line': return s.length;
     case 'arc': return s.radius;
     case 'ring': return s.ahead + s.outer;
-    case 'blade': return ARM + Math.hypot(...s.to) + s.radius;
+    case 'blade': return BLADE_ARM_REACH + Math.hypot(...s.to) + s.radius;
     case 'missile': return s.projectile.speed * s.projectile.life;
   }
 }
@@ -212,7 +203,6 @@ function sameShape(a: AttackDef, b: AttackDef): boolean {
 
 const WINDUP: Window = [['windup', 0], ['windup', 1]];
 const ACTIVE: Window = [['active', 0], ['active', 1]];
-/** The stick takes a demon back to locomotion this far through its recovery. */
 const FREE_FROM = 0.6;
 
 const BODY_REACTIONS = ['stagger', 'knockdown', 'launch', 'grab'] as const satisfies readonly Reaction[];
@@ -236,10 +226,6 @@ function attackMove(a: AttackDef): MoveDef<string> {
   };
 }
 
-/**
- * A flinch runs on the upper track, so it shakes a demon walking or drawing a bow but never cuts a body attack: only a hit
- * that breaks poise (a stagger or worse) does, which is what makes `interrupt` and `headshot` real counters.
- */
 function reactionMove(r: Reaction, def: CategoryDef<string>['reactions'][Reaction]): MoveDef<string> {
   const body = r !== 'flinch';
   return {
@@ -258,7 +244,6 @@ function deathMove(def: CategoryDef<string>['death']): MoveDef<string> {
 
 const KITS = new WeakMap<CategoryDef<string>, Kit<string>>();
 
-/** A category's Kit: each attack a move with windup, active and recover phases, each reaction and death a move. One Kit per category. */
 export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
   const cached = KITS.get(def);
   if (cached) return cached;

@@ -33,12 +33,10 @@ export const SQUAD: SquadTuning = { tokens: { melee: 2, ranged: 2 }, lease: 2.5,
 export interface Lease {
   readonly kind: TokenKind;
   readonly holder: ActorId;
-  /** The attack instance it was granted for. */
   readonly instance: number;
   readonly until: Seconds;
 }
 
-/** The flank in progress: who goes, to where, against which cover. */
 interface Flank {
   readonly actor: ActorId;
   readonly against: CoverId;
@@ -51,11 +49,9 @@ interface SquadFields {
   readonly leases: readonly Lease[];
   readonly roles: ReadonlyMap<ActorId, Orders>;
   readonly nextBeat: Seconds;
-  /** World time the hero entered his current cover, or null when out of cover. */
   readonly heroCoveredSince: Seconds | null;
   readonly heroCover: CoverId | null;
   readonly flanks: readonly Flank[];
-  /** The role and flank events of the call that made this state. */
   readonly events: readonly SquadEvent[];
 }
 
@@ -70,28 +66,20 @@ export interface DirectIn {
 
 type Member = DirectIn['squad'][number];
 
-/** The hero holds the cover point nearest him within this, metres. */
 const HOLDS_COVER = 1.5;
-/** A flanker's goal stands at least this far from the hero's cover: inside a melee reach for a blade, at bow range for a bow. */
 const FLANK_NEAR = { melee: 3.5, ranged: 8 } as const;
-/** With no cover point to flank from, the flanker goes this far out to the side of the hero's cover. */
 const FLANK_OUT = 6;
-/** A holder looks for cover this far from where it stands. */
 const HOLD_RADIUS = 14;
-/** Squads this large send two flankers. */
 const TWO_FLANKERS = 5;
-/** A demon keeps its role against a rival this much nearer the hero, metres, so roles do not flip between beats. */
-const STICK = 2.5;
+const ROLE_HYSTERESIS = 2.5;
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const ground = (p: Vec3): Vec2 => [p[0], p[2]];
 
-/** The orders the director gave each demon, for the world's orders table. */
 export function ordersOf(s: SquadState): ReadonlyMap<ActorId, Orders> {
   return s.roles;
 }
 
-/** The role changes and flanks this state's `direct` call made, for the frame's events. */
 export function squadEvents(s: SquadState): readonly SquadEvent[] {
   return s.events;
 }
@@ -101,7 +89,6 @@ export function initSquad(): SquadState {
   return s as SquadState;
 }
 
-/** The one writer of roles, goals and tokens. Roles change on the beat; tokens every tick. Pure. */
 export function direct(s: SquadState, i: DirectIn): SquadState {
   const heroCover = i.hero.covered ? nearestPoint(i.cover, i.hero.pos, HOLDS_COVER) : null;
   const heroCoveredSince = heroCover === null ? null : sameWall(i.cover, heroCover, s.heroCover) && s.heroCoveredSince !== null ? s.heroCoveredSince : i.time;
@@ -138,7 +125,6 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
   return next as SquadState;
 }
 
-/** The same point, or the next one along its wall: moving along a wall is still staying in cover. */
 function sameWall(map: CoverMap, a: CoverId, b: CoverId | null): boolean {
   if (b === null) return false;
   return a === b || (map.points.find((p) => p.id === b)?.links.includes(a) ?? false);
@@ -153,7 +139,6 @@ function nearestPoint(map: CoverMap, at: Vec2, within: number): CoverId | null {
   return best;
 }
 
-/** Drops leases whose holder is gone, whose instance ended or whose time ran out, then leases each new ask while the cap allows. */
 function settleLeases(prev: readonly Lease[], i: DirectIn): readonly Lease[] {
   const members = new Map(i.squad.map((m) => [m.id, m]));
   const live = prev.filter((l) => l.until > i.time && members.has(l.holder) && !members.get(l.holder)!.done.includes(l.instance));
@@ -169,7 +154,6 @@ function settleLeases(prev: readonly Lease[], i: DirectIn): readonly Lease[] {
   return out;
 }
 
-/** Who may start a token attack now: lease holders keep theirs, and the free slots go by role, then by distance to the hero. */
 function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease[], i: DirectIn): ReadonlyMap<ActorId, readonly TokenKind[]> {
   const out = new Map<ActorId, TokenKind[]>();
   const give = (who: ActorId, k: TokenKind) => out.set(who, [...(out.get(who) ?? []), k]);
@@ -224,7 +208,7 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
     for (const g of goals) set(i.squad.find((m) => m.id === g.actor)!, 'flank', g.goal);
   }
 
-  const near = (m: Member) => dist(m.pos, i.hero.pos) - (s.roles.get(m.id)?.role === 'pressure' ? STICK : 0);
+  const near = (m: Member) => dist(m.pos, i.hero.pos) - (s.roles.get(m.id)?.role === 'pressure' ? ROLE_HYSTERESIS : 0);
   for (const m of free().filter((m) => m.melee).sort((a, b) => Number(a.ranged) - Number(b.ranged) || near(a) - near(b) || a.id - b.id).slice(0, SQUAD.tokens.melee)) set(m, 'pressure');
 
   const claimed = new Set([...roles.values()].map((o) => o.goal?.cover).filter((c): c is CoverId => c != null));
@@ -242,7 +226,6 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
   return { roles, flanks: goals };
 }
 
-/** Where the squad last placed the hero: the freshest sighting any member has, which the members who lost him go to. */
 function freshest(i: DirectIn): Vec2 | null {
   let best: { at: Vec2; seen: Seconds } | null = null;
   for (const m of i.squad) {
@@ -252,7 +235,6 @@ function freshest(i: DirectIn): Vec2 | null {
   return best?.at ?? null;
 }
 
-/** The demon closest to a point that sees past the hero's cover, and that point; with no such point, a spot out to the side. */
 function pickFlanker(candidates: readonly Member[], i: DirectIn, heroCover: CoverId, taken: ReadonlySet<CoverId>): Flank | null {
   const hc = i.cover.points.find((p) => p.id === heroCover);
   if (!hc || candidates.length === 0) return null;
