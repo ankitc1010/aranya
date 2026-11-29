@@ -92,6 +92,8 @@ body {
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(transparent calc(var(--ready) * 360deg), #000000a6 0);
+  /* Ready, the sweep's dark stop still sits at 0 degrees and its anti-aliased edge draws a hairline: hide it. */
+  opacity: min(1, calc((1 - var(--ready)) * 1000));
 }
 .btn.on {
   background: color-mix(in srgb, var(--c) 62%, #000);

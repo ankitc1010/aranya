@@ -108,6 +108,17 @@ export function createView(): View {
   let landscape = false;
   let hudShown = false;
   let stickRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
+  const rects = new Map<Control, Rect>();
+  // A label's size: its share of the button's height, then smaller if the word would spill past the button's width
+  // (a bold glyph runs about 0.62 em), so a long word on a small phone ("Crouch" at 667x375) stays inside.
+  const fit = (c: Control): void => {
+    const r = rects.get(c);
+    if (r === undefined) return;
+    const pill = COMBAT_BUTTONS[c as CombatButton]?.slot.size === 'pill';
+    const tall = Math.max(10, r.h * (c === 'focus' ? 0.18 : pill ? 0.34 : 0.22));
+    const wide = (r.w * 0.84) / (0.62 * Math.max(1, els[c].textContent?.length ?? 1));
+    els[c].style.fontSize = `${Math.round(Math.min(tall, wide))}px`;
+  };
   let lastReadout = '';
   let recent: { readonly pressed: string; readonly until: number } = { pressed: '', until: 0 };
   const cache = new Map<string, string>();
@@ -134,10 +145,9 @@ export function createView(): View {
         return;
       }
       for (const c of Object.keys(els) as Control[]) {
-        const r = l.controls[c];
-        box(els[c], r);
-        const pill = COMBAT_BUTTONS[c as CombatButton]?.slot.size === 'pill';
-        els[c].style.fontSize = `${Math.round(Math.max(10, r.h * (c === 'focus' ? 0.18 : pill ? 0.34 : 0.22)))}px`;
+        rects.set(c, l.controls[c]);
+        box(els[c], l.controls[c]);
+        fit(c);
       }
       stickRect = l.controls.stick;
       box(canvas, l.game);
@@ -179,7 +189,10 @@ export function createView(): View {
       hudEl.hidden = !landscape;
       const label = (b: keyof typeof LABEL, now: string) => {
         const text = (LABEL[b] as Record<string, string>)[now] ?? NAME[b];
-        put(`label.${b}`, text, () => (els[b].textContent = text));
+        put(`label.${b}`, text, () => {
+          els[b].textContent = text;
+          fit(b);
+        });
       };
       label('fire', h.label.fire);
       label('dodge', h.label.dodge);
