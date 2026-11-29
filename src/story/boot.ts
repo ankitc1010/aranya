@@ -4,7 +4,7 @@ import { FOE_CLIPS } from '../sim/combat/foe';
 import { COMBAT_BUTTONS, type CombatButton } from '../sim/combat/controls';
 import type { ButtonSet, InputFrame, Latch } from '../sim/input';
 import { NO_LOOK } from '../sim/input';
-import type { LightKey, StageDef } from '../sim/stage';
+import { heightAt, type LightKey, type StageDef } from '../sim/stage';
 import type { HeroDef } from '../sim/hero';
 import ram from '../heroes/ram';
 import laxman from '../heroes/laxman';
@@ -245,7 +245,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         next.setDynamicResolution(d.page.settings().dynamicResolution);
         const l = layoutNow();
         if (l.kind === 'landscape') next.resize(l.screen.w, l.screen.h);
-        castView = await createStoryCastView(next.scene, light, castFiles, names);
+        castView = await createStoryCastView(next.scene, light, castFiles, names, (x, z) => heightAt(game.world.ground, x, z));
         air = createStoryAir(next.scene, light);
       },
       draw(frames, alpha, cues, poses, fx, marker, shadowAt) {

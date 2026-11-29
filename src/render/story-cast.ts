@@ -221,7 +221,13 @@ const FX_LOOK = {
   flash: { color: 0xfff1c9, n: 1, speed: 0, life: 0.45, size: 3.5, grow: 1.5, gravity: 0, additive: true, rise: 0 },
 } as const;
 
-export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey, models: ReadonlyMap<string, CastModelFiles>, names: readonly { readonly name: string; readonly base: string }[]): Promise<StoryCastView> {
+export async function createStoryCastView(
+  scene: THREE.Scene,
+  lightKey: LightKey,
+  models: ReadonlyMap<string, CastModelFiles>,
+  names: readonly { readonly name: string; readonly base: string }[],
+  ground: (x: number, z: number) => number = () => 0,
+): Promise<StoryCastView> {
   const light = parseFilmLight(lights, lightKey);
   const built = new Map<string, Built>();
   // One build per actor, not per model: two of a kind (two shades in a cutscene) pose apart.
@@ -253,24 +259,52 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
     return m;
   };
 
-  const ringMaterial = () =>
+  /** The Rekha: a band of fire laid on the ground and a low curtain of it above, both drawn round as the line is drawn. */
+  const ringMaterial = (curtain: boolean) =>
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       uniforms: { uDraw: { value: 0 }, uAlpha: { value: 1 }, uTime: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uDraw; uniform float uAlpha; uniform float uTime; varying vec2 vUv; varying vec3 vP;
+      vertexShader: 'attribute vec2 arcBand; varying vec2 vAB; void main(){ vAB = arcBand; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uDraw; uniform float uAlpha; uniform float uTime; varying vec2 vAB;
         void main(){
-          float a = atan(vP.y, vP.x) / 6.2831853 + 0.5;
+          float a = vAB.x;
           if (a > uDraw) discard;
-          float band = 1.0 - abs(vUv.y * 2.0 - 1.0);
-          float flick = 0.85 + 0.15 * sin(uTime * 9.0 + a * 40.0);
-          vec3 col = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.85, 0.45), band);
-          gl_FragColor = vec4(col * band * band * 1.6 * flick * uAlpha, 1.0);
+          float flick = 0.8 + 0.2 * sin(uTime * 11.0 + a * 90.0) * sin(uTime * 7.0 + a * 53.0);
+          ${curtain
+            ? 'float k = 1.0 - vAB.y; float lick = smoothstep(0.0, 0.25, k) * pow(k, 1.6 + 0.8 * sin(a * 140.0 + uTime * 5.0)); vec3 col = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.8, 0.35), k);'
+            : 'float b = 1.0 - abs(vAB.y * 2.0 - 1.0); float lick = b * b; vec3 col = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.88, 0.5), b);'}
+          float head = smoothstep(uDraw - 0.015, uDraw, a) * 1.5;
+          gl_FragColor = vec4(col * lick * (1.4 + head) * flick * uAlpha, 1.0);
         }`,
     });
+
+  /** A ring laid over the ground (or a curtain standing on it) of `radius`, `width` across or `height` up. */
+  const ringGeometry = (at: Vec3, radius: number, curtain: boolean): THREE.BufferGeometry => {
+    const seg = 192;
+    const pos: number[] = [], ab: number[] = [], index: number[] = [];
+    for (let i = 0; i <= seg; i += 1) {
+      const t = i / seg, th = t * Math.PI * 2;
+      const sx = Math.sin(th), cz = Math.cos(th);
+      const g = (r: number) => ground(at[0] + sx * r, at[2] + cz * r) + 0.05;
+      if (curtain) {
+        const x = at[0] + sx * radius, z = at[2] + cz * radius, y = g(radius);
+        pos.push(x, y, z, x, y + 0.55, z);
+      } else {
+        const r0 = radius - 0.14, r1 = radius + 0.14;
+        pos.push(at[0] + sx * r0, g(r0), at[2] + cz * r0, at[0] + sx * r1, g(r1), at[2] + cz * r1);
+      }
+      ab.push(t, 0, t, 1);
+      if (i < seg) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('arcBand', new THREE.Float32BufferAttribute(ab, 2));
+    geo.setIndex(index);
+    return geo;
+  };
 
   const pin = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.22, 0),
@@ -383,17 +417,15 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
 
     fx(burst, now) {
       if (burst.kind === 'rekha') {
-        const radius = burst.size;
-        const geo = new THREE.RingGeometry(radius - 0.12, radius + 0.12, 128, 1);
-        const mat = ringMaterial();
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(burst.at[0], burst.at[1] + 0.04, burst.at[2]);
-        mesh.renderOrder = 900;
-        mesh.frustumCulled = false;
-        scene.add(mesh);
-        mesh.updateMatrixWorld(true);
-        rings.push({ mesh, mat, born: now, draw: Math.max(0.5, Math.min(burst.seconds, 3)), life: Math.max(burst.seconds, 4) });
+        for (const curtain of [false, true]) {
+          const mat = ringMaterial(curtain);
+          const mesh = new THREE.Mesh(ringGeometry(burst.at, burst.size, curtain), mat);
+          mesh.renderOrder = 900;
+          mesh.frustumCulled = false;
+          scene.add(mesh);
+          mesh.updateMatrixWorld(true);
+          rings.push({ mesh, mat, born: now, draw: Math.max(0.5, Math.min(burst.seconds, 3)), life: Math.max(burst.seconds, 4) });
+        }
         return;
       }
       const l = FX_LOOK[burst.kind];
