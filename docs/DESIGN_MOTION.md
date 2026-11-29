@@ -138,7 +138,6 @@ Stills:
 | Moves | Clips | How |
 | --- | --- | --- |
 | Strafe at a walk and a run | `strafe_walk_<d>`, `strafe_run_<d>` for d in f fl l bl b br r fr | `loop_motion`: from the film's idle, chained generations toward four root-only targets 0.8 s ahead along the velocity, facing forward. The steadiest gait cycle is cut out and its seam spread over the loop. 1.1 to 1.3 m/s and 2.6 to 3.0 m/s. |
-| Crouch walk | `crouch_<d>`, `crouch_idle` | As the strafes, but every target carries the authored `CROUCH` body along the velocity. With root-only targets the model stands up, even with the target height pinned. |
 | Sprint | `sprint` | The film's, unchanged. |
 | Roll | `roll_f`, `roll_b`, `roll_l`, `roll_r` | Authored on the film's rig: the `LAND` crouch, a tucked `BALL` turned one full circle about the axis across the travel in 0.32 s, then a rise. MotionBricks' shortest generation (0.6 s) is longer than the whole roll. |
 | Shoot-dodge dive | `dive_b`, `dive_l`, `dive_r` | Authored push and air (`DIVE_AIR_B` turned toward the dive), then MotionBricks lands him on his back. |
@@ -146,7 +145,6 @@ Stills:
 | Vault | `vault` | From the run, MotionBricks goes over the authored one-hand `VAULT_OVER` and back into the run. The hips' rise is lifted out into `rootRiseCurve`, because the capsule carries the height. |
 | Jump | `jump` | From the run, MotionBricks goes up to the authored tuck `JUMP_AIR` and down to `LAND`. The rise is lifted out. |
 | Leap | `leap` | `ram.leap`, which replaced the vault (G1). From the run, MotionBricks goes over the authored stride leap `LEAP_AIR` (lead knee high, trailing leg back, the bow held ready in front) and onto the lead foot running on. The rise is lifted out. Events: `up` at the take-off, `fall` at `LEAP_AIR`, `land` where the lifted rise is back under 3 cm. 0.05 s of run stays before the take-off: trimming all of it popped the entry at a pose-jump ratio of 2.38, against 0.54 now. Stills: `docs/motion/rama_leap.jpg`. |
-| Cover | `cover_enter`, `cover_leave`, `cover_rise`; cover idle and shuffle reuse `crouch_idle`, `crouch_l`, `crouch_r` | MotionBricks from a run into the crouch, from the crouch into a run, and from the crouch up to stand (the peek over). |
 | Hit reactions | `hurt_<d>` for f b l r, `stagger_f`, `stagger_b` | An authored 0.12 to 0.15 s snap to the film's STRUCK turned toward the blow, then MotionBricks settles him or takes the catching steps. |
 | Knockdown, last stand, get-up, death | `knockdown`, `last_stand`, `get_up`, `death` | A snap, then MotionBricks into the rakshasas' K_FALL and onto his back (K_DOWN). From there, up onto one elbow with the bow raised (`LAST_STAND`), or through a crouch to idle. |
 | Upper body | `aim`, `draw`, `release`, `quick_draw`, `staff`, `staff2` | Authored on the film's rig with the pelvis forward, by the upper-body delegate (see below). |
@@ -162,16 +160,16 @@ The sidecar keeps C1's shape and adds four keys per clip, all optional:
 - `events`: in seconds, naming the start of each of the move's phases in D1's kit (`go`, `roll`, `rise` for the roll). A clip source maps a phase and its progress `u` to a time span. `hit`, `release` and `loose` mark gameplay instants.
 - `aimPitchDeg`: on the `aim` pose sweep, the pitch range its frames cover.
 
-Clip names are the move's tag in snake case, with `_<d>` for directional variants (`ram.coverEnter` is `cover_enter`, and `ram.roll` toward the left is `roll_l`). Locomotion sets go by prefix: `strafe_walk_`, `strafe_run_`, `crouch_`.
+Clip names are the move's tag in snake case, with `_<d>` for directional variants (`ram.lastStand` is `last_stand`, and `ram.roll` toward the left is `roll_l`). Locomotion sets go by prefix: `strafe_walk_`, `strafe_run_`.
 
 - **Travel.** A planted clip carries a speed curve, and its feet are planted on it. An unplanted clip (a fall, the slide, a dive, a roll) has its speed measured from its touching feet, as the film's own falls do. Every one-shot's hips end where they start: the root path runs from the hips' first ground point to their last.
 
 Layers 1 and 2 of D1's pose stack come from `clipSource` in `src/sim/anim/source-clips.ts`, which implements D1's `MotionSource`. Code outside `sim/anim` builds the body as `createAnimator(ch, clipSource(ch, needs))`, because `animator.ts` re-exports the factory and the layering test allows only that door. The factory works per layer:
 
-- **Loco.** Each stance has a blend space over the capsule's velocity against his facing: the two nearest of eight spokes, and on each the two speed tiers either side, with idle at 0.
-  - Standing, the forward spoke is the film's walk, run and sprint, with the slice's start, stop and turn. The other seven are the MotionBricks strafes.
-  - Crouched, it is `crouch_<d>`. In cover, it is `crouch_l` and `crouch_r` along the wall.
+- **Loco.** One blend space over the capsule's velocity against his facing: the two nearest of eight spokes, and on each the two speed tiers either side, with idle at 0. Standing and sprinting share it.
+  - The forward spoke is the film's walk, run and sprint, with the slice's start, stop and turn. The other seven are the MotionBricks strafes.
   - Every gait clip is sampled at one phase advanced by distance, offset by its own first left landing.
+  - A reversal through the strafes is a planted pivot: the phase jumps to where the new direction's clips plant the foot he stands on.
 - **Move.** `<who>.<move>` plays the clip named in snake case, or the `<move>_<d>` nearest the move's direction. Each phase spans its clip between events. The source never steers the capsule.
 - **Upper.** The upper clip's rotations go over the arms, hands, fingers and gear, plus a share of the spine and chest, by weight. A held draw shows the aim sweep at the asked pitch, on a critically damped spring. The chest then takes the smallest turn that puts the string-hand-to-bow-hand line where the aim clip alone puts it, so the running legs cannot bend a held aim.
 - **Keys.** A new source key on any discontinuity, or on a clip weight moving more than 0.15 in a tick, hands the change to the inertializer.
@@ -358,12 +356,12 @@ Runtime side, `test/m1/laxman.test.ts` (run with `npx vitest run test/m1/laxman.
 
 | Gate | Result |
 | --- | --- |
-| auditGait | 69 of 73 clips agree. `strike3_<d>`'s declared root speed is 0.053 to 0.056 m/s off what its feet measure, against a 0.05 tolerance. |
-| Planted slide at most 2 cm | Pass. Strafing 8 directions: walk 0.12, run 0.05 cm. Starts from idle: 0.15 and 1.19 cm. Reversals: 0.80 and 0.85 cm. Forward walk, run and sprint at the kit's speeds: 0.00 cm. |
-| Pose jump at most 1.5 | 72 of 74 rows pass (median 1.00). Two fail; see below. |
-| No sole more than 1 cm under the ground | Pass in all 105 runs: 0.0 cm free and locked. |
+| auditGait | 73 of 73 clips agree (M4 left 69: `strike3_<d>`'s declared root speed was 0.053 to 0.056 m/s off its feet; M5 closed it). |
+| Planted slide at most 2 cm | Pass. Strafing 8 directions: walk 0.12, run 0.05 cm. Starts from idle: 0.15 and 1.19 cm. Reversals: 0.74 and 0.19 cm (0.80 and 0.85 at M4). Forward walk, run and sprint at the kit's speeds: 0.00 cm. |
+| Pose jump at most 1.5 | 74 of 74 rows pass (M4 left two over; M5 closed both, see below). |
+| No sole more than 1 cm under the ground | Pass in every run: 0.0 cm free and locked. |
 
-**The two pose-jump failures.**
+**The two pose-jump failures M4 left** (M5 closed both; see Unit M5 below).
 
 - *Stick steps 135 degrees at a run, facing held: 17.93* (4.48 degrees on `shin_L`, ticks after `run_stop` ends). The fault is in the runtime's locomotion, not the clips. A reversal faster than `stopAbove` (2.5 m/s) enters `run_stop`, and `nextLoco` leaves the stop only when he faces within `pivotDone` of the stick. With his facing held (aiming or guarding), that never happens, so the source holds the stop's last frame while the capsule strafes on and the feet layer moves the legs alone. Ram passes the same scenario only because his brake (0.05 s) takes him under 2.5 m/s on the first tick; Laxman's (0.06 s) from his 2.97 m/s loop speed does not. Any strafe reversal above about 2.9 m/s with his tuning will do it in play. Lowering his strafe speed would only hide it, so it is left for the unit that owns `locomotion.ts`.
 - *lastStand hit from the front: 2.85* (0.71 degrees on `thigh_R`). The jump is under a degree. It comes while the inertializer still carries the run into the kneel, as the clip reaches the held kneel and its own motion is at the 0.25 degree floor.
@@ -384,6 +382,15 @@ Three to five frames per clip (each phase's start, the middle of each phase, the
 - **The jump and slide warp.** Their MotionBricks steps are 0.6 s; the kit's `up` (0.35 s) and `rise` (0.2 s) play them 1.7 and 3 times faster.
 - **The finisher's pair.** `finisher` ends turned 150 degrees from the capsule's facing and `finisher_cut` begins there; the runtime must play them back to back with the facing unchanged.
 - **The download.** The glb is 1.90 MB, against X1's estimate of 2.3. By X1's arithmetic, the horde stage's first play comes to about 8.6 MB, not measured.
+
+## Unit M5: motion fixes before Laxman goes in
+
+M5 cleared the motion defects M4 left, so the unit that builds Laxman into the game starts on clean motion. Each fix below was measured on `test/m1/gates.test.ts` (Ram) and `test/m1/laxman.test.ts` (Laxman); no row of either rose.
+
+- **The held-facing reversal** (`locomotion.ts`, `source-clips.ts`). A reversal above 2.5 m/s plays `run_stop`, and the stop waited until he faced the stick. A held facing never turns, so the stop held its last frame while the capsule strafed on. The request cannot tell a held facing from a following one on the tick the stop starts. In both, he runs along his facing with the stick behind him, and his facing is still. They part only at the pivot. So the stop now holds only while the capsule still brakes along its heading, or while his facing turns toward the stick; a held facing's reversal then goes to the strafes. With the stop out of the way, Laxman's run reversals through the strafes slid a locked foot 2.12 cm, depending on the gait phase the reversal met. So M3's planted pivot, built for crouch and cover, now runs on the strafes too, and a start, stop or turn clears its remembered direction. Laxman's 135-degree row went from 17.93 to 0.81. A new Ram row at 3.2 m/s, past the stop speed, went from 21.85 to 1.07. Run reversals' planted slide fell from 0.85 to 0.19 cm for Laxman and from 1.09 to 0.22 cm for Ram, and Ram's `roll_b` from 1.49 to 1.03.
+- **`strike3_<d>`'s declared speed** (`attacks.py`). The runtime and `anim.plant` carry a frame's speed to the next frame. A row with a drive law declared the law's slope at each frame, and a lunge slows by 0.11 m/s a frame, so its declared travel ran 0.055 m/s ahead of the root. Planted rows were re-planted on the declared speed, which hid it. `strike3` spins, so it is not planted, and its feet stood on the real root. A drive law now declares each frame's own travel. auditGait went from 69 to 73 of 73 clips, and `strike3`'s planted slide from 1.30 to 0.05 to 0.15 cm.
+- **lastStand's 2.85** (`animator.ts`, the gate's yardstick). It was not a pop. As the run blends into the kneel, his pinned run foot drops the hips about 5 cm. Once the kneel holds, the feet layer's pelvis spring raises them back over half a second, 4 mm a tick and 8% less each tick, which turned `thigh_R` 0.71 degrees a tick against a clip holding still at the 0.25-degree floor. Halving `pelvisRise` took the row to 0.98, which puts the motion in the spring, not the clip. The yardstick already counted the source a change left while the blend still moved the body. It now also counts it while the hips still rise from that change, faster than 1 mm a tick. Only Laxman's two lastStand rows moved: 2.85 to 0.98, and 1.05 to 0.98.
+- **Ram's crouch and cover** (`ram.py`, `source-clips.ts`, `motion.ts`). Both have left the game. The bake drops `crouch_<d>`, `crouch_idle`, `cover_enter`, `cover_leave`, `cover_rise`, `crouch_in` and `crouch_out`; `CROUCH` stays, because `get_up` rises through it. The source loses the crouch and cover spaces, the cover's lateral read, the cover move and the still stance change's transitions, and `Stance` is now `stand` or `sprint`. The other 58 clips are byte-identical. An unchanged rebake first matched main's `rama.glb` and `rama.json` byte for byte. After the removal, every remaining clip's keyframe bytes in the raw glTF, its parsed arrays and its sidecar entry matched, as did the mesh, skin, materials and images. `rama.glb` went from 2,227,776 to 1,985,308 bytes and `rama.json` from 73,045 to 59,643, so the first-play download is 255,870 bytes smaller. Ram's gates lost their crouch rows (24 tests to 21); a run-to-sprint row (0.51) keeps a stance change gated. The crouch rows in the Gates tables above, and `docs/motion/strafe_and_crouch.jpg`, are M1's record of motion that no longer ships.
 
 ## What is unproven
 
