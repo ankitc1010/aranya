@@ -207,15 +207,19 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
       }
       if (cur.tick !== lastTick) {
         const fresh = cur.tick > lastTick;
+        const seen = lastTick;
         lastTick = cur.tick;
-        if (fresh) clock += DT * scale;
-        for (const e of cur.events) {
-          if (e.kind !== 'impact' || e.impact.owner !== cur.hero) continue;
-          addStuck(e, clock);
-          if (e.impact.into === null) continue;
-          const target = e.impact.into.actor;
-          const head = cur.events.some((h) => h.kind === 'hit' && h.hit.to === target && h.hit.zone === 'head' && h.hit.by.actor === cur.hero);
-          addSpark(e.impact.at, head ? 0.9 : 0.6, clock);
+        if (fresh) clock += DT * scale * (seen < 0 ? 1 : Math.min(cur.tick - seen, 4));
+        // The shell may run two ticks between draws; the first of them is still `prev`.
+        for (const f of fresh && seen >= 0 && prev.tick > seen ? [prev, cur] : [cur]) {
+          for (const e of f.events) {
+            if (e.kind !== 'impact' || e.impact.owner !== f.hero) continue;
+            addStuck(e, clock);
+            if (e.impact.into === null) continue;
+            const target = e.impact.into.actor;
+            const head = f.events.some((h) => h.kind === 'hit' && h.hit.to === target && h.hit.zone === 'head' && h.hit.by.actor === f.hero);
+            addSpark(e.impact.at, head ? 0.9 : 0.6, clock);
+          }
         }
       }
       const now = clock - (1 - alpha) * DT * scale;
@@ -261,15 +265,16 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         }
         bornSeen[slot] = frameNo;
         const travelled = Math.hypot(p.x - bornAt[slot * 3]!, p.y - bornAt[slot * 3 + 1]!, p.z - bornAt[slot * 3 + 2]!);
-        const len = Math.min(TRAIL_M, speed * TRAIL_S, travelled);
         const away = p.distanceTo(cp);
+        // Never back into the lens: the kill cam rides just behind the arrow.
+        const len = Math.min(TRAIL_M, speed * TRAIL_S, travelled, away * 0.5);
         if (len < 0.05 || away < 1.8 || trailsN >= TRAIL_CAP) continue;
         tail.copy(p).addScaledVector(dir, -LENGTH);
         toCam.subVectors(cp, tail);
         side.crossVectors(dir, toCam);
         if (side.lengthSq() < 1e-8) continue;
         side.normalize();
-        const w = Math.max(0.07, PX.trail * unit * away);
+        const w = Math.max(0.03, PX.trail * unit * away);
         const o = trailsN * VERTS_PER_TRAIL;
         for (let layer = 0; layer < 2; layer += 1) {
           const half = (layer === 0 ? w : w * 0.42) / 2;

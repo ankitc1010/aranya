@@ -47,6 +47,11 @@ export interface LensState {
 const ORBIT_RATE = 0.55;
 /** The kill cam rides this far above the arrow, looking a little down along it. */
 const RIDE_PITCH: Radians = -0.12;
+/**
+ * And this far round from straight behind it: it sees the arrow and its trail from the side with the victim ahead in
+ * frame, and at the loose it sits off the bow arm, not behind it.
+ */
+const RIDE_SIDE: Radians = 0.35;
 const LAST_STAND_PITCH: Radians = -0.5;
 
 /** The mode the focus state and the hero ask for, in that priority: kill cam, last stand, shoulder, follow. */
@@ -75,7 +80,7 @@ export function stepLens(s: LensState, i: LensIn, sweep: Sweep, t: LensTuning, r
   if (mode.kind === 'killcam' && mode.phase === 'ride' && i.projectile !== null) {
     const v = i.projectileVel ?? [0, 0, 1];
     subject = { pos: [i.projectile[0], i.projectile[1] - t.base.pivot, i.projectile[2]], vel: [0, 0, 0], facing: 0, height: 1 };
-    control = { look: { yaw: Math.atan2(v[0], v[2]), pitch: RIDE_PITCH }, snap: true };
+    control = { look: { yaw: Math.atan2(v[0], v[2]) + RIDE_SIDE, pitch: RIDE_PITCH }, snap: true };
   } else if (mode.kind === 'killcam' && i.victim !== null) {
     subject = { pos: i.victim, vel: [0, 0, 0], facing: 0, height: 1.5 };
     control = { look: { yaw: s.rig.yaw + ORBIT_RATE * realDt, pitch: -0.2 } };

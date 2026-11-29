@@ -189,6 +189,14 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     const cam = p.frames.filter((f) => f.focus.mode === 'killcam');
     expect(cam.length).toBeGreaterThan(5);
     expect(Math.min(...cam.map((f) => f.focus.scale))).toBeCloseTo(0.12, 2);
+    // Every kill cam frame has the victim in view (inside the 844x390 view's half width), and no eye inside Ram.
+    for (const f of cam) {
+      const { eye, target, fovY } = f.camera;
+      const ram = heroOf(f), victim = f.actors.find((a) => a.id !== f.hero)!;
+      const off = Math.atan2(victim.pos[0] - eye[0], victim.pos[2] - eye[2]) - Math.atan2(target[0] - eye[0], target[2] - eye[2]);
+      expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(Math.atan(Math.tan(fovY / 2) * (844 / 390)));
+      expect(Math.hypot(eye[0] - ram.pos[0], eye[1] - ram.pos[1] - 1.3, eye[2] - ram.pos[2])).toBeGreaterThan(0.6);
+    }
     expect(p.frames.some((f) => f.events.some((e) => e.kind === 'kill' && e.last))).toBe(true);
     expect(p.body().focus.mode).toBe('real');
   });
