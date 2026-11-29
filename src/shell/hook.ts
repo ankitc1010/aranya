@@ -3,7 +3,8 @@ import type { WorldFrame } from '../sim/combat/world';
 import type { SeamWarning } from '../sim/character';
 import type { SimMetrics } from '../sim/probe';
 import type { Renderer, RenderStats } from '../render/renderer';
-import { BUTTONS, has, type Button, type InputFrame } from '../sim/input';
+import { COMBAT_BUTTONS, type CombatButton } from '../sim/combat/controls';
+import { NO_LOOK, has, type Button, type InputFrame } from '../sim/input';
 import type { Layout } from './layout';
 
 /** The shell's half of the measurements. */
@@ -90,7 +91,8 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
 export interface FrameView {
   readonly tick: number;
   readonly stick: readonly [number, number];
-  readonly look: number;
+  readonly sprint: InputFrame['sprint'];
+  readonly look: InputFrame['look'];
   readonly held: readonly Button[];
   readonly pressed: readonly Button[];
   readonly released: readonly Button[];
@@ -98,7 +100,7 @@ export interface FrameView {
 
 /**
  * `window.__aranya` in `?controls` mode, where there is no game. `log` holds every frame that carried news since
- * `clear()`: a changed stick, look or held set, or any press or release edge. The controls proof reads it, so it
+ * `clear()`: a changed stick, sprint, look or held set, or any press or release edge. The controls proof reads it, so it
  * sees a tap that began and ended inside one tick.
  */
 export interface ControlsHook {
@@ -117,12 +119,13 @@ export interface FrameLog {
 
 export function createFrameLog(): FrameLog {
   const rows: InputFrame[] = [];
-  let last: InputFrame = { tick: -1, stick: [0, 0], look: 0, held: 0 as InputFrame['held'], pressed: 0 as InputFrame['pressed'], released: 0 as InputFrame['released'] };
+  let last: InputFrame = { tick: -1, stick: [0, 0], sprint: 'off', look: NO_LOOK, held: 0 as InputFrame['held'], pressed: 0 as InputFrame['pressed'], released: 0 as InputFrame['released'] };
   let kept = last;
   return {
     push(f) {
       last = f;
-      const news = f.pressed !== 0 || f.released !== 0 || f.held !== kept.held || f.look !== kept.look || f.stick[0] !== kept.stick[0] || f.stick[1] !== kept.stick[1];
+      const moved = f.look.drag[0] !== 0 || f.look.drag[1] !== 0 || f.look.rate[0] !== kept.look.rate[0] || f.look.rate[1] !== kept.look.rate[1];
+      const news = f.pressed !== 0 || f.released !== 0 || f.held !== kept.held || f.sprint !== kept.sprint || moved || f.stick[0] !== kept.stick[0] || f.stick[1] !== kept.stick[1];
       if (!news) return;
       kept = f;
       rows.push(f);
@@ -136,11 +139,11 @@ export function createFrameLog(): FrameLog {
   };
 }
 
-const NAMES = Object.keys(BUTTONS) as readonly Button[];
+const NAMES = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
 
 function view(f: InputFrame): FrameView {
   const names = (set: InputFrame['held']) => NAMES.filter((b) => has(set, b));
-  return { tick: f.tick, stick: f.stick, look: f.look, held: names(f.held), pressed: names(f.pressed), released: names(f.released) };
+  return { tick: f.tick, stick: f.stick, sprint: f.sprint, look: f.look, held: names(f.held), pressed: names(f.pressed), released: names(f.released) };
 }
 
 export function exposeControlsHook(layout: () => Layout, log: FrameLog): void {

@@ -1,12 +1,14 @@
-import { createLatch, type InputFrame } from '../sim/input';
+import { hasVerb, createLatch, type InputFrame } from '../sim/input';
 import type { Character, SeamError } from '../sim/character';
 import type { Cue } from '../sim/mechanic';
 import type { CombatCue } from '../sim/combat/world';
-import { attachKeys, attachTouch, createHaptics, pollPads, type Haptics } from './devices';
+import type { ControlSettings } from '../sim/combat/controls';
+import { attachKeys, attachMouse, attachTouch, createHaptics, pollPads, type Haptics } from './devices';
 import { createFrameLog, exposeControlsHook, exposeHook } from './hook';
 import { layout, type Layout } from './layout';
 import { startLoop } from './loop';
-import { createView, viewport, type View } from './view';
+import { loadSettings, saveSettings } from './settings';
+import { createView, viewport } from './view';
 
 /**
  * Boot. The whole wiring of the game is this file; every call below is one module's public door.
@@ -16,40 +18,78 @@ import { createView, viewport, type View } from './view';
  */
 const view = createView();
 const params = new URLSearchParams(location.search);
+/** A locked sprint that has covered under 2 cm a tick for half a second means the hero ran into something: the lock lets go. */
+const STOPPED_STEP = 0.02;
+const LOCK_STILL_TICKS = 30;
 
-/** The page half of both modes: layout, the three device readers, and a handler for each new layout. */
-function mountControls(onLayout: (l: Layout) => void) {
+/** The page half of both modes: settings, layout, the device readers, and a handler for each new layout and each settings change. */
+function mountControls(onLayout: (l: Layout) => void, onSettings: (s: ControlSettings) => void) {
   const latch = createLatch();
   const haptics: Haptics = createHaptics();
-  let current: Layout = layout(viewport());
+  let settings = loadSettings();
+  let current: Layout = layout(viewport(), { leftHanded: settings.leftHanded });
   const relayout = () => {
-    current = layout(viewport());
+    current = layout(viewport(), { leftHanded: settings.leftHanded });
     view.place(current);
     onLayout(current);
   };
   addEventListener('resize', relayout);
   relayout();
-  attachTouch(document.querySelector<HTMLElement>('#controls')!, latch, () => current, haptics);
+  const root = document.querySelector<HTMLElement>('#controls')!;
+  const touch = attachTouch(root, latch, () => current, haptics);
+  attachMouse(root, latch, () => current);
   attachKeys(window, latch);
-  return { latch, haptics, layout: () => current };
+
+  // The key that closes the panel is also a pause press the latch still holds; the next tick must not reopen it.
+  let skipPause = false;
+  const apply = (s: ControlSettings) => {
+    settings = s;
+    saveSettings(s);
+    relayout();
+    onSettings(s);
+  };
+  const close = () => {
+    skipPause = true;
+  };
+  addEventListener('keydown', (e) => {
+    if (view.settings.isOpen() && (e.code === 'Escape' || e.code === 'Enter')) view.settings.close();
+  });
+  return {
+    latch,
+    haptics,
+    touch,
+    layout: () => current,
+    settings: () => settings,
+    /** Opens the settings panel on a pause press, once per press. */
+    watchPause(f: InputFrame) {
+      const skip = skipPause;
+      skipPause = false;
+      if (!skip && hasVerb(f.pressed, 'pause')) view.settings.open(settings, apply, close);
+    },
+    paused: () => current.kind === 'portrait' || document.hidden || view.settings.isOpen(),
+  };
 }
 
 function bootControls(): void {
-  const page = mountControls(() => undefined);
+  const page = mountControls(() => undefined, () => undefined);
   const log = createFrameLog();
   let shown: InputFrame | null = null;
   startLoop({
     beforeTicks: () => pollPads(page.latch),
-    tick: (n) => log.push(page.latch.frame(n)),
+    tick: (n) => {
+      const f = page.latch.frame(n);
+      page.watchPause(f);
+      log.push(f);
+    },
     draw: () => {
       const f = log.last();
       if (f === shown || f.tick < 0) return;
       shown = f;
-      view.paint(f);
+      view.paint(f, page.touch.stick());
       view.readout(f);
     },
     frame: () => undefined,
-    paused: () => page.layout().kind === 'portrait' || document.hidden,
+    paused: page.paused,
   });
   exposeControlsHook(page.layout, log);
 }
@@ -57,8 +97,9 @@ function bootControls(): void {
 async function bootGame(): Promise<void> {
   // The controls come up before the downloads, so the page is never blank while the game loads.
   let onLayout: (l: Layout) => void = () => undefined;
-  const page = mountControls((l) => onLayout(l));
-  const [{ parseCharacter }, { createGame }, { createRenderer }, { pickStage }, { FOE_CLIPS }] = await Promise.all([
+  let onSettings: (s: ControlSettings) => void = () => undefined;
+  const page = mountControls((l) => onLayout(l), (s) => onSettings(s));
+  const [{ parseCharacter }, { createGame, heroOf }, { createRenderer }, { pickStage }, { FOE_CLIPS }] = await Promise.all([
     import('../sim/character'),
     import('../sim/game'),
     import('../render/renderer'),
@@ -81,7 +122,8 @@ async function bootGame(): Promise<void> {
     demons.set(model, { glb: bin as ArrayBuffer, character: p.value as unknown as Character });
   }
 
-  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])));
+  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])), page.settings());
+  onSettings = (s) => game.configure(s);
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons);
 
@@ -98,6 +140,8 @@ async function bootGame(): Promise<void> {
   // Every frame the game ticked on, kept with ?probe so a run can be replayed tick for tick in Node.
   const inputs: InputFrame[] = [];
   const keep = params.has('probe');
+  const stopped = (f: typeof game.frames) => Math.hypot(heroOf(f.cur).pos[0] - heroOf(f.prev).pos[0], heroOf(f.cur).pos[2] - heroOf(f.prev).pos[2]) < STOPPED_STEP;
+  let still = 0;
   startLoop({
     beforeTicks: () => {
       workFrom = performance.now();
@@ -105,19 +149,23 @@ async function bootGame(): Promise<void> {
     },
     tick: (n) => {
       input = page.latch.frame(n);
+      page.watchPause(input);
       if (keep) inputs.push(input);
       game.tick(input);
       cues.push(...game.frames.cur.cues);
+      still = input.sprint === 'locked' && stopped(game.frames) ? still + 1 : 0;
+      if (still > LOCK_STILL_TICKS) page.touch.breakLock();
     },
     draw: (alpha) => {
       renderer.draw(game.frames, alpha, cues);
       for (const c of cues) if (c.kind === 'vibrate') page.haptics.pulse(c.ms);
       cues.length = 0;
-      if (input) view.paint(input);
+      if (input) view.paint(input, page.touch.stick());
+      view.hud(game.frames.cur.hud, game.frames.cur.focus.mode);
       workTimes.push(performance.now() - workFrom);
     },
     frame: (ms) => frameTimes.push(ms),
-    paused: () => page.layout().kind === 'portrait' || document.hidden,
+    paused: page.paused,
   });
 
   if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes, () => inputs);
