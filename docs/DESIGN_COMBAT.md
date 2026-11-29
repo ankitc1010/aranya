@@ -609,11 +609,13 @@ FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4
 | --- | --- | --- | --- | --- |
 | Draw calls | under 120 | under 120 | 18 | about 45: two a demon (mesh and ink hull), instanced arrows and missiles, the arena's blocks by art kind |
 | Triangles | under 250k | under 400k | 180k | about 360k: each demon 11k, 22k with its ink hull |
-| GPU memory | under 128 MB | under 128 MB | 56.6 MB | about 95 MB: each category's textures and geometry about 9.5 MB, shared by its instances |
+| GPU memory | under 128 MB | under 256 MB, for high-end phones | 56.6 MB | about 95 MB: each category's textures and geometry about 9.5 MB, shared by its instances |
 | Download for first play | under 6 MB | under 8 MB | 3.55 MB | about 6.8 MB: four demon models at 0.8 MB each |
 | Main-thread work a frame at 4x, median | | under 8 ms, half the 16.7 ms frame, leaving the rest to the browser and the driver | 2.8 ms | unknown: eight pose stacks and capsules |
 
 The download on the horde stage, by `test/f1/perf.mjs`, was 8.13 MB with the bake's PNG textures. The bake now writes them as lossless WebP (`EXT_texture_webp`), which uploads the same texels. Ram's re-encoded glb brings the download to 7.67 MB. Copying the four re-encoded `rk_*` files from `assets/chars` into `public/chars` brings it to 6.70 MB.
+
+**High-end phones.** The owner, on the full-screen build (2026-11-29): "it runs pretty fast you can increase the resolution, i am targeting high end phones". The pixel ratio cap rises from 2 to 3, a high-end phone's full density, and the sun's shadow map from 1024 to 2048. Dynamic resolution still steps down from the new cap while frames run late. GPU memory, by the renderer's own count with `?probe` at 844x390 and dpr 3 in headless Chrome: gym 72.4 to 112.7 MB, horde 74.3 to 114.5 MB. Headless Chrome stepped dynamic resolution to 0.85 of 3x; the full 3x adds about 27 MB. Earlier runs found the headless frame interval set by the compositor's readback, which a phone does not do, so the scale a phone settles at is unmeasured.
 
 The triangle budget rises because eight inked demons add about 176k triangles, and the bakeoff found the phone's cost per draw call, not per triangle, to be the limiter. If a measured run goes over, the levers in order are: ink hulls only on demons within 20 m, fewer grass instances in the encounter's stage, and far demons posed every second tick.
 
