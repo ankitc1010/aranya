@@ -1,7 +1,7 @@
 import type { Radians, Vec2, Vec3 } from './math';
 import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
-import type { ArenaDef } from './combat/arena';
+import type { ArenaDef, Box, CoverSpec } from './combat/arena';
 import type { EncounterDef } from './combat/encounter';
 
 /**
@@ -171,12 +171,41 @@ export function seeded(seed: number): () => number {
   };
 }
 
+/**
+ * The run of cover along a block's long axis, from end to end through its centre, so a stage names each wall once and its
+ * cover follows it. Yaw turns the block's local +x toward -z, as it turns +z toward +x.
+ */
+export function edgeOf(b: Box, o: { readonly height: 'low' | 'high'; readonly vaultable: boolean; readonly every?: number }): CoverSpec {
+  const long = b.size[0] >= b.size[2];
+  const half = (long ? b.size[0] : b.size[2]) / 2;
+  const axis: Vec2 = long ? [Math.cos(b.yaw), -Math.sin(b.yaw)] : [Math.sin(b.yaw), Math.cos(b.yaw)];
+  return {
+    kind: 'edge',
+    from: [b.at[0] - axis[0] * half, b.at[2] - axis[1] * half],
+    to: [b.at[0] + axis[0] * half, b.at[2] + axis[1] * half],
+    height: o.height,
+    every: o.every ?? 1.2,
+    vaultable: o.vaultable,
+  };
+}
+
+/** Scatter keeps this far from an arena block's footprint, so nothing grows through a wall. */
+const BLOCK_CLEARANCE = 1.2;
+
+/** Whether ground point (x, z) lies within `pad` of a block's yawed footprint. */
+function onBlock(b: ArenaDef['blocks'][number], x: number, z: number, pad: number): boolean {
+  const dx = x - b.at[0], dz = z - b.at[2];
+  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  return Math.abs(dx * c - dz * s) <= b.size[0] / 2 + pad && Math.abs(dx * s + dz * c) <= b.size[2] / 2 + pad;
+}
+
 /** Seeded and deterministic: scatter first, then each mechanic's props in stage order. */
 export function placeProps(stage: StageDef, ground: Heightfield): readonly Placement[] {
   const out: Placement[] = [];
   const rng = seeded(stage.seed);
   const [sx, sz] = stage.spawn.at;
   const half = ground.size / 2 - 1;
+  const blocks = stage.arena?.blocks ?? [];
   for (const sc of stage.scatter) {
     const mine: Vec2[] = [];
     // Rejection sampling with a bounded number of tries, so a crowded ring places fewer props instead of hanging.
@@ -189,6 +218,7 @@ export function placeProps(stage: StageDef, ground: Heightfield): readonly Place
       if (Math.abs(x) > half || Math.abs(z) > half) continue;
       if (sc.avoidPath !== undefined && nearestOnPath(stage.path, x, z).dist < sc.avoidPath) continue;
       if (sc.gap !== undefined && mine.some(([mx, mz]) => Math.hypot(mx - x, mz - z) < sc.gap!)) continue;
+      if (blocks.some((b) => onBlock(b, x, z, BLOCK_CLEARANCE))) continue;
       mine.push([x, z]);
       out.push({ kind: sc.kind, at: [x, heightAt(ground, x, z), z], yaw, scale, owner: null });
     }

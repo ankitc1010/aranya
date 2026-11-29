@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import clearing from '../src/stages/01-clearing';
+import panchavati from '../src/stages/02-panchavati';
+import type { ActorId } from '../src/sim/combat/actor';
+import { initEncounter, stepEncounter } from '../src/sim/combat/encounter';
 import { heightAt, nearestOnPath, placeProps, sampleGround } from '../src/sim/stage';
 
 describe('the clearing', () => {
@@ -36,5 +39,80 @@ describe('the clearing', () => {
     }
     expect(props.filter((q) => q.kind === 'tree').length).toBeGreaterThan(50);
     expect(props.filter((q) => q.owner !== null).length).toBe(2);
+  });
+});
+
+describe('the forest near Panchavati', () => {
+  const ground = sampleGround(panchavati);
+  const props = placeProps(panchavati, ground);
+  const arena = panchavati.arena!;
+  const encounter = panchavati.encounter!;
+  const onBlock = (x: number, z: number, pad: number) => arena.blocks.some((b) => {
+    const dx = x - b.at[0], dz = z - b.at[2], c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+    return Math.abs(dx * c - dz * s) <= b.size[0] / 2 + pad && Math.abs(dx * s + dz * c) <= b.size[2] / 2 + pad;
+  });
+  const fight = (x: number, z: number) => Math.abs(x) <= 16 && z >= -16 && z <= 32;
+
+  it('has cover from trees, rocks, logs, boulders and the ruined ashram wall, and low walls and logs to vault', () => {
+    const arts = new Set(arena.blocks.map((b) => b.art));
+    expect([...arts].sort()).toEqual(['boulder', 'log', 'ruin', 'wall']);
+    expect(props.filter((p) => p.kind === 'tree' && fight(p.at[0], p.at[2])).length).toBeGreaterThanOrEqual(12);
+    expect(props.filter((p) => p.kind === 'rock' && fight(p.at[0], p.at[2])).length).toBeGreaterThanOrEqual(4);
+    expect(arena.cover).toContainEqual({ kind: 'props', kinds: ['tree', 'rock'] });
+    const edges = arena.cover.filter((c) => c.kind === 'edge');
+    expect(edges.length).toBe(arena.blocks.length);
+    expect(edges.filter((e) => e.kind === 'edge' && e.vaultable).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('grows no solid prop on a block, and its path and every spawn and checkpoint stand clear of the blocks', () => {
+    expect(props.filter((p) => p.kind !== 'grass' && p.kind !== 'bush' && onBlock(p.at[0], p.at[2], 0.5)).map((p) => p.kind)).toEqual([]);
+    for (let i = 0; i + 1 < panchavati.path.length; i += 1) {
+      const [ax, az] = panchavati.path[i]!, [bx, bz] = panchavati.path[i + 1]!;
+      for (let t = 0; t <= 1; t += 0.02) expect(onBlock(ax + (bx - ax) * t, az + (bz - az) * t, 0.6)).toBe(false);
+    }
+    const places = [...encounter.waves.flatMap((w) => w.spawns.map((s) => s.at)), ...encounter.checkpoints.map((c) => c.at), panchavati.spawn.at];
+    expect(places.filter(([x, z]) => onBlock(x, z, 0.8) || Math.abs(x) > 48 || Math.abs(z) > 48)).toEqual([]);
+  });
+
+  it('is level across the path', () => {
+    const path = panchavati.path;
+    for (let i = 0; i + 1 < path.length; i += 1) {
+      const [ax, az] = path[i]!, [bx, bz] = path[i + 1]!;
+      const len = Math.hypot(bx - ax, bz - az);
+      const nx = -(bz - az) / len, nz = (bx - ax) / len, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      expect(Math.abs(heightAt(ground, mx + nx * 0.6, mz + nz * 0.6) - heightAt(ground, mx - nx * 0.6, mz - nz * 0.6))).toBeLessThan(0.03);
+    }
+  });
+
+  it('runs at least three waves with a checkpoint, and puts eight demons in the fight at once when the hero is slow', () => {
+    expect(encounter.waves.length).toBeGreaterThanOrEqual(3);
+    expect(encounter.checkpoints.length).toBeGreaterThanOrEqual(1);
+    for (const c of encounter.checkpoints) expect(encounter.waves.map((w) => w.name)).toContain(c.after);
+    let s = initEncounter(encounter), peak = 0, t = 0, hero: [number, number] = [0, -28];
+    const queue: ActorId[] = [];
+    for (let k = 0; k < 4000 && !s.done; k += 1) {
+      t += 1 / 4;
+      if (k % 12 === 0 && hero[1] < 12) hero = [2, hero[1] + 2];
+      const kill = k % 8 === 7 && queue.length > 0 ? [queue.shift()!] : [];
+      const out = stepEncounter(encounter, s, t, hero, kill);
+      s = out.state;
+      queue.push(...out.spawn.map((x) => x.spec.id));
+      peak = Math.max(peak, s.alive.length);
+    }
+    expect([s.done, peak]).toEqual([true, 8]);
+  });
+});
+
+describe('placeProps beside an arena', () => {
+  it('grows nothing on a block, where the same stage without the block grows trees', () => {
+    const box = { at: [0, 0, 25] as const, size: [20, 1, 20] as const, yaw: 0.3, art: 'ruin' as const };
+    const inBox = (p: { at: readonly number[] }) => {
+      const dx = p.at[0]! - 0, dz = p.at[2]! - 25, c = Math.cos(0.3), s = Math.sin(0.3);
+      return Math.abs(dx * c - dz * s) <= 10 && Math.abs(dx * s + dz * c) <= 10;
+    };
+    const bare = placeProps(clearing, sampleGround(clearing)).filter((p) => p.owner === null && inBox(p));
+    const walled = { ...clearing, arena: { blocks: [box], cover: [] } };
+    expect(bare.length).toBeGreaterThan(5);
+    expect(placeProps(walled, sampleGround(walled)).filter((p) => p.owner === null && inBox(p))).toEqual([]);
   });
 });
