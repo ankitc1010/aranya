@@ -443,21 +443,26 @@ async function drive(L, gpu) {
   const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
   await via([[0, 15]]);
   const killed = [];
-  for (let round = 0; round < 6; round += 1) {
+  for (let round = 0; round < 9; round += 1) {
     s = await state();
     const alive = s.others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(s.pos, a.pos) - dist(s.pos, b.pos));
     if (alive.length === 0) break;
     const t = alive[0];
     if (dist(s.pos, t.pos) > 14) { await goto(t.pos[0], t.pos[2], 13, true); s = await state(); }
     await aimDown();
-    await turnTo(Math.atan2(t.pos[0] - s.pos[0], t.pos[2] - s.pos[2]), true, 3 * RAD);
+    const bearing = () => state().then((x) => Math.atan2(t.pos[0] - x.pos[0], t.pos[2] - x.pos[2]));
+    await turnTo(await bearing(), true, 3 * RAD);
     await sleep(600);
+    log(`aim at target ${t.id}: yaw error ${fx(wrap((await bearing()) - (await state()).yaw) / RAD, 1)} deg`);
     let used = 0;
     for (; used < 12; used += 1) {
       await tap('fire');
       await sleep(900);
-      const now = (await state()).others.find((o) => o.id === t.id);
+      const sn = await state();
+      const now = sn.others.find((o) => o.id === t.id);
+      if (used < 3) log(`  arrow ${used}: upper ${sn.upper} yaw ${fx(sn.yaw)} target ${now.move} health ${now.health}`);
       if (now.health <= 0) { killed.push(t.id); break; }
+      if (used >= 2 && now.health >= t.health) break;
     }
     log(`target ${t.id} from ${fx(dist(s.pos, t.pos), 1)} m: ${used + 1} arrows, health ${(await state()).others.find((o) => o.id === t.id).health}`);
     await aimUp();
@@ -466,11 +471,18 @@ async function drive(L, gpu) {
   s = await state();
   check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
 
-  await via([[-4.7, 12], [-5.9, 2.7]]);
+  // Stands where the sparring target swats him, facing it: a quick-draw from the ground flies along the view.
+  const faceSpar = async () => {
+    await via([[-5.5, 10], [-2.5, 3]]);
+    await runAlong(-Math.PI / 2, (x) => x.pos[0] < -4.9, 0.5);
+    await stickOff();
+    await sleep(300);
+  };
+  await faceSpar();
   let ls = null;
   for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
-    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 1.8), 4000, 40);
-    if (ls && ls.action !== 'lastStand') { ls = null; await goto(-5.9, 2.7, 0.5); }
+    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 3.5), 4000, 40);
+    if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
   }
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
   if (ls) {
