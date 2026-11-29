@@ -2194,7 +2194,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2285,7 +2285,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2377,7 +2377,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2469,7 +2469,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
