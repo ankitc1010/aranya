@@ -1,0 +1,86 @@
+{
+ "films": {
+  "abduction": {
+   "duration": 19.958,
+   "shots": {
+    "c3": 0.0,
+    "c4": 4.75,
+    "c5": 13.75
+   }
+  },
+  "jatayu": {
+   "duration": 8.0,
+   "shots": {
+    "c6": 0.0
+   }
+  },
+  "lamp": {
+   "duration": 3.0,
+   "shots": {
+    "a1": 0.0
+   }
+  },
+  "passed": {
+   "duration": 7.0,
+   "shots": {
+    "g5": 0.0
+   }
+  },
+  "prologue": {
+   "duration": 42.0,
+   "shots": {
+    "a3": 0.0,
+    "a4": 6.0,
+    "a5": 12.75,
+    "b1": 17.25,
+    "b2": 22.25,
+    "b3": 27.75,
+    "b4": 33.25
+   }
+  },
+  "vow": {
+   "duration": 6.167,
+   "shots": {
+    "c7": 0.0
+   }
+  }
+ },
+ "music": {
+  "forest": 60.0,
+  "lament": 48.0,
+  "maya": 40.0,
+  "pursuit": 48.0,
+  "title": 40.0
+ },
+ "portraits": {
+  "choose": [
+   "laxman",
+   "rama"
+  ],
+  "jatayu": [
+   "dying",
+   "speak"
+  ],
+  "laxman": [
+   "alert",
+   "anger",
+   "calm",
+   "grief"
+  ],
+  "maricha": [
+   "cry"
+  ],
+  "rama": [
+   "calm",
+   "concern",
+   "grief",
+   "resolve"
+  ],
+  "sita": [
+   "calm",
+   "delight",
+   "fear",
+   "plea"
+  ]
+ }
+}
