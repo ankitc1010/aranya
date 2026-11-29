@@ -16,7 +16,7 @@ const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'D
 const LABEL = {
   fire: { fire: 'Fire', quickDraw: 'Quick', staff: 'Staff' },
   dodge: { roll: 'Roll', dive: 'Dive', slide: 'Slide' },
-  jump: { jump: 'Jump', vault: 'Vault' },
+  jump: { jump: 'Jump', leap: 'Leap' },
 } as const;
 const NO_VERB: readonly CombatButton[] = ['special1', 'special2'];
 

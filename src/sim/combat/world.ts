@@ -114,7 +114,7 @@ export interface Hud {
   readonly label: {
     readonly fire: 'fire' | 'quickDraw' | 'staff';
     readonly dodge: 'roll' | 'dive' | 'slide';
-    readonly jump: 'jump' | 'vault';
+    readonly jump: 'jump' | 'leap';
   };
   readonly reticle: { readonly aiming: boolean; readonly target: ActorId | null; readonly zone: HurtZone | null };
 }

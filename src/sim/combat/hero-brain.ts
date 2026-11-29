@@ -4,6 +4,7 @@ import { CENTRED, MOVE, speedFor } from '../move';
 import type { ActorId, Brain, HeroBrainCtx, Intent } from './actor';
 import type { Hud } from './world';
 import { ASSIST, assistAim, lookDelta, type AimTarget } from './aim';
+import { leapable } from './hero-leap';
 import { OWNER_CALLS } from './hero-calls';
 import type ram from '../../heroes/ram-combat';
 
@@ -14,7 +15,7 @@ import type ram from '../../heroes/ram-combat';
  *   Fire     drawing: release   a hostile inside STAFF_REACH, on his feet: staff (staff2 in its recovery)   else: quickDraw
  *   Aim      held: draw, holding at full draw; let go without Fire, the draw eases off
  *   Dodge    aiming: dive (the shoot-dodge)   sprinting: slide   else: roll toward the stick
- *   Jump     jump
+ *   Jump     running at a log, rock or low wall that `leapable` finds ahead along the stick: leap   else: jump
  *
  * Its state is the stick's camera basis and the view the player steers. After `decide`, `look` holds the view this tick asks the lens for.
  *
@@ -101,6 +102,7 @@ export function createHeroBrain(): HeroBrain {
       let dir: Vec2 = push > CENTRED ? [Math.sin(heading), Math.cos(heading)] : [0, 0];
       const sprinting = !aiming && push > CENTRED && input.sprint !== 'off';
       let speed = speedFor(MOVE, push, sprinting);
+      const over = push > CENTRED && ctx.body.grounded ? leapable(ctx.space, p, dir) : null;
 
       let want: RamMove | null = null;
       // Presses, by context. A press outranks a held verb; the act system buffers what cannot start yet.
@@ -111,7 +113,7 @@ export function createHeroBrain(): HeroBrain {
       const grounded = bodyMove === 'lastStand';
       if (hasVerb(input.pressed, 'fire')) want = upper === 'draw' ? 'release' : near !== null && !grounded ? (upper === 'staff' ? 'staff2' : 'staff') : 'quickDraw';
       else if (hasVerb(input.pressed, 'dodge')) want = aiming ? 'dive' : sprinting || bodyMove === 'slide' ? 'slide' : 'roll';
-      else if (hasVerb(input.pressed, 'jump')) want = 'jump';
+      else if (hasVerb(input.pressed, 'jump')) want = over !== null ? 'leap' : 'jump';
       else if (aimHeld && upper !== 'draw') want = 'draw';
       // A stick held along a slide lets it run its length, as a thumb still on the sprint would; one pushed elsewhere
       // takes over at the slide's free mark.
@@ -136,7 +138,7 @@ export function createHeroBrain(): HeroBrain {
         label: {
           fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
-          jump: 'jump',
+          jump: over !== null ? 'leap' : 'jump',
         },
         reticle: { aiming, target: under !== null && under.id !== (0 as ActorId) ? under.id : null, zone: under === null ? null : under.zone },
       };
