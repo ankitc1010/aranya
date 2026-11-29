@@ -37,14 +37,14 @@ export function chaseDressing(): Prop[] {
   const out: Prop[] = [];
   const keep: Vec2[] = [CHASE_MARKS.hut, CHASE_MARKS.yard];
   const clear = (x: number, z: number, r: number) => keep.every(([kx, kz]) => Math.hypot(kx - x, kz - z) > r);
-  for (let z = -104; z < RIDGE.edge + 14; z += 2.1) {
+  for (let z = -104; z < RIDGE.edge + 14; z += 2.5) {
     const half = floorHalf(z);
     const zone = zoneOf(z);
     const inValley = z > RIVER.north - 2 && z < RIVER.south + 2;
     for (const side of [-1, 1]) {
       // A row on the gully's lip, a row on its rim, and the forest behind.
       for (const [d0, d1, kinds] of [[half + 2.9, half + 4.5, 0], [half + 5, half + 9, 1], [half + 10, half + 34, 2]] as const) {
-        if (rng() < (kinds === 2 ? 0.25 : 0.12)) continue;
+        if (rng() < (kinds === 2 ? 0.8 : kinds === 1 ? 0.3 : 0.12)) continue;
         const d = d0 + rng() * (d1 - d0);
         const [x] = along(z, side * d);
         const zz = z + (rng() - 0.5) * 1.6;

@@ -12,7 +12,7 @@ function recipePart(p: Part): THREE.BufferGeometry {
     : null;
   let g: THREE.BufferGeometry;
   if (raw === null && p.shape === 'blob') {
-    g = blob(p.r, 1, p.squash ?? [1, 1, 1], p.jag ?? 0, p.seed, [0, 0, 0], () => lo);
+    g = blob(p.r, p.detail ?? 1, p.squash ?? [1, 1, 1], p.jag ?? 0, p.seed, [0, 0, 0], () => lo);
   } else if (p.shape === 'box') {
     // A box keeps its split, flat normals: welded, the toon ramp would round it.
     raw!.deleteAttribute('uv');

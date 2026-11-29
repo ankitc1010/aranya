@@ -40,7 +40,7 @@ interface Common {
 
 export type Part =
   | (Common & { readonly shape: 'cyl'; readonly r: readonly [top: number, bottom: number]; readonly h: number; readonly seg?: number })
-  | (Common & { readonly shape: 'blob'; readonly r: number; readonly squash?: V3; readonly jag?: number; readonly seed: number })
+  | (Common & { readonly shape: 'blob'; readonly r: number; readonly squash?: V3; readonly jag?: number; readonly seed: number; readonly detail?: 0 | 1 })
   | (Common & { readonly shape: 'box'; readonly size: V3 });
 
 export interface Recipe {
@@ -60,9 +60,9 @@ const FIRE_TIP = [0xff6a10, 0xb81a08] as const;
 /** A tongue of toon fire: a bright core inside a taller orange flame with a red tip. */
 function tongue(x: number, y: number, z: number, s: number, seed: number): Part[] {
   return [
-    { shape: 'blob', r: 0.42 * s, squash: [0.85, 1.7, 0.85], jag: 0.22, seed, at: [x, y + 0.55 * s, z], col: FIRE, glow: 2.1 },
+    { shape: 'blob', r: 0.42 * s, squash: [0.85, 1.7, 0.85], jag: 0.22, seed, detail: 0, at: [x, y + 0.55 * s, z], col: FIRE, glow: 2.1 },
     { shape: 'cyl', r: [0, 0.3 * s], h: 1.3 * s, seg: 6, at: [x, y + 0.75 * s, z], rot: [0.12, 0, -0.1], col: FIRE_TIP, glow: 1.9 },
-    { shape: 'blob', r: 0.24 * s, squash: [0.9, 1.5, 0.9], jag: 0.1, seed: seed + 1, at: [x, y + 0.42 * s, z], col: FIRE_CORE, glow: 2.6 },
+    { shape: 'blob', r: 0.24 * s, squash: [0.9, 1.5, 0.9], jag: 0.1, seed: seed + 1, detail: 0, at: [x, y + 0.42 * s, z], col: FIRE_CORE, glow: 2.6 },
   ];
 }
 
@@ -98,14 +98,14 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
   },
   // Sunk EMBER_DEPTH like a blaze, so only the embers a mechanic lifts are seen.
   ember: {
-    parts: [{ shape: 'blob', r: 0.06, at: [0, -EMBER_DEPTH, 0], seed: 95, col: [0xffc040, 0xff6a10], glow: 3 }],
+    parts: [{ shape: 'blob', r: 0.06, detail: 0, at: [0, -EMBER_DEPTH, 0], seed: 95, col: [0xffc040, 0xff6a10], glow: 3 }],
     ink: false, far: 45, tints: [[1, 1, 1], [1.2, 0.9, 0.6]], casts: false,
   },
   thorns: {
     parts: [
-      { shape: 'blob', r: 0.75, squash: [1.3, 0.85, 1.1], jag: 0.38, seed: 101, at: [0, 0.55, 0], col: [0x2a2a14, 0x5a5022] },
-      { shape: 'blob', r: 0.55, squash: [1.1, 0.9, 1], jag: 0.4, seed: 102, at: [0.8, 0.45, 0.25], col: [0x2a2a14, 0x5a5022] },
-      { shape: 'blob', r: 0.5, squash: [1, 1, 1.2], jag: 0.4, seed: 103, at: [-0.75, 0.4, -0.2], col: [0x2a2a14, 0x4a4420] },
+      { shape: 'blob', r: 0.75, squash: [1.3, 0.85, 1.1], jag: 0.38, seed: 101, detail: 0, at: [0, 0.55, 0], col: [0x2a2a14, 0x5a5022] },
+      { shape: 'blob', r: 0.55, squash: [1.1, 0.9, 1], jag: 0.4, seed: 102, detail: 0, at: [0.8, 0.45, 0.25], col: [0x2a2a14, 0x5a5022] },
+      { shape: 'blob', r: 0.5, squash: [1, 1, 1.2], jag: 0.4, seed: 103, detail: 0, at: [-0.75, 0.4, -0.2], col: [0x2a2a14, 0x4a4420] },
       ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Part => ({
         shape: 'cyl', r: [0, 0.035], h: 0.6, seg: 4, at: [Math.sin(i * 0.8) * 0.7, 0.5 + (i % 3) * 0.25, Math.cos(i * 0.8) * 0.6],
         rot: [Math.cos(i * 0.8) * 1.1, 0, -Math.sin(i * 0.8) * 1.1], col: [0x5a3a22, 0xc8b07a],
@@ -167,7 +167,7 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
   },
   flowers: {
     parts: [0xe83a3a, 0xf2c230, 0xf4f0e0, 0xe86aa0, 0xf08a20, 0xe83a3a, 0xf2c230, 0xf4f0e0].map((c, i): Part => ({
-      shape: 'blob', r: 0.07, squash: [1, 0.5, 1], seed: 150 + i, at: [Math.sin(i * 2.3) * 0.5 * (0.4 + (i % 3) * 0.3), 0.02, Math.cos(i * 2.3) * 0.5 * (0.4 + (i % 3) * 0.3)], col: [c, c],
+      shape: 'blob', r: 0.07, squash: [1, 0.5, 1], seed: 150 + i, detail: 0, at: [Math.sin(i * 2.3) * 0.5 * (0.4 + (i % 3) * 0.3), 0.02, Math.cos(i * 2.3) * 0.5 * (0.4 + (i % 3) * 0.3)], col: [c, c],
     })),
     ink: false, far: 40, tints: [[1, 1, 1]], casts: false,
   },
