@@ -1,6 +1,7 @@
 import type { Character, SeamWarning } from './character';
 import { placeProps, sampleGround, type Heightfield, type Placement, type StageDef } from './stage';
 import type { ActorId } from './combat/actor';
+import type { Kit } from './combat/moves';
 import { DEFAULT_SETTINGS, type ControlSettings } from './combat/controls';
 import { createWorld, type World, type WorldFrame } from './combat/world';
 
@@ -32,18 +33,19 @@ export async function createGame<C extends string>(
   warnings: readonly SeamWarning[],
   others: ReadonlyMap<string, Character> = new Map(),
   settings: ControlSettings = DEFAULT_SETTINGS,
-  /** A measurement's own hero: a health that keeps him standing, so a frame-rate run is eight demons fighting him throughout. */
+  /** A measurement's own heroes: a health that keeps both brothers standing, so a run is the demons fighting them throughout. */
   measure: { readonly heroHealth?: number } = {},
 ): Promise<Game> {
   const first = stage.heroes[0];
-  const kit = measure.heroHealth === undefined ? first.kit : { ...first.kit, vitals: { ...first.kit.vitals, health: measure.heroHealth } };
+  const hardy = (k: Kit<string>): Kit<string> => (measure.heroHealth === undefined ? k : { ...k, vitals: { ...k.vitals, health: measure.heroHealth } });
+  const kit = hardy(first.kit);
   const ground = sampleGround(stage);
   const placements = placeProps(stage, ground);
   const characters = new Map<string, Character>([...others, [first.file, character as unknown as Character]]);
   const world = await createWorld({
     heroes: [
       { id: HERO, faction: 'ayodhya', file: first.file, kit, brain: first.brain(), ...(first.ally ? { ally: first.ally() } : {}) },
-      ...stage.heroes.slice(1).map((h, i) => ({ id: (HERO + 1 + i) as ActorId, faction: 'ayodhya' as const, file: h.file, kit: h.kit, brain: h.brain(), ...(h.ally ? { ally: h.ally() } : {}) })),
+      ...stage.heroes.slice(1).map((h, i) => ({ id: (HERO + 1 + i) as ActorId, faction: 'ayodhya' as const, file: h.file, kit: hardy(h.kit), brain: h.brain(), ...(h.ally ? { ally: h.ally() } : {}) })),
     ],
     spawn: { at: [stage.spawn.at[0], 0, stage.spawn.at[1]], yaw: stage.spawn.yaw },
     arena: stage.arena ?? null,

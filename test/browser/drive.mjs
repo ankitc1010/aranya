@@ -207,6 +207,175 @@ async function drive(L, gpu) {
     return;
   }
 
+  // Laxman (`--query '&stage=brothers' --only laxman`): the swap, his combo, a parry and its counter, the lunge, the
+  // Rekha round Ram, the finisher and the swap back, each read from __aranya.state() and photographed with --shots.
+  if (arg.only.split(',').includes('laxman')) {
+    const demons = (x) => x.others.filter((o) => o.faction === 'rakshasa' && o.health > 0);
+    const nearest = (x) => demons(x).sort((a, b) => dist(a.pos, x.pos) - dist(b.pos, x.pos))[0] ?? null;
+    const brother = (x) => x.others.find((o) => o.faction === 'ayodhya');
+    const faceTo = async (p) => {
+      for (let k = 0; k < 6; k += 1) {
+        const x = await state();
+        const err = wrap(Math.atan2(p[0] - x.pos[0], p[2] - x.pos[2]) - x.view.yaw);
+        if (Math.abs(err) < 0.1) return;
+        await drag(clamp(-err / HIP_RAD_PER_H, -0.4, 0.4), 60);
+        await sleep(80);
+      }
+    };
+    const close = async (reach = 1.8, ms = 6000) => {
+      const t0 = Date.now();
+      for (;;) {
+        const x = await state(), n = nearest(x);
+        if (!n || dist(n.pos, x.pos) <= reach || Date.now() - t0 > ms) { await stickOff(); return n; }
+        await faceTo(n.pos);
+        await push(0, 0.8);
+        await sleep(120);
+      }
+    };
+    await sleep(600);
+    await tap('swap');
+    const sw = await until((x) => x.hud.label.hero === 'laxman', 1500);
+    check('Swap hands the player Laxman', !!sw, sw ?? (await state()), `hero ${sw?.hero}`);
+    await sleep(450);
+    await shot('laxman-swap-controls');
+
+    // The Rekha, first, while Ram stands beside him and the demons are still far: a knockdown would cut the draw.
+    let rk = null, ring = null;
+    for (let tries = 0; tries < 6 && !ring; tries += 1) {
+      await tap('special2');
+      rk = (await until((x) => x.action === 'rekha' || x.wards.length > 0, 600, 10)) ?? rk;
+      ring = await until((x) => x.wards.length > 0, 900, 10);
+    }
+    check('Special 2 draws the Rekha', !!rk, rk ?? (await state()));
+    const ram = ring && brother(ring);
+    check('the Rekha rings Ram', !!ring && !!ram && dist(ring.wards[0].at, ram.pos) < 1, ring ?? (await state()), ring ? `ring at ${ring.wards[0].at.map((v) => fx(v, 1))}, Ram at ${ram?.pos.map((v) => fx(v, 1))}` : '');
+    // Out of the ring and turned to it, so its wall reads from outside with Ram inside.
+    if (ring) {
+      const c = ring.wards[0].at;
+      await faceTo(c);
+      await push(180, 0.9);
+      await until((x) => dist(x.pos, c) > ring.wards[0].radius + 2.5, 2500);
+      await stickOff();
+      await faceTo(c);
+      await sleep(250);
+    }
+    await shot('laxman-rekha');
+
+
+    let n = await close();
+    let seen = new Set();
+    let combo = null;
+    // Three demons can knock him out of a combo; a player starts it again.
+    for (let tries = 0; tries < 4 && !seen.has('strike3'); tries += 1) {
+      seen = new Set();
+      await close(1.8, 2000);
+      for (let k = 0; k < 6; k += 1) {
+        await tap('fire', 50);
+        const x = await state();
+        if (/^strike/.test(x.action)) seen.add(x.action);
+        if (combo === null && (x.action === 'strike2' || x.action === 'strike3')) combo = await shot('laxman-combo');
+        await sleep(60);
+      }
+    }
+    check('Fire tapped chains his strikes', seen.has('strike1') && seen.has('strike2') && seen.has('strike3'), await state(), [...seen].join(' '));
+
+    // The parry: Aim as a demon's parryable blow at him is about to go live, then Fire into the counter.
+    let parried = null, countered = false;
+    for (const t0 = Date.now(); Date.now() - t0 < 20000 && !countered;) {
+      const x = await state();
+      if (dist(nearest(x)?.pos ?? x.pos, x.pos) > 3.5) await close(2.2, 1500);
+      const blow = x.others.find((o) => o.attack && o.attack.target === x.hero && o.attack.guard === 'parry' && o.attack.liveIn > 0 && o.attack.liveIn <= 0.2);
+      if (!blow) { await sleep(10); continue; }
+      await aimDown();
+      const d = await until((y) => y.action === 'deflect', 450, 10);
+      await aimUp();
+      if (!d) continue;
+      parried = d;
+      await shot('laxman-parry');
+      await tap('fire', 60);
+      countered = !!(await until((y) => y.action === 'riposte', 600, 10));
+    }
+    check('Aim on a demon\'s blow parries it', !!parried, parried ?? (await state()));
+    check('Fire out of the parry counters', countered, await state());
+
+    // The lunge: back off to 6 m, face the demon, Special 1.
+    n = nearest(await state());
+    if (n) {
+      await faceTo(n.pos);
+      await push(180, 0.8);
+      await until((x) => dist(nearest(x)?.pos ?? x.pos, x.pos) >= 6, 3000);
+      await stickOff();
+      await faceTo(nearest(await state())?.pos ?? n.pos);
+    }
+    await tap('special1');
+    const lg = await until((x) => x.action === 'lunge', 800, 10);
+    if (lg) { await sleep(90); await shot('laxman-lunge'); }
+    check('Special 1 lunges', !!lg, lg ?? (await state()));
+    await sleep(900);
+
+    // The finisher: strike until a demon is broken and Fire reads Finish.
+    let fin = null;
+    for (const t0 = Date.now(); Date.now() - t0 < 25000 && !fin;) {
+      const x = await state();
+      if (x.hud.label.fire === 'finish') {
+        await tap('fire', 60);
+        fin = await until((y) => y.action === 'finisherCut', 1500, 10);
+        if (fin) { await sleep(120); await shot('laxman-finisher'); }
+        continue;
+      }
+      if (dist(nearest(x)?.pos ?? x.pos, x.pos) > 2.2) await close(1.8, 1500);
+      await tap('fire', 50);
+      await sleep(140);
+    }
+    check('Fire on a broken demon reads Finish and finishes it', !!fin, fin ?? (await state()));
+    await sleep(2500);
+
+    // A finisher on the last demon holds its kill cam, which refuses a swap: a player presses again once it ends.
+    let back = null;
+    for (let tries = 0; tries < 5 && !back; tries += 1) {
+      await tap('swap');
+      back = await until((x) => x.hud.label.hero === 'ram', 1200);
+    }
+    check('Swap back hands the player Ram', !!back, back ?? (await state()));
+    if (arg.only === 'laxman') {
+      log(`laxman pass: ${checks.filter((c) => c.ok).length} of ${checks.length} checks`);
+      return;
+    }
+  }
+
+  // Both brothers on Panchavati (`--query '&stage=panchavati' --only brothers`): Laxman into the first wave, Ram behind.
+  if (arg.only === 'brothers') {
+    await sleep(600);
+    await tap('swap');
+    await until((x) => x.hud.label.hero === 'laxman', 1500);
+    for (const t0 = Date.now(); Date.now() - t0 < 7000;) {
+      const x = await state();
+      const n = x.others.filter((o) => o.faction === 'rakshasa' && o.health > 0).sort((a, b) => dist(a.pos, x.pos) - dist(b.pos, x.pos))[0];
+      if (!n) break;
+      if (dist(n.pos, x.pos) > 2) await push(0, 0.8); else { await stickOff(); await tap('fire', 50); }
+      const err = wrap(Math.atan2(n.pos[0] - x.pos[0], n.pos[2] - x.pos[2]) - x.view.yaw);
+      if (Math.abs(err) > 0.15) await drag(clamp(-err / HIP_RAD_PER_H, -0.4, 0.4), 50);
+      await sleep(90);
+    }
+    await stickOff();
+    // From behind Laxman toward Ram, so Laxman fights in the foreground and Ram shoots beyond: shot as a strike lands.
+    let x = await state(), ram = x.others.find((o) => o.faction === 'ayodhya');
+    for (let k = 0; k < 5 && ram; k += 1) {
+      const err = wrap(Math.atan2(ram.pos[0] - x.pos[0], ram.pos[2] - x.pos[2]) - x.view.yaw);
+      if (Math.abs(err) < 0.12) break;
+      await drag(clamp(-err / HIP_RAD_PER_H, -0.5, 0.5), 60);
+      await sleep(80);
+      x = await state();
+      ram = x.others.find((o) => o.faction === 'ayodhya');
+    }
+    await tap('fire', 50);
+    await until((y) => /^strike/.test(y.action), 600, 10);
+    await sleep(120);
+    await shot('brothers-panchavati');
+    check('both brothers fight on Panchavati', !!ram && ram.health > 0, await state(), ram ? `Ram ${fx(dist(ram.pos, x.pos), 1)} m away` : '');
+    return;
+  }
+
   // 2. run, strafe right, strafe left
   let s;
   const slides = [];

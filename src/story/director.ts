@@ -109,7 +109,7 @@ export function twoShot(a: Vec3, b: Vec3, side: 1 | -1, distance: number | undef
 export function overShoulder(overHead: Vec3, target: Vec3, side: 1 | -1): { eye: Vec3; at: Vec3 } {
   const dir = flatNorm(sub(target, overHead));
   const right = rightOf(dir);
-  return { eye: add(add(add(overHead, dir, -1.15), right, 0.5 * side), [0, 0.1, 0]), at: target };
+  return { eye: add(add(add(overHead, dir, -1.9), right, 0.8 * side), [0, 0.22, 0]), at: target };
 }
 
 /** Circling `centre` at `radius`: the angle 0 looks north (+z), so the eye stands south of the centre. */

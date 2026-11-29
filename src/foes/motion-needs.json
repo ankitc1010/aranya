@@ -676,6 +676,687 @@
    "way": "across"
   }
  },
+ "maricha": {
+  "model": "maricha",
+  "attacks": [
+   {
+    "tag": "maricha.clawCombo",
+    "describe": "three raking cuts with the clawed hands, right, left, then both together overhead and down, stepping in on each",
+    "track": "body",
+    "phases": {
+     "windup": 0.4,
+     "active": 0.5,
+     "recover": 0.6
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.35
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.32,
+      "pose": "K_GUARD opened: the right arm back at the shoulder, lh (3, 10, 1), rh (-3.5, 12, -2), fingers hooked"
+     },
+     {
+      "phase": "active",
+      "u": 0.15,
+      "at": 0.475,
+      "pose": "right claw raked across from his right to his left, rh (2.5, 10, 4), a step in on the left foot"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.65,
+      "pose": "left claw raked back, lh (-2.5, 10, 4), a step in on the right foot"
+     },
+     {
+      "phase": "active",
+      "u": 0.9,
+      "at": 0.85,
+      "pose": "both claws together overhead and brought down, lh (1, 13, 3) to (0.5, 5, 5), cher pitch +30"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.5,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "maricha.deerLeap",
+    "describe": "the deer's bound: a deep crouch, then a high bounding leap that lands where the hero stood, a ring of force round the landing",
+    "track": "body",
+    "phases": {
+     "windup": 0.7,
+     "active": 0.5,
+     "recover": 0.8
+    },
+    "telegraph": {
+     "cue": "crouch",
+     "lead": 0.6
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 6,
+     "dir": "target",
+     "air": 0.5
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.56,
+      "pose": "deep crouch: pel y 5, both arms swung back, lh (4, 7, -3), rh (-4, 7, -3); hedr up"
+     },
+     {
+      "phase": "active",
+      "u": 0.3,
+      "at": 0.85,
+      "pose": "airborne at the top of the bound: the legs tucked, the arms forward and wide"
+     },
+     {
+      "phase": "active",
+      "u": 0.9,
+      "at": 1.15,
+      "pose": "lands: pel y 5.5, both fists driven into the ground at (±1.5, 1, 3)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 2,
+      "pose": "rises to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "maricha.goreCharge",
+    "describe": "paws the ground like a stag, then charges straight on with the head lowered, the horns of the deer leading; cannot turn once running",
+    "track": "body",
+    "phases": {
+     "windup": 0.7,
+     "active": 0.8,
+     "recover": 0.9
+    },
+    "telegraph": {
+     "cue": "stamp",
+     "lead": 0.65
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 9,
+     "dir": "target",
+     "until": "hit"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.6,
+      "at": 0.42,
+      "pose": "one foot dragged back through the dirt three times: the right foot scraping, cher pitch +15, the arms hanging"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.7,
+      "pose": "head down into the charge: cher pitch +40, hedr pitch -10, both fists forward at the head as horns, legs at K_RUN stride"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 1.5,
+      "pose": "the same charging pose mid-stride"
+     },
+     {
+      "phase": "recover",
+      "u": 0.4,
+      "at": 1.86,
+      "pose": "braking: feet planted wide, the trunk rearing back to upright"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 2.4,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "maricha.leafStorm",
+    "describe": "chants over his raised hands until golden leaves rise from them, then flings them in a fan that falls round the hero",
+    "track": "body",
+    "phases": {
+     "windup": 0.9,
+     "active": 0.1,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "chant",
+     "lead": 0.8
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.63,
+      "pose": "both arms raised, palms up at about (±3, 14, 1), hedr pitch up -25, the lips moving"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.9,
+      "pose": "both arms thrown forward and down, a fan of leaves released"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.7,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "maricha.mirageDash",
+    "describe": "blurs along a straight line to the hero in a streak of gold and slashes through as he passes",
+    "track": "body",
+    "phases": {
+     "windup": 0.45,
+     "active": 0.25,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "glint",
+     "lead": 0.35
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 5.3,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.315,
+      "pose": "leans into the dash: the body low and forward, pel y 6.6, cher pitch +25, the right claw drawn back; a glint along the nails"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.575,
+      "pose": "the claw slashing across at the chest as the figure streaks past, rh (1.5, 10, 6)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.4,
+      "pose": "turns back to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "maricha.roarShock",
+    "describe": "the rakshasa roars with his true face: a shockwave ring that leaves the ground right at his feet safe",
+    "track": "body",
+    "phases": {
+     "windup": 0.8,
+     "active": 0.2,
+     "recover": 0.9
+    },
+    "telegraph": {
+     "cue": "roar",
+     "lead": 0.7
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.56,
+      "pose": "the roar drawn in: cher pitch back -25, hedr pitch up -30, arms flung wide at shoulder height, fists clenched"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.8,
+      "pose": "the roar out: cher pitch +20, the arms slammed down and in, the ring bursts out"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.9,
+      "pose": "K_GUARD"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "maricha.flinch",
+    "describe": "upper body only: chest and head snap a few degrees away from the blow and spring back",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.15
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "maricha.stagger",
+    "describe": "directional stagger: a heavy step back toward K_FALL by a third, then back to K_GUARD",
+    "fallback": "hurt",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.25
+     },
+     {
+      "name": "recover",
+      "dur": 0.5
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "maricha.knockdown",
+    "describe": "falls heavily away from the blow through K_FALL onto his back (K_DOWN), and rises",
+    "fallback": "fall",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.55
+     },
+     {
+      "name": "ground",
+      "dur": 0.9
+     },
+     {
+      "name": "rise",
+      "dur": 0.7
+     }
+    ]
+   },
+   "launch": {
+    "tag": "maricha.launch",
+    "describe": "thrown back off his feet, airborne in K_FALL, lands in K_DOWN, rises",
+    "fallback": "fall",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.9
+     },
+     {
+      "name": "rise",
+      "dur": 0.7
+     }
+    ]
+   },
+   "grab": {
+    "tag": "maricha.grabbed",
+    "describe": "seized: braces, then wrenches free with both arms",
+    "fallback": "hurt",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.55
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "maricha.death",
+   "describe": "the film's fall: the cry, then falling back into K_DOWN as the gold burns off",
+   "fallback": "fall",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 1.4
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  },
+  "dodge": {
+   "tag": "maricha.dodge",
+   "describe": "flinches, then bounds backward off both feet like a startled deer, landing crouched and facing the hero",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.1,
+    "go": 0.3,
+    "recover": 0.4
+   },
+   "distance": 3,
+   "way": "back",
+   "air": 0.35
+  }
+ },
+ "shade": {
+  "model": "shade",
+  "attacks": [
+   {
+    "tag": "shade.flickerSlash",
+    "describe": "R_SWORD's blow cut short: one quick forehand at the waist, the figure flickering out and back in over the cut",
+    "track": "body",
+    "phases": {
+     "windup": 0.25,
+     "active": 0.2,
+     "recover": 0.3
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.2
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.2,
+      "pose": "R_SWORD at 0: the blade wound back over the right shoulder, a hair of gold smoke trailing"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.35,
+      "pose": "R_SWORD at .45: the cut from his right to his left, rh at about (3, 10, 3)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.75,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "shade.phantomThrust",
+    "describe": "a point-first lunge that crosses the gap as a streak of gold; the point glints as it is set",
+    "track": "body",
+    "phases": {
+     "windup": 0.35,
+     "active": 0.18,
+     "recover": 0.4
+    },
+    "telegraph": {
+     "cue": "glint",
+     "lead": 0.3
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 3,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.28,
+      "pose": "the blade drawn back to the right hip, point forward, rh (-2.2, 8.5, -1); a slight crouch, pel y 7.1"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.44,
+      "pose": "the lunge: the sword arm straight out at the chest, rh (-0.8, 10.5, 6); the left foot far forward, lf z 3.5"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.93,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "shade.blinkStrike",
+    "describe": "flickers out at its feet and cuts from where the hero stood a beat ago: a round cut all about the landing place",
+    "track": "body",
+    "phases": {
+     "windup": 0.4,
+     "active": 0.15,
+     "recover": 0.5
+    },
+    "telegraph": {
+     "cue": "redFlash",
+     "lead": 0.3
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 3,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.32,
+      "pose": "crouched and turned away, pelr yaw 120, the body gone translucent; rh (-3, 9, -2), the blade low behind"
+     },
+     {
+      "phase": "active",
+      "u": 0.4,
+      "at": 0.46,
+      "pose": "arrives mid-turn, pelr yaw back through 0 and on to -140, the blade at arm's length at the waist, rh (4, 10, 2)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.05,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "shade.mirageBurst",
+    "describe": "stamps the ground and bursts into a ring of gold light that leaves the spot at his own feet safe",
+    "track": "body",
+    "phases": {
+     "windup": 0.5,
+     "active": 0.3,
+     "recover": 0.5
+    },
+    "telegraph": {
+     "cue": "groundRing",
+     "lead": 0.45
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.4,
+      "pose": "both arms drawn in to the chest, crouched, pel y 6.6, the figure glowing"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.5,
+      "pose": "arms flung wide, rh (-5, 11, 0), lh (5, 11, 0), cher pitch back -15: the ring bursts out"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.3,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "shade.goldenDart",
+    "describe": "upper body over any legs: pinches a dart of gold from the air and flicks it overhand ahead of where the hero runs",
+    "track": "upper",
+    "phases": {
+     "windup": 0.45,
+     "active": 0.05,
+     "recover": 0.4
+    },
+    "telegraph": {
+     "cue": "chant",
+     "lead": 0.35
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.315,
+      "pose": "the right hand raised beside the head, rh (-1.5, 14, 1), the dart pinched between two fingers; cher yaw toward the target"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.45,
+      "pose": "the flick: the right arm snaps forward and down, rh (-0.5, 11, 5)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.9,
+      "pose": "the arm lowered to the K_GUARD carry"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "shade.flinch",
+    "describe": "upper body only: chest and head snap away from the blow, the figure flickering",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.14
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "shade.stagger",
+    "describe": "directional stagger, a quick step back toward K_FALL by a third",
+    "fallback": "hurt",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.2
+     },
+     {
+      "name": "recover",
+      "dur": 0.35
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "shade.knockdown",
+    "describe": "falls away from the blow through K_FALL into K_DOWN and springs up",
+    "fallback": "fall",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.45
+     },
+     {
+      "name": "ground",
+      "dur": 0.7
+     },
+     {
+      "name": "rise",
+      "dur": 0.5
+     }
+    ]
+   },
+   "launch": {
+    "tag": "shade.launch",
+    "describe": "thrown off its feet in K_FALL, lands in K_DOWN, springs up",
+    "fallback": "fall",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.45
+     },
+     {
+      "name": "ground",
+      "dur": 0.7
+     },
+     {
+      "name": "rise",
+      "dur": 0.5
+     }
+    ]
+   },
+   "grab": {
+    "tag": "shade.grabbed",
+    "describe": "seized: dissolves out of the grip and flickers back",
+    "fallback": "hurt",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.45
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "shade.death",
+   "describe": "the figure stills, fades to gold dust from the feet up, falling through K_FALL as it goes",
+   "fallback": "fall",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 0.8
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  },
+  "dodge": {
+   "tag": "shade.dodge",
+   "describe": "a flicker: the figure blurs and hops sideways off both feet, gold smoke where it stood, landing already on guard",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.06,
+    "go": 0.2,
+    "recover": 0.2
+   },
+   "distance": 2.2,
+   "way": "across",
+   "air": 0.25
+  }
+ },
  "spear": {
   "model": "rk_spear",
   "attacks": [

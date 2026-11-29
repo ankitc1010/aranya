@@ -5,14 +5,14 @@
  */
 
 export type StoryPropKind =
-  | 'burning' | 'charred' | 'flame' | 'blaze' | 'ember' | 'thorns' | 'leafhut' | 'feather' | 'pyre' | 'water' | 'raindrop' | 'stone' | 'flowers' | 'seat' | 'rekha' | 'jewel';
+  | 'burning' | 'charred' | 'flame' | 'blaze' | 'ember' | 'thorns' | 'leafhut' | 'feather' | 'pyre' | 'water' | 'raindrop' | 'fordstone' | 'flowers' | 'seat' | 'rekha' | 'jewel';
 
 export const STORY_BODIES = {
   burning: { radius: 0.32, height: 6.5 },
   charred: { radius: 0.3, height: 5 },
   leafhut: { radius: 2.1, height: 3.2 },
   pyre: { radius: 1.1, height: 1.1 },
-  stone: { radius: 0.75, height: 1.05 },
+  fordstone: { radius: 0.75, height: 1.05 },
   // Knee-low, so the brothers' blows find it (melee arcs read solid props) and a body steps over what is cut.
   thorns: { radius: 0.8, height: 0.25 },
   flame: null, blaze: null, ember: null, feather: null, water: null, raindrop: null, flowers: null, seat: null, rekha: null, jewel: null,
@@ -161,7 +161,7 @@ export const STORY_ART: Record<StoryPropKind, Recipe> = {
     parts: [{ shape: 'cyl', r: [0.012, 0.012], h: 0.75, seg: 3, at: [0, -RAIN_DEPTH, 0], col: [0x9ab0c8, 0xdce8f4], glow: 1.4 }],
     ink: false, far: 40, tints: [[1, 1, 1]], casts: false,
   },
-  stone: {
+  fordstone: {
     parts: [{ shape: 'blob', r: 0.85, squash: [1, 0.62, 0.9], jag: 0.12, seed: 141, at: [0, 0.5, 0], col: [0x4a4842, 0x96907e] }],
     ink: true, far: 120, tints: [[1, 1, 1], [0.92, 0.95, 1], [1.08, 1.02, 0.94]], casts: true,
   },

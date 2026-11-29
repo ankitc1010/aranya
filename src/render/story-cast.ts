@@ -47,8 +47,8 @@ export interface FxBurst {
 }
 
 export interface StoryCastView {
-  /** Poses every actor named; an actor no longer named is hidden. */
-  draw(poses: readonly CastPose[], now: number): void;
+  /** Poses every actor named; an actor no longer named is hidden. The gold marker floats at `marker`, or is hidden. */
+  draw(poses: readonly CastPose[], now: number, marker: Vec3 | null): void;
   fx(b: FxBurst, now: number): void;
   /** Head bone's world position of a drawn actor, or null. */
   head(name: string): Vec3 | null;
@@ -172,9 +172,11 @@ const _w = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const LOOK_LIMIT = 1.1;
 
+/** `expression` may list fallbacks, best first: 'delight|smile'. */
 function atlasRect(look: FilmLook, expression: string): [number, number, number, number] {
   const [cols, rows] = look.face.grid;
-  const cell = look.face.cells[expression] ?? look.face.cells.neutral ?? 0;
+  const name = expression.split('|').find((e) => look.face.cells[e] !== undefined);
+  const cell = (name === undefined ? undefined : look.face.cells[name]) ?? look.face.cells.neutral ?? 0;
   return [(cell % cols) / cols, Math.floor(cell / cols) / rows, 1 / cols, 1 / rows];
 }
 
@@ -265,8 +267,24 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
         }`,
     });
 
+  const pin = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.22, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffcf57, transparent: true, opacity: 0.92, depthTest: false, fog: false }),
+  );
+  pin.scale.set(1, 1.6, 1);
+  pin.renderOrder = 990;
+  pin.visible = false;
+  pin.frustumCulled = false;
+  scene.add(pin);
+
   return {
-    draw(poses, now) {
+    draw(poses, now, marker) {
+      pin.visible = marker !== null;
+      if (marker) {
+        pin.position.set(marker[0], marker[1] + Math.sin(now * 2.6) * 0.12, marker[2]);
+        pin.rotation.y = now * 1.8;
+        pin.updateMatrixWorld(true);
+      }
       const named = new Set<string>();
       for (const p of poses) {
         const b = built.get(p.name);
@@ -392,6 +410,8 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
       }
       for (const q of particles) scene.remove(q.sprite);
       for (const r of rings) scene.remove(r.mesh);
+      scene.remove(pin);
+      pin.geometry.dispose();
       dot.dispose();
     },
   };

@@ -30,7 +30,7 @@ export default screen({
         title: 'Chapter select', // new line
         backdrop: { kind: 'film', film: 'lamp' },
         items: [
-          ...chapters.map((c) => ({ label: c.title, value: c.id as string | null })),
+          ...chapters.map((c) => ({ label: c.for === null ? c.title : `${c.title}, ${c.for === 'rama' ? 'Ram' : 'Laxman'}`, value: c.id as string | null })),
           { label: 'Back', value: null }, // new line
         ],
       });

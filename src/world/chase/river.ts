@@ -19,7 +19,7 @@ export function riverProps() {
   const cz = (RIVER.north + RIVER.south) / 2;
   const cx = along(cz)[0];
   const tiles = [-2, -1, 0, 1, 2].map((i) => ({ kind: 'water' as const, at: [cx + i * TILE, cz] as Vec2 }));
-  return [...tiles, ...STONES.map((at, i) => ({ kind: 'stone' as const, at, yaw: i * 1.3 }))];
+  return [...tiles, ...STONES.map((at, i) => ({ kind: 'fordstone' as const, at, yaw: i * 1.3 }))];
 }
 
 /**

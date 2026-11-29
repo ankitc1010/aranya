@@ -34,6 +34,8 @@ const EVADE_CHANCE = 0.75;
 const EVADE_AT: Seconds = 0.2;
 const GUARD_WALK = 1.8;
 const EVADE_ROOM = 3.4;
+/** A strike's windup and active run 0.2 s before its recovery opens the guard 30% in: about this long. */
+const HOLD_FOR: Seconds = 0.45;
 /** A demon standing still is ordered by distance, as if it closed at this speed. */
 const MIN_CLOSING = 2;
 /** The heavy is for the brute, whose poise a light chain does not break. */
@@ -194,6 +196,9 @@ export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }>
     const a = foe.attack;
     const inRecovery = a !== null && foe.file === BRUTE && a.doneIn < 0 && flat(me, foe.pos) <= HEAVY_REACH;
     if (inRecovery && strike > 0) return { want: 'charge', holding: true };
+    // A blow aimed at him that lands before a strike would let his guard up again: hold the strike and meet it instead.
+    const incoming = ctx.foes.some((f) => f.attack !== null && f.attack.target === ctx.self && f.attack.guard !== 'none' && f.attack.liveIn > 0 && f.attack.liveIn <= HOLD_FOR);
+    if (incoming) return { want: null };
     if (strike === 0) return ctx.time < pauseUntil ? { want: null } : { want: 'strike1' };
     if (strike === 1) return { want: 'strike2' };
     if (strike === 2) return { want: 'strike3' };

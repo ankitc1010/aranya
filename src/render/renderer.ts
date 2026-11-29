@@ -4,13 +4,14 @@ import type { Character } from '../sim/character';
 import type { CombatCue, WorldFrame } from '../sim/combat/world';
 import type { Cue, PropPose } from '../sim/mechanic';
 import { createPose, type Pose } from '../sim/pose';
-import { seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
+import { heightAt, seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
 import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
 import { loadHero, type HeroView } from './hero';
 import { createArrowView } from './arrows';
 import { createBladeView } from './blade';
+import { createTrueSight } from './panchavati';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
@@ -204,13 +205,15 @@ export async function createRenderer(
   // Every other actor, their projectiles and the arena's blocks, under the hero's film light: F1's view, on any stage
   // with an encounter, an arena or a mechanic's actors (a gym's targets).
   const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
-  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
+  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light, (x, z) => heightAt(world.ground, x, z)) : null;
   for (const { view } of heroViews.values()) {
     scene.add(view.root);
     for (const t of view.textures) extraTextures.add(t);
   }
   const arrows = createArrowView(scene, (actor, role) => encounter?.bone(actor, role) ?? null);
   const blade = createBladeView(scene);
+  const trueSight = createTrueSight(scene);
+  let sightAt = performance.now();
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
   let fovY = -1;
@@ -336,6 +339,8 @@ export async function createRenderer(
       for (const { view } of heroViews.values()) if (view.root.visible) view.update(camera, shared.res.value.y);
       arrows.draw(prev, cur, alpha, camera, size.h);
       blade.draw(prev, cur, alpha, camera);
+      trueSight.draw(prev, cur, alpha, Math.min(0.1, (now - sightAt) / 1000));
+      sightAt = now;
 
       const k = (now - flashAt) / FLASH_MS;
       flash.visible = k >= 0 && k < 1;

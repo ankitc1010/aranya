@@ -34,7 +34,7 @@ export interface Stagehand {
   buildGame(stage: StageDef): Promise<Game>;
   /** (Re)builds the renderer and the cast view for this world and light; resolves when it can draw. */
   buildView(stage: StageDef, game: Game, light: LightKey, cast: readonly { readonly name: string; readonly base: string }[]): Promise<void>;
-  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[]): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null): void;
   /** The head of a drawn story actor, for close-ups; null when it is not drawn. */
   head(name: string): Vec3 | null;
   clips(base: string): ClipTable;
@@ -51,6 +51,10 @@ export interface Session {
   readonly state: SessionState;
   readonly beat: string;
   readonly inScene: boolean;
+  /** Every story actor's place and head, and the camera, for the headless run. */
+  debug(): unknown;
+  /** The headless run's levers: fall as if the brothers were beaten, or change the light. */
+  poke(cmd: 'fall' | LightKey): void;
   tick(input: InputFrame): void;
   draw(alpha: number): void;
   /** Ends the session: cancels every script. */
@@ -171,21 +175,17 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         lookTargets.set(a, at);
       },
       act(clip, o) {
-        return sched.track(`${a.name}.act('${clip}')`, function* () {
-          startAct(a, clip, { hold: o?.hold ?? false, loop: o?.loop ?? false, speed: o?.speed ?? 1, blend: o?.blend ?? 0.2 });
-          const task = a.task;
-          yield* kit.until(() => a.task !== task || taskDone(a));
-        });
+        startAct(a, clip, { hold: o?.hold ?? false, loop: o?.loop ?? false, speed: o?.speed ?? 1, blend: o?.blend ?? 0.2 });
+        const task = a.task;
+        return started(() => a.task !== task || taskDone(a));
       },
       show(visible) {
         a.visible = visible;
       },
       fly(points, seconds, o) {
-        return sched.track(`${a.name}.fly(...)`, function* () {
-          startFly(a, points.map((p) => (Array.isArray(p) && p.length === 3 ? [p[0]!, ground(p[0]!, p[2]!) + p[1]!, p[2]!] : where(p))), seconds, o?.clip ?? null, o?.bank ?? true);
-          const task = a.task;
-          yield* kit.until(() => a.task !== task || taskDone(a));
-        });
+        startFly(a, points.map((p) => (Array.isArray(p) && p.length === 3 ? [p[0]!, ground(p[0]!, p[2]!) + p[1]!, p[2]!] : where(p))), seconds, o?.clip ?? null, o?.bank ?? true);
+        const task = a.task;
+        return started(() => a.task !== task || taskDone(a));
       },
     };
     handleOf.set(h, { pos: h.pos, head: h.head, yaw: h.yaw });
@@ -194,12 +194,18 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   const lookTargets = new Map<StoryActor, Place | null>();
 
   function moveStep(a: StoryActor, points: readonly Place[], o: MoveOpts<string> | undefined, run: boolean): Step<void> {
-    return sched.track(`${a.name}.walkTo(...)`, function* () {
-      const go = run || o?.run === true;
-      startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
-      const task = a.task;
-      yield* kit.until(() => a.task !== task || taskDone(a));
-    });
+    const go = run || o?.run === true;
+    startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
+    const task = a.task;
+    return started(() => a.task !== task || taskDone(a));
+  }
+
+  /**
+   * An actor's walk, act or flight starts when it is called; the step it returns waits for it to end. So a walk
+   * written without `yield*` runs alongside the lines, as a director would mean it, instead of being a misuse.
+   */
+  function started(done: () => boolean): Step<void> {
+    return { [Symbol.iterator]: () => kit.until(done)[Symbol.iterator]() };
   }
 
   const cast: Record<string, AnyActor> = {};
@@ -276,6 +282,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   function foeHandle(id: number, name: string): Foe<string> {
     const frame = () => game?.frames.cur.actors.find((a) => a.id === id);
     let seen = false;
+    let full = 0;
     const f: Foe<string> = {
       name,
       pos: () => frame()?.pos ?? [0, 0, 0],
@@ -291,7 +298,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       },
       health: () => {
         const a = frame();
-        return a ? Math.max(0, a.health) / 100 : dead.has(id) ? 0 : 1;
+        if (!a) return dead.has(id) ? 0 : 1;
+        full = Math.max(full, a.health);
+        return full > 0 ? Math.max(0, a.health) / full : 0;
       },
       defeated: () => sched.track(`${name}.defeated()`, function* () {
         yield* kit.until(() => !f.alive());
@@ -335,8 +344,11 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   }
   const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease) => {
     if (!director) return;
+    directed = true;
     director.order(framer, seconds ?? 0, e);
   };
+  /** True once the beat has ordered a shot since the last line began: coverage then leaves the camera alone. */
+  let directed = false;
   const actorOf = (a: AnyActor) => handleOf.get(a)!;
   const camera: CameraKit<string> = {
     cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0),
@@ -383,6 +395,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     settled: () => sched.track('camera.settled()', function* () {
       yield* kit.until(() => director?.settled() ?? true);
     }),
+    coverage(on) {
+      coverage = on;
+    },
   };
   const shakes: { kind: 'shake'; amp: number; ms: number }[] = [];
   const cues: (Cue | CombatCue)[] = [];
@@ -402,6 +417,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     hand.ui.objective(null);
     hand.ui.prompt(null, null);
     director = createDirector(lastView ?? lensView());
+    directed = false;
+    coverIndex = 0;
+    lastSpeaker = null;
     outro = null;
     for (const [id, p] of puppets) {
       const f = heroFrame(id);
@@ -477,7 +495,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const a = [...actors.values()].find((x) => cast[x.name] === who);
         const stops = path.map(where);
         const stop = where(o.stop);
-        setObjective(o.text);
+        setObjective({ text: o.text, at: who });
         try {
           let i = 0;
           while (!hero.near(o.stop, 2.5)) {
@@ -508,13 +526,124 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
 
   function setObjective(o: Objective<string> | null): void {
     objectiveText = o === null ? null : typeof o === 'string' ? o : o.text;
+    markerAt = o !== null && typeof o === 'object' && o.at !== undefined ? o.at : null;
     if (!inScene) hand.ui.objective(objectiveText);
+  }
+  /** Where the gold marker floats: over the guide, or over the place an objective names. */
+  let markerAt: Place | null = null;
+  const marker = (): Vec3 | null => {
+    if (inScene || markerAt === null) return null;
+    const p = typeof markerAt === 'object' && !Array.isArray(markerAt) ? headOf(markerAt) : where(markerAt);
+    return [p[0], p[1] + (typeof markerAt === 'object' && !Array.isArray(markerAt) ? 0.7 : 2.2), p[2]];
+  };
+
+  // ---------------------------------------------------------------- acting the lines
+
+  /** The face each mood paints, best first: a model without the first shows the next, then neutral. */
+  const MOOD_FACE: Readonly<Record<string, string>> = {
+    calm: 'gentle|neutral', delight: 'delight|smile', plea: 'sad', fear: 'afraid|surprise', concern: 'sad', resolve: 'determined|set',
+    grief: 'grief|sad', alert: 'determined', anger: 'fierce', speak: 'weary', dying: 'pained', cry: 'neutral',
+  };
+  let talking: { readonly actor: StoryActor | null; readonly face: string } | null = null;
+  /** The director's coverage of lines the beat gave no shot for: on unless a beat turns it off. */
+  let coverage = true;
+  const blinkAt = new Map<StoryActor, number>();
+
+  /** The actor who says a speaker's lines: the brother's puppet, or the cast member on that speaker's model. */
+  function speakerActor(speaker: string): StoryActor | null {
+    const p = puppets.get(speaker as HeroId);
+    if (p && p.visible) return p;
+    for (const [name, c] of Object.entries(castSpec)) if (c.model === speaker && actors.get(name)?.visible) return actors.get(name)!;
+    return null;
+  }
+
+  // ---------------------------------------------------------------- coverage
+
+  /**
+   * In a scene, a line the beat gave no shot for gets one: the director's coverage, as a film editor cuts a dialogue.
+   * The speaker's close-up from the listener's side of the line between them, slowly pushing in; the reverse over the
+   * listener's shoulder; and a two-shot every fourth line. A shot the beat orders itself always wins.
+   */
+  let coverIndex = 0;
+  let lastSpeaker: StoryActor | null = null;
+  const wrapAngle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
+  function listenerOf(speaker: StoryActor): StoryActor | null {
+    if (lastSpeaker && lastSpeaker !== speaker && lastSpeaker.visible) return lastSpeaker;
+    let best: StoryActor | null = null;
+    let near = 12;
+    for (const a of actors.values()) {
+      if (a === speaker || !a.visible || a.base.endsWith('pushpaka')) continue;
+      const d = Math.hypot(a.pos[0] - speaker.pos[0], a.pos[2] - speaker.pos[2]);
+      if (d < near) [best, near] = [a, d];
+    }
+    return best;
+  }
+
+  function cover(speaker: StoryActor): void {
+    if (!director) return;
+    const listener = listenerOf(speaker);
+    const head = (a: StoryActor): Vec3 => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.6, a.pos[2]];
+    const i = coverIndex++;
+    // A reverse only works when the speaker faces his listener; side by side, his close-up from the front reads better.
+    const faces = listener !== null && Math.abs(wrapAngle(yawTo(speaker.pos, listener.pos) - speaker.yaw)) < Math.PI / 3;
+    if (listener && i % 4 === 3) {
+      // The two-shot stands on the side of the line the speaker faces.
+      const f = [Math.sin(speaker.yaw), Math.cos(speaker.yaw)] as const;
+      const probe = twoShot(head(speaker), head(listener), 1, undefined, 0.25, DEFAULT_FOV).eye;
+      const side: 1 | -1 = (probe[0] - speaker.pos[0]) * f[0] + (probe[2] - speaker.pos[2]) * f[1] >= 0 ? 1 : -1;
+      director.order(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0);
+    } else if (listener && faces && i % 2 === 1) {
+      director.order(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0);
+    } else {
+      const side = (): number => {
+        if (!listener) return i % 4 === 0 ? 28 : -28;
+        const off = wrapAngle(yawTo(speaker.pos, listener.pos) - speaker.yaw);
+        return Math.max(-45, Math.min(45, (off * 180) / Math.PI));
+      };
+      const s0 = side();
+      director.order((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0);
+    }
+    lastSpeaker = speaker;
+  }
+
+  const say: PlayCtx<string, CastSpec>['say'] = (who, text, o) =>
+    sched.track(`say('${who}', ...)`, function* () {
+      const [speaker = '', mood = 'calm'] = who.split('.');
+      const actor = speakerActor(speaker);
+      if (inScene && actor && !directed && coverage) cover(actor);
+      directed = false;
+      talking = { actor, face: MOOD_FACE[mood] ?? 'neutral' };
+      try {
+        yield* kit.say(who, text, o);
+      } finally {
+        talking = null;
+      }
+    });
+
+  /** Faces and eyes each tick: the speaker wears his mood, listeners in a scene turn their heads to him, and all blink. */
+  function act(): void {
+    const speaking = talking?.actor ?? null;
+    const speakerHead = speaking ? hand.head(speaking.name) ?? [speaking.pos[0], speaking.pos[1] + 1.6, speaking.pos[2]] as Vec3 : null;
+    for (const a of actors.values()) {
+      if (!a.visible) continue;
+      const target = lookTargets.get(a);
+      if (target !== undefined) a.look = target === null ? null : headOrPoint(target);
+      else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
+      else if (inScene) a.look = null;
+      const next = blinkAt.get(a) ?? clock + 1 + Math.random() * 3;
+      blinkAt.set(a, next);
+      const face = a === speaking ? talking!.face : 'neutral';
+      a.face = clock >= next && clock < next + 0.13 ? 'blink' : face;
+      if (clock >= next + 0.13) blinkAt.set(a, clock + 2.2 + Math.random() * 2.8);
+    }
   }
 
   // ---------------------------------------------------------------- the context
 
   const s: PlayCtx<string, CastSpec> = {
     ...kit,
+    say,
     lead,
     hero,
     brother,
@@ -622,7 +751,12 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     }
   }
 
-  async function enterFresh(index: number, viewToo: boolean): Promise<void> {
+  /** The light a beat began under: a fall restores it, so the beat plays again as it did. */
+  let beatLight: LightKey = light;
+
+  async function enterFresh(index: number, fresh: boolean): Promise<void> {
+    const viewToo = fresh || light !== beatLight;
+    light = beatLight;
     state = 'loading';
     sched.cancelAll();
     encounter = { waves: [{ name: 'story:open', trigger: { kind: 'start' }, spawns: [] }], checkpoints: [] };
@@ -658,6 +792,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       for (let i = index; i < beats.length; i += 1) {
         beatIndex = i;
         beatStarted = clock;
+        beatLight = light;
         hand.save(beats[i]!.name);
         hand.log('beat', `${spec.title} / ${beats[i]!.name}`);
         yield* sched.track(`beat ${beats[i]!.name}`, () => beats[i]!.run(s, { tutorial, guide }));
@@ -736,6 +871,19 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     get inScene() {
       return inScene;
     },
+    poke(cmd) {
+      if (cmd === 'fall') fall('poked');
+      else s.light(cmd);
+    },
+    debug: () => ({
+      beat: beats[beatIndex]?.name,
+      state,
+      inScene,
+      foes: game?.frames.cur.actors.filter((a) => a.faction !== 'ayodhya').map((a) => ({ id: a.id, file: a.file, health: a.health, pos: a.pos.map((x) => +x.toFixed(1)) })) ?? [],
+      hero: heroFrame(lead)?.pos.map((x) => +x.toFixed(2)) ?? null,
+      view: lastView,
+      actors: [...actors.values()].map((a) => ({ name: a.name, pos: a.pos.map((x) => +x.toFixed(2)), yaw: +a.yaw.toFixed(2), clip: a.clip, visible: a.visible, head: hand.head(a.name)?.map((x) => +x.toFixed(2)) ?? null })),
+    }),
     tick(input) {
       const g = game;
       if (state === 'loading' || !g) return;
@@ -758,7 +906,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       }
       const dt = inScene ? DT : DT * g.frames.cur.focus.scale;
       clock += dt;
-      for (const [a, target] of lookTargets) a.look = target === null ? null : headOrPoint(target);
+      act();
       for (const a of actors.values()) {
         stepActor(a, dt, ground);
         if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
@@ -791,7 +939,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const strip = (fr: WorldFrame): WorldFrame => ({ ...fr, camera: cam, actors: hide.size ? fr.actors.filter((a) => !(a.faction === 'ayodhya' && hide.has(a.file))) : fr.actors });
         frames = { prev: strip(g.frames.prev), cur: strip(g.frames.cur) };
       }
-      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0));
+      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker());
     },
     stop() {
       stopped = true;
