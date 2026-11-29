@@ -100,6 +100,19 @@ describe('skip', () => {
     expect(a.task?.done).toBe(true);
   });
 
+  it('a walk held back from its mark still ends, so no beat waits on it forever', () => {
+    const a = createActor({ name: 'deer', base: 'x', clips: new Map([['idle', { seconds: 3, loop: true }]]), at: [0, 0, 0], yaw: 0 });
+    startMove(a, [[0, 0, 7]], { speed: 4.5, within: 0.4, run: true, face: null });
+    let ticks = 0;
+    while (!a.task!.done && ticks < 60 * 60) {
+      stepActor(a, 1 / 60, () => 0);
+      a.pos = [0, 0, 0];
+      ticks += 1;
+    }
+    expect(a.task!.done).toBe(true);
+    expect(ticks / 60).toBeLessThanOrEqual((7 / 4.5) * 2 + 3 + 0.1);
+  });
+
   it('a walk arrives within its distance on the story clock', () => {
     const a = createActor({ name: 'deer', base: 'x', clips: new Map([['idle', { seconds: 3, loop: true }]]), at: [0, 0, 0], yaw: 0 });
     startMove(a, [[0, 0, 7]], { speed: 1.4, within: 0.4, run: false, face: null });
