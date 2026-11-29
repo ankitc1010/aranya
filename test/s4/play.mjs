@@ -193,6 +193,7 @@ for (const chapter of chapters) {
       if (Math.abs(wrap(p.facing - want)) > 0.5) { await hold(face.keys); await sleep(90); await hold([]); }
     }
     if (close) await tapKey('KeyL');
+    if (process.env.S4_DEBUG) console.log(JSON.stringify({ x: +x.toFixed(1), z: +z.toFixed(1), f: +p.facing.toFixed(2), cam: +cam.toFixed(2), want: +want.toFixed(2), keys: combo?.keys, v: p.vel }));
     if (n % 40 === 0) console.log(`  at ${x.toFixed(1)}, ${z.toFixed(1)}${foe ? `, ${foes.length} demons, nearest ${Math.hypot(foe[0] - x, foe[2] - z).toFixed(1)} m` : ''}`);
     moved = Math.hypot(x - last[0], z - last[1]) > 0.3 ? 0 : moved + 1;
     last = [x, z];
@@ -206,6 +207,8 @@ for (const chapter of chapters) {
     }
     if (n % 2 === 0) await tapKey('KeyL');
     if (moved > 5) { await tapKey(n % 4 < 2 ? 'KeyK' : 'KeyI'); }
+    // Still stuck against something: sidestep it for a moment.
+    if (moved > 9) { await hold([n % 16 < 8 ? 'KeyA' : 'KeyD', 'ShiftLeft']); await sleep(700); moved = 0; }
   }
   await hold([]);
   if (!finished) { console.log(`FAIL ${chapter}: did not finish in ${arg.seconds} s`); failed = true; await still(`${chapter}-${arg.lead}-stuck`); }
