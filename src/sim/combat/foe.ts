@@ -27,6 +27,9 @@ export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'hea
 
 export type TelegraphCue = 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
 
+/** Absent `live`: the whole `active` phase. */
+export type AttackHit = Omit<HitSpec, 'live'> & { readonly live?: Window };
+
 export interface AttackDef {
   readonly id: string;
   /** Distance band, metres, from which the brain may start it. */
@@ -35,12 +38,14 @@ export interface AttackDef {
   readonly windup: Seconds;
   readonly active: Seconds;
   readonly recover: Seconds;
-  readonly hit: Omit<HitSpec, 'live'>;
+  readonly hits: readonly [AttackHit, ...AttackHit[]];
   readonly counter: Counter;
   readonly cooldown: Seconds;
   /** The director token it needs. Absent: none (a roar, a stamp that only staggers). */
   readonly token?: TokenKind;
   readonly drive?: Drive;
+  /** Default body. An upper-track attack runs over locomotion, as an archer that shoots while it strafes. */
+  readonly track?: 'body' | 'upper';
   /** Turn rate toward the target through the windup, rad/s. Zero once active. */
   readonly tracking: number;
   /** Poise damage scale while winding up: below 1 resists interrupts, above 1 invites them (`interrupt` counters). */
@@ -80,6 +85,7 @@ export type CategoryError =
   | { readonly kind: 'sharedTelegraph'; readonly category: string; readonly attacks: readonly [string, string] }
   | { readonly kind: 'sharedShape'; readonly category: string; readonly attacks: readonly [string, string] }
   | { readonly kind: 'sharedCounter'; readonly category: string; readonly attacks: readonly [string, string] }
+  | { readonly kind: 'duplicateId'; readonly category: string; readonly attack: string }
   | { readonly kind: 'unknownBone'; readonly category: string; readonly bone: string };
 
 export function checkCategory(def: CategoryDef<string>): readonly CategoryError[] {

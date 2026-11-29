@@ -173,14 +173,14 @@ export default defineKit({
     staff: {
       track: 'upper',
       phases: [{ name: 'windup', dur: 0.1 }, { name: 'active', dur: 0.12 }, { name: 'recover', dur: 0.25 }],
-      hits: [{ shape: { kind: 'arc', radius: 1.7, angle: 2.4, height: [0.4, 1.8] }, live: [['active', 0], ['active', 1]], damage: 18, poise: 45, reaction: 'stagger', push: 3 }],
+      hits: [{ shape: { kind: 'arc', inner: 0, radius: 1.7, angle: 2.4, height: [0.4, 1.8] }, live: [['active', 0], ['active', 1]], damage: 18, poise: 45, reaction: 'stagger', push: 3 }],
       cancels: { staff2: from('recover', 0), draw: from('recover', 0.4), quickDraw: from('recover', 0.4) },
       motion: need('staff', 'bow swung as a staff, a flat backhand, no stance change'),
     },
     staff2: {
       track: 'upper',
       phases: [{ name: 'windup', dur: 0.12 }, { name: 'active', dur: 0.12 }, { name: 'recover', dur: 0.3 }],
-      hits: [{ shape: { kind: 'arc', radius: 1.8, angle: 2.0, height: [0.6, 2] }, live: [['active', 0], ['active', 1]], damage: 24, poise: 60, reaction: 'knockdown', push: 5 }],
+      hits: [{ shape: { kind: 'arc', inner: 0, radius: 1.8, angle: 2.0, height: [0.6, 2] }, live: [['active', 0], ['active', 1]], damage: 24, poise: 60, reaction: 'knockdown', push: 5 }],
       cancels: { draw: from('recover', 0.3), quickDraw: from('recover', 0.3) },
       motion: need('staff2', 'rising overhead staff strike, the finisher of the pair', 'staff'),
     },

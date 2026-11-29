@@ -30,8 +30,8 @@ export type Window = readonly [from: Mark, to: Mark | 'end'] | 'any';
 export type HitShape =
   /** A capsule on a bone, swept from last tick's place to this one's. */
   | { readonly kind: 'blade'; readonly bone: HurtboxDef['bone']; readonly from: Vec3; readonly to: Vec3; readonly radius: number }
-  /** A horizontal arc in front, `angle` its full width, between two heights above the feet. */
-  | { readonly kind: 'arc'; readonly radius: number; readonly angle: Radians; readonly height: readonly [lo: number, hi: number] }
+  /** A horizontal arc in front, `angle` its full width, between two heights above the feet; `inner` is a dead zone inside it, 0 for none. */
+  | { readonly kind: 'arc'; readonly inner: number; readonly radius: number; readonly angle: Radians; readonly height: readonly [lo: number, hi: number] }
   /** A straight thrust: a box `length` long and `width` wide along the facing. */
   | { readonly kind: 'line'; readonly length: number; readonly width: number; readonly height: readonly [lo: number, hi: number] }
   /** A ring on the ground around a point ahead of the user: slams and stamps. `inner` > 0 leaves a safe centre. */
