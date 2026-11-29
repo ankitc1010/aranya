@@ -24,6 +24,13 @@ export interface Physics extends CombatSpace, Ground, Sweep {
    * others went. Queries see statics only, so they never need it.
    */
   settle(): void;
+  /**
+   * `precise` false takes the cheap path where it can: a grounded capsule moving level casts once, lifted by the step
+   * height, against statics and the other capsules; if nothing is in the way it moves there and snaps to the ground
+   * under it, and if it stands still it costs nothing. Anything else (a hit, a drop past the snap, a jump, a steep
+   * slope) falls back to the character controller, so blocks and other actors still stop it. The hero is precise.
+   */
+  moveActor(id: ActorId, delta: Vec3, precise?: boolean): { readonly pos: Vec3; readonly grounded: boolean; readonly normal: Vec3 };
 }
 
 /** The ground under a point: terrain and solid props, never an actor. Foot IK's port. */
@@ -56,6 +63,7 @@ let ready: Promise<void> | null = null;
 
 interface Capsule {
   readonly collider: RAPIER.Collider;
+  readonly shape: RAPIER.Capsule;
   readonly half: number;
   grounded: boolean;
   normal: Vec3;
@@ -128,7 +136,7 @@ export async function createPhysics(ground: Heightfield, placements: readonly Pl
       const collider = world.createCollider(
         RAPIER.ColliderDesc.capsule(half - radius, radius).setTranslation(at[0], at[1] + half + SKIN, at[2]).setCollisionGroups(groups(ACTOR, 0xffff)),
       );
-      actors.set(id, { collider, half, grounded: true, normal: [0, 1, 0] });
+      actors.set(id, { collider, shape: new RAPIER.Capsule(half - radius, radius), half, grounded: true, normal: [0, 1, 0] });
       stale = true;
     },
 
@@ -140,9 +148,25 @@ export async function createPhysics(ground: Heightfield, placements: readonly Pl
       stale = true;
     },
 
-    moveActor(id, delta) {
+    moveActor(id, delta, precise = true) {
       const a = actors.get(id)!;
       let [dx, dy, dz] = delta;
+      if (!precise && a.grounded && dy <= 0) {
+        const c = a.collider.translation();
+        const base = c.y - a.half;
+        if (dx === 0 && dz === 0) return { pos: [c.x, base, c.z], grounded: true, normal: a.normal };
+        fresh();
+        const blocked = world.castShape({ x: c.x, y: c.y + STEP_UP, z: c.z }, NO_ROTATION, { x: dx, y: 0, z: dz }, a.shape, 0, 1, true, undefined, groups(0xffff, STATIC | ACTOR), a.collider);
+        if (blocked === null) {
+          const nx = c.x + dx, nz = c.z + dz;
+          const g = groundAt(nx, nz, base + STEP_UP);
+          if (g !== null && base - SKIN - g.y <= SNAP_DOWN && g.normal[1] >= minUp) {
+            a.collider.setTranslation({ x: nx, y: g.y + SKIN + a.half, z: nz });
+            a.normal = g.normal;
+            return { pos: [nx, g.y + SKIN, nz], grounded: true, normal: g.normal };
+          }
+        }
+      }
       // Ride a walkable slope: Rapier projects a level move onto the slope and loses cos² of it, which the velocity
       // damper would then compound tick after tick. Moving along the plane keeps the ground speed.
       if (a.grounded && dy <= 0 && a.normal[1] >= minUp) dy = -(a.normal[0] * dx + a.normal[2] * dz) / a.normal[1];
