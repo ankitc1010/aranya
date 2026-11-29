@@ -16,7 +16,7 @@ const NO_SPACE = { ray: () => null, sweep: () => null };
 
 /** A demon at (x, z): +z is straight ahead of Laxman at facing 0 and the camera at yaw 0. */
 function foe(n: number, x: number, z: number, over: Partial<FoeView> = {}): FoeView {
-  return { id: id(n), pos: [x, 0, z], vel: [0, 0, 0], facing: 0, melee: true, ranged: false, health: 1, broken: false, last: false, target: null, attack: null, ...over };
+  return { id: id(n), file: 'rk_sword', pos: [x, 0, z], vel: [0, 0, 0], facing: 0, melee: true, ranged: false, health: 1, broken: false, last: false, target: null, attack: null, ...over };
 }
 
 const running = (move: LaxmanMove, t = 0): Running<LaxmanMove> => ({ move, t, instance: 1, dir: [0, 1], struck: [] });
@@ -268,7 +268,7 @@ describe('meleeTarget', () => {
   });
 
   it('takes the demon about to strike him', () => {
-    const attack = { move: 'slash', target: SELF, liveIn: 0.5, doneIn: 0.8, guard: 'parry', reach: 2 } as const;
+    const attack = { move: 'slash', instance: 1, target: SELF, liveIn: 0.5, doneIn: 0.8, guard: 'parry', reach: 2 } as const;
     const foes = [foe(7, 0, 3.5, { attack }), foe(8, 0, 3)];
     expect(meleeTarget(foes, BODY, stick, 0, null, SELF)).toBe(7);
     expect(meleeTarget(foes, BODY, stick, 0, null)).toBe(8);

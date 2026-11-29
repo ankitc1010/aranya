@@ -122,6 +122,8 @@ export interface HeroBrainCtx extends BrainCtx {
  */
 export interface FoeView {
   readonly id: ActorId;
+  /** Its character file: which category it is. */
+  readonly file: string;
   readonly pos: Vec3;
   readonly vel: Vec3;
   readonly facing: Radians;
@@ -135,7 +137,7 @@ export interface FoeView {
   readonly last: boolean;
   /** The brother it is after: the director's orders, else its own last intent. */
   readonly target: ActorId | null;
-  readonly attack: { readonly move: string; readonly target: ActorId | null; readonly liveIn: Seconds; readonly doneIn: Seconds; readonly guard: GuardClass; readonly reach: number } | null;
+  readonly attack: { readonly move: string; readonly instance: number; readonly target: ActorId | null; readonly liveIn: Seconds; readonly doneIn: Seconds; readonly guard: GuardClass; readonly reach: number } | null;
 }
 
 /** The brother the player is not playing: his brain sees the controlled brother, the demons and the wards. */

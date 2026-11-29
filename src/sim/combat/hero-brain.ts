@@ -38,7 +38,10 @@ export interface HeroLook {
   readonly reticle: Hud['reticle'];
 }
 
-export type HeroBrain = Extract<Brain<RamMove>, { readonly kind: 'hero' }> & { readonly look: HeroLook };
+/** A brother's player brain: the world reads its look, and resets it when a swap hands it the player. */
+export type PlayerBrain<M extends string = string> = Extract<Brain<M>, { readonly kind: 'hero' }> & { readonly look: HeroLook; reset(): void };
+
+export type HeroBrain = PlayerBrain<RamMove>;
 
 const RELATCH: Radians = (35 * Math.PI) / 180;
 /** Hip fire with nothing under the crosshair flies level along the view, this far. */
@@ -72,6 +75,11 @@ export function createHeroBrain(): HeroBrain {
     kind: 'hero',
     get look() {
       return look;
+    },
+    reset() {
+      basis = latched = lastTarget = null;
+      aimPitch = AIM_PITCH;
+      wasAiming = false;
     },
     decide(ctx: HeroBrainCtx): Intent<RamMove> {
       const input = ctx.input;

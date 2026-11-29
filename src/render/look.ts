@@ -69,6 +69,8 @@ async function main(): Promise<void> {
         label: { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
         reticle: { aiming: false, target: null, zone: null },
         brother: null,
+        fade: 0,
+        refused: false,
       },
     };
   };

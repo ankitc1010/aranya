@@ -1,4 +1,5 @@
 import { defineHero } from '../sim/hero';
+import { createHeroBrain } from '../sim/combat/hero-brain';
 import kit from './ram-combat';
 
 /**
@@ -12,4 +13,5 @@ export default defineHero({
     bow_release: { need: 'required' },
   },
   kit,
+  brain: createHeroBrain,
 });

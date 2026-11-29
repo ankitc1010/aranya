@@ -2,7 +2,6 @@ import type { Character, SeamWarning } from './character';
 import { placeProps, sampleGround, type Heightfield, type Placement, type StageDef } from './stage';
 import type { ActorId } from './combat/actor';
 import { DEFAULT_SETTINGS, type ControlSettings } from './combat/controls';
-import { createHeroBrain } from './combat/hero-brain';
 import { createWorld, type World, type WorldFrame } from './combat/world';
 
 /**
@@ -15,7 +14,7 @@ export interface Game extends World {
   readonly world: { readonly ground: Heightfield; readonly placements: readonly Placement[] };
 }
 
-/** The hero is always actor 1. */
+/** The hero the player starts as is always actor 1; his brother is 2. */
 export const HERO = 1 as ActorId;
 
 /** The hero's own frame: his actor in the world frame. */
@@ -24,7 +23,7 @@ export function heroOf(f: WorldFrame) {
 }
 
 /**
- * `others` holds every other character file the stage's encounter names (each category's model), parsed at the
+ * `others` holds every other character file the stage names (his brother's, each category's model), parsed at the
  * boundary like the hero's.
  */
 export async function createGame<C extends string>(
@@ -42,7 +41,10 @@ export async function createGame<C extends string>(
   const placements = placeProps(stage, ground);
   const characters = new Map<string, Character>([...others, [first.file, character as unknown as Character]]);
   const world = await createWorld({
-    heroes: [{ id: HERO, faction: 'ayodhya', file: first.file, kit, brain: createHeroBrain() }],
+    heroes: [
+      { id: HERO, faction: 'ayodhya', file: first.file, kit, brain: first.brain(), ...(first.ally ? { ally: first.ally() } : {}) },
+      ...stage.heroes.slice(1).map((h, i) => ({ id: (HERO + 1 + i) as ActorId, faction: 'ayodhya' as const, file: h.file, kit: h.kit, brain: h.brain(), ...(h.ally ? { ally: h.ally() } : {}) })),
+    ],
     spawn: { at: [stage.spawn.at[0], 0, stage.spawn.at[1]], yaw: stage.spawn.yaw },
     arena: stage.arena ?? null,
     encounter: stage.encounter ?? null,
