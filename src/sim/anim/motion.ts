@@ -72,10 +72,8 @@ export interface MotionSource {
 /** One source per actor, built at load from its character and every need its kit names. */
 export type MotionSourceFactory = (ch: Character, needs: readonly MotionNeed[]) => MotionSource;
 
-export const POSE_STACK = ['source', 'upper', 'inertialize', 'lean', 'aim', 'feet', 'measure'] as const;
-export type PoseLayer = (typeof POSE_STACK)[number];
-
-export const OWNED_LAYERS = ['lean', 'aim', 'feet'] as const satisfies readonly PoseLayer[];
+/** What the pose step hands the body each tick once M1's createAnimator(ch, source) lands. */
+export interface PoseDrive { readonly motion: MotionRequest; readonly look: Vec3 | null; readonly aim: Vec3 | null }
 
 export const clipSource: MotionSourceFactory = (ch, needs) => {
   throw new Error('not implemented: M1');
