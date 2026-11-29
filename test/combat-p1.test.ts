@@ -1,8 +1,8 @@
 import { describe, it } from 'vitest';
 
-/* The combat seam's promises (docs/DESIGN_COMBAT.md). Each todo names its owner; it becomes a test when that unit lands. */
+/* The combat seam's promises (docs/DESIGN_COMBAT.md), P1's. Each todo becomes a test when that unit lands. */
 
-describe('combat world (P1, F1)', () => {
+describe('combat world (P1)', () => {
   it.todo('P1: every system writes only its own table; a seeded write to another table fails tsc (world.ts order)');
   it.todo('P1: a hit landed on tick n plays its reaction on tick n+1, whatever the order of actors');
   it.todo('P1: a roll started on tick n is invulnerable on tick n');
@@ -28,14 +28,7 @@ describe('aim (P1)', () => {
   it.todo('P1: with the legs running in any direction, the bow settles within 3 degrees of a new aim inside 150 ms');
 });
 
-describe('demons (F1)', () => {
-  it.todo('F1: every file in src/foes passes checkCategory: five or more attacks, distinct telegraph, shape and counter');
-  it.todo('F1: a headless run per category fires every attack at least once and logs its hit or miss');
-  it.todo('F1: the director never grants more melee tokens than SQUAD.tokens.melee at once, and a dead holder frees its lease');
-  it.todo('F1: a headless run shows a flank after the hero stays in cover for SQUAD.flankAfter');
-});
-
-describe('motion seam (M1)', () => {
-  it.todo('M1: every MotionNeed in ram-combat.ts and src/foes is supported or falls back with a SeamWarning');
-  it.todo('M1: a move phase boundary lands on the motion source phase boundary at any phase length');
+describe('stages and the HUD (P1)', () => {
+  it.todo('P1: a gym stage with an arena and no encounter runs no F1 code');
+  it.todo('P1: `Hud.ready` and `Hud.label` follow the cancel table and cooldowns');
 });
