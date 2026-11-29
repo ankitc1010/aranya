@@ -49,8 +49,10 @@ export interface LookState {
  */
 export const AIM = {
   halflife: 0.03,
-  /** Look to aim and back. */
+  /** Look to aim, quick so a new aim settles in time. */
   blend: 0.06,
+  /** Aim back to look, as the clip source eases the ended upper clip out (CLIPS.upperEase): the chest unwinds with the arms. */
+  ease: 0.16,
   share: [1, 0, 0] as const,
   maxYaw: 1.45,
   pitch: [-1.05, 0.95] as const,
@@ -79,7 +81,7 @@ export function createLook(rig: Rig): LookState {
 export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LookTuning, dt: Seconds): void {
   let yawGoal = 0, pitchGoal = 0, weightGoal = 1;
   const aiming = d.aim !== undefined && d.aim !== null;
-  [s.aim, s.aimVel] = spring(s.aim, s.aimVel, aiming ? 1 : 0, AIM.blend, dt);
+  [s.aim, s.aimVel] = spring(s.aim, s.aimVel, aiming ? 1 : 0, aiming ? AIM.blend : AIM.ease, dt);
   const k = Math.max(0, Math.min(1, s.aim));
   // Aiming, last tick's turn is re-expressed in this tick's body frame: as the body turns toward the aim, the chest
   // turns back by as much, so the spring answers only the aim's own moves and not the body's.

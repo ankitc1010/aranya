@@ -27,7 +27,9 @@ import { fromTo, subtree, turnJoint } from './quat';
  *          chest, by weight. A held draw shows the aim sweep at the aim pitch, which follows the asked pitch on a
  *          critically damped spring so a step in aim never leaps. The legs' share of the spine and chest would bend
  *          the aim, so while it is held the joint both arms hang from turns by the least rotation that lays the
- *          line from the string hand to the bow hand where the sweep alone puts it.
+ *          line from the string hand to the bow hand where the sweep alone puts it. An upper move that ends holds its
+ *          last frame and eases out over the legs on a critically damped spring (CLIPS.upperEase), counted at the
+ *          clip's own speed while its weight moves, so the arms and chest come back without a leap or a new key.
  *   feet   a world lock may hold a foot of a clip that pins feet, and of the stance's idle while he moves or the
  *          stick asks him to: the foot he stands on as he sets off or turns back stays where it stood.
  *
@@ -44,6 +46,11 @@ export interface ClipTuning {
   readonly forwardCone: Radians;
   /** The aim pitch follows the asked pitch with this halflife. */
   readonly pitchHalflife: Seconds;
+  /**
+   * An upper move that ends eases its clip out over the legs on a critically damped spring with this halflife, as the
+   * pitch follows its goal, so the arms and the chest come back to the legs' pose rather than leap there.
+   */
+  readonly upperEase: Seconds;
   /** The upper clip's share of the spine and the chest. */
   readonly spine: number;
   readonly chest: number;
@@ -58,7 +65,7 @@ export interface ClipTuning {
   readonly pivotWithin: Seconds;
 }
 
-export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1, pivotAbove: 0.3, pivotWithin: 0.3 };
+export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, upperEase: 0.16, spine: 0.5, chest: 0.8, lockGap: 1, pivotAbove: 0.3, pivotWithin: 0.3 };
 
 type Dir = 'f' | 'fl' | 'l' | 'bl' | 'b' | 'br' | 'r' | 'fr';
 const DIRS: Readonly<Record<Dir, number>> = { f: 0, fl: 45, l: 90, bl: 135, b: 180, br: -135, r: -90, fr: -45 };
@@ -134,7 +141,8 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let moved: [Clip, number][] = [];
   /** The running move or upper move: its instance, its clip (null when it plays a stance or nothing), and the clip time shown last tick (-1 before its first). */
   let move: { instance: number; clip: Clip | null; at: Seconds } | null = null;
-  let upper: { instance: number; hold: boolean; clip: Clip | null; age: Seconds; at: Seconds; rate: number } | null = null;
+  /** `w` is the clip's weight over the legs: 1 while the move runs, easing to 0 once it ends (`wPrev` last tick's). */
+  let upper: { instance: number; hold: boolean; clip: Clip | null; age: Seconds; at: Seconds; rate: number; w: number; wVel: number; wPrev: number; ended: boolean } | null = null;
   let pitch = 0, pitchVel = 0;
   let bodyN = 0, upperN = 0;
   let halflife: Seconds = Infinity;
@@ -339,13 +347,19 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const upperTick = (req: MotionRequest, dt: Seconds): string => {
     const u = req.upper;
     if (!u) {
-      if (upper) { upper = null; upperN += 1; halflife = Math.min(halflife, BLEND_HALFLIFE.act); }
-      return 'none';
+      if (!upper?.clip) { upper = null; return 'none'; }
+      // Ended: the clip holds where it stands and its weight eases out, one source to the end, so no key changes.
+      upper.ended = true;
+      upper.rate = 0;
+      upper.wPrev = upper.w;
+      [upper.w, upper.wVel] = spring(upper.w, upper.wVel, 0, t.upperEase, dt);
+      if (upper.w < 1e-3) { upper = null; return 'none'; }
+      return `${upper.clip.name}#${upperN}`;
     }
     const hold = AIM_HOLDS[snake(u.tag)] === u.phase;
     if (!upper || upper.instance !== u.instance || upper.hold !== hold) {
       const clip = hold ? named('aim') ?? named(STAND_INS.aim!) : clipsFor(tagFor.get(u.tag) ?? u.tag)[0] ?? null;
-      upper = { instance: u.instance, hold, clip, age: 0, at: -1, rate: 1 };
+      upper = { instance: u.instance, hold, clip, age: 0, at: -1, rate: 1, w: 1, wVel: 0, wPrev: 1, ended: false };
       upperN += 1;
       halflife = Math.min(halflife, BLEND_HALFLIFE.act);
       if (hold) { pitch = u.pitch; pitchVel = 0; }
@@ -393,8 +407,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
         if (p.w > best.w) best = p;
         if (p.w >= 0.05) natural = Math.max(natural, p.clip.maxStepDeg * p.rate);
       }
-      const upperWeight = upper?.clip ? 1 : 0;
-      if (upper?.clip) natural = Math.max(natural, upper.clip.maxStepDeg * upper.rate);
+      const upperWeight = upper?.clip ? upper.w : 0;
+      // An ending clip's weight moves, so it counts at its own speed, as a body clip whose weight moves does.
+      if (upper?.clip) natural = Math.max(natural, upper.clip.maxStepDeg * (upper.ended ? 1 : upper.rate));
       // The source pops where it moves further than its clips do: that change goes to the inertializer.
       if (shownOnce && maxJointAngle(out, lastOut, rig.body) > Math.max(natural, NATURAL_FLOOR_DEG)) bump(req.body.kind === 'loco' ? loco.kind : 'act');
       copyPose(out, lastOut);
@@ -422,22 +437,27 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
     const u = upper;
     if (!u?.clip) return;
     sampleClip(u.clip, u.at - back * u.rate * dt, up);
-    const m = mask.weight;
+    const m = mask.weight, f = back > 0 ? u.wPrev : u.w;
     for (let k = 0; k < mask.joints.length; k += 1) {
-      const j = mask.joints[k]!, wj = m[j]!;
+      const j = mask.joints[k]!, wj = m[j]! * f;
       nlerpAt(out.rot, j * 4, up.rot, j * 4, wj, out.rot, j * 4);
-      if (wj >= 1) for (let c = 0; c < 3; c += 1) out.pos[j * 3 + c] = up.pos[j * 3 + c]!;
-      if (mask.gear[j]) for (let c = 0; c < 3; c += 1) out.scl[j * 3 + c] = up.scl[j * 3 + c]!;
+      if (m[j]! >= 1) for (let c = 0; c < 3; c += 1) out.pos[j * 3 + c] = f >= 1 ? up.pos[j * 3 + c]! : out.pos[j * 3 + c]! + (up.pos[j * 3 + c]! - out.pos[j * 3 + c]!) * f;
+      // A prop shows or hides whole: the bow the clip holds stays until it has eased half way out.
+      if (mask.gear[j] && f >= 0.5) for (let c = 0; c < 3; c += 1) out.scl[j * 3 + c] = up.scl[j * 3 + c]!;
     }
-    if (u.hold && u.clip.aimPitch && aim) aimTrue(out, aim);
+    if (u.hold && u.clip.aimPitch && aim) aimTrue(out, aim, f);
   }
 
-  /** Turns the arms' root so the string hand to bow hand line in `out` points where the aim sweep (in `up`) puts it. */
-  function aimTrue(out: Pose, a: { readonly string: Joint; readonly bow: Joint; readonly root: Joint }) {
+  /**
+   * Turns the arms' root so the string hand to bow hand line in `out` points where the aim sweep (in `up`) puts it,
+   * by share `f` of that turn as the clip eases out.
+   */
+  function aimTrue(out: Pose, a: { readonly string: Joint; readonly bow: Joint; readonly root: Joint }, f: number) {
     fk(rig, out, shownModel);
     fk(rig, up, aimModel);
     const line = (m: Pose, k: number) => m.pos[a.bow * 3 + k]! - m.pos[a.string * 3 + k]!;
     fromTo(line(shownModel, 0), line(shownModel, 1), line(shownModel, 2), line(aimModel, 0), line(aimModel, 1), line(aimModel, 2), turn, 0);
+    if (f < 1) nlerpAt(IDENTITY, 0, turn, 0, f, turn, 0);
     turnJoint(rig, a.root, turn, 0, out, shownModel);
   }
 }) satisfies MotionSourceFactory;
@@ -457,6 +477,8 @@ function groundSpeed(p: Play): number {
   const c = p.clip, f = Math.max(0, Math.min(c.frames - 2, Math.floor(p.t * 60)));
   return (c.travel[f + 1]! - c.travel[f]!) * 60 * p.rate;
 }
+
+const IDENTITY = Float32Array.of(0, 0, 0, 1);
 
 /** How finely a planted pivot searches the gait cycle for its match. */
 const PHASE_STEPS = 120;
