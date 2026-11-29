@@ -571,6 +571,36 @@ F1's own shapes and readings, none of which another unit's code has to change fo
 
 ### M1
 
+### L1 (the full-screen overlay)
+
+The owner played the combat build and wrote on 2026-11-29: "you can make the gamplay screen full with the controls overlaying on the screen, like it is there in pubg". This replaces section 6's 60/40 layout and its slot table (FRAME_COMBAT reading 3, superseded by the owner; BRIEF_L1). Nothing else in section 6 changes: the floating stick and its sprint lock, touch ownership by where a touch starts, the look-drag delta, the settings the sim reads, and the HUD's one source.
+
+- **The canvas fills the viewport**, edge to edge, under the notch and the home bar. Every control, hit rect and HUD bar sits inside the safe area: the viewport less all four `env(safe-area-inset-*)`. Portrait still shows the prompt.
+- **A slot is a corner of the safe area and an offset from it.** `ControlSlot` is `{ corner, x, y, size }`. The centre sits `x` px in from the corner's side edge and `y` px from its top or bottom edge, on a 390 px tall phone, times the layout's scale, `clamp(min(h / 390, safe width / 760), 0.8, 1.5)`. The left-handed mirror lays out with the side insets swapped and flips about the centre line, so the notch stays where it is.
+
+| Control | Corner | Centre at 844x390 | Size | From the right thumb's corner | Why there |
+| --- | --- | --- | --- | --- | --- |
+| Fire | bottom right | 744, 294 | 72 | 139 | the thumb's rest |
+| Dodge | bottom right | 654, 338 | 56 | 197 | inside Fire along the bottom: the thumb rolls onto it |
+| Aim | bottom right | 772, 184 | 72 | 218 | above Fire, upper right; the drag continues from it |
+| Special 1 | bottom right | 658, 244 | 46 | 237 | above Fire and Dodge, a short stretch |
+| Special 2 | bottom right | 678, 168 | 46 | 278 | above Special 1 |
+| Jump / Vault | top right | 792, 74 | 46 | 319 | top right, as note 3 asks |
+| Divya Drishti | top right | 694, 62 | 56 | 353 | the far end of the arc, as before: a choice, never a slip |
+| stick | bottom left | rests at 150, 260 | 120 | | floats where the thumb lands on its half |
+| Crouch | bottom left | 270, 338 | 46 | | bottom inner, past the stick's rest, as before |
+| Pause | top left | 50, 30 | 84 x 44 | | out of the way, never top centre |
+
+A throwaway check over 40,814 viewports (heights 320 to 1024, widths to 2560, four inset sets) found no overlap, every hit rect inside the safe area and at least 44 px wherever the safe width is at least 560. The smallest gap is 16.8 px, Special 1 to Special 2 at 560x320. The layout test runs the same rule over a grid.
+
+- **Touch ownership.** A button's hit rect first. Else the stick's half of the screen (left of the centre line; right for the mirror) lands the floating stick. Else the touch drags the look. In landscape no point belongs to no one. A touch on Aim or Fire also drags the look. A mouse press on a button presses it; anywhere else the mouse reader takes it.
+- **The look.** A face is its colour at the button opacity setting (default 0.45, 0.2 to 0.8, beside the left-handed mirror), brighter when pressed. A white rim with a dark hairline is also the ready sweep, and the dark cooldown wedge stays on the face. Labels stay white with a dark halo.
+- **The HUD.** Health and the meter stack beside Pause. The crosshair is the screen's centre. The last-stand count sits 30% down.
+- **The camera.** Each lens mode keeps its vertical field of view, so his height on screen and the slice's framing (feet 78% down, head 43%) hold, and the wider view shows more world, as PUBG's does: 97 degrees across in follow at 844x390. The follow lens sat the crosshair on his upper back, so it gains a 0.55 m shoulder: his spine at 0.45 of the width, his right shoulder 3.7 degrees left of the crosshair. The shoulder lens goes from 0.45 to 0.6 (spine at 0.33 of the width), cover from 0.45 to 0.55. `CameraShape.lead` now says how much of the sideways look-ahead a mode takes (follow 1, the rest 0); it was `shoulder > 0`, which a follow shoulder would have switched off.
+- **Frame rate.** Not measured yet. Full screen draws about 1.7 times the pixels, and dynamic resolution is on. The gym drive at 4x and `test/f1/perf.mjs` on the horde wait on the GPU lock, before (main 1563e9d) and after.
+- **Not done here.** `index.html` is the coordinator's, so its `#col-l` and `#col-r` divs stay. No style or script reads them any more.
+- **The F1 gates move with the camera.** `world.ts` poses a demon beyond 15 m, or outside the view's cone, every second tick. So the eye's place changes demon poses, and so hits. With the follow shoulder, the sword gate's stab ends a run with one attack still open, against none before; the gate fails above one.
+
 ## Budget
 
 FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.
