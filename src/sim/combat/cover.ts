@@ -90,8 +90,8 @@ export function buildCover(
         const t = (i + 0.5) * step;
         const edges: Edge[] = [];
         if (spec.height === 'high') {
-          // Facing the wall, left is (nz, -nx) and right its opposite.
-          const alongIsLeft = dx * nz - dz * nx > 0;
+          // Facing the wall, along -n, left is (-nz, nx): positive yaw turns left, so +X is left when facing +Z.
+          const alongIsLeft = dz * nx - dx * nz > 0;
           if (i === count - 1) edges.push({ side: alongIsLeft ? 'left' : 'right', at: stand(ax + dx * (len + PEEK_STEP) + nx * STANDOFF, az + dz * (len + PEEK_STEP) + nz * STANDOFF) });
           if (i === 0) edges.push({ side: alongIsLeft ? 'right' : 'left', at: stand(ax - dx * PEEK_STEP + nx * STANDOFF, az - dz * PEEK_STEP + nz * STANDOFF) });
         }
@@ -131,8 +131,8 @@ export function buildCover(
         height: high ? 'high' : 'low',
         edges: high
           ? [
-              { side: 'left', at: stand(px + sz * PEEK_STEP, pz - sx * PEEK_STEP) },
-              { side: 'right', at: stand(px - sz * PEEK_STEP, pz + sx * PEEK_STEP) },
+              { side: 'left', at: stand(px - sz * PEEK_STEP, pz + sx * PEEK_STEP) },
+              { side: 'right', at: stand(px + sz * PEEK_STEP, pz - sx * PEEK_STEP) },
             ]
           : [],
         vaultable: false,

@@ -47,12 +47,12 @@ describe('wall points', () => {
     const map = wall('high');
     const near = at(STANDOFF, map);
     expect(near.slice(1, 3).every((p) => p.edges.length === 0)).toBe(true);
-    // Facing -Z from the +Z side, +X is the actor's left.
-    expect(near[3]!.edges).toEqual([{ side: 'left', at: [6.6, 0, STANDOFF] }]);
-    expect(near[0]!.edges).toEqual([{ side: 'right', at: [-0.6, 0, STANDOFF] }]);
+    // Positive yaw turns left (math.ts), so facing +Z has +X on the left and facing -Z has +X on the right.
+    expect(near[3]!.edges).toEqual([{ side: 'right', at: [6.6, 0, STANDOFF] }]);
+    expect(near[0]!.edges).toEqual([{ side: 'left', at: [-0.6, 0, STANDOFF] }]);
     const far = at(-STANDOFF, map);
-    expect(far[3]!.edges).toEqual([{ side: 'right', at: [6.6, 0, -STANDOFF] }]);
-    expect(far[0]!.edges).toEqual([{ side: 'left', at: [-0.6, 0, -STANDOFF] }]);
+    expect(far[3]!.edges).toEqual([{ side: 'left', at: [6.6, 0, -STANDOFF] }]);
+    expect(far[0]!.edges).toEqual([{ side: 'right', at: [-0.6, 0, -STANDOFF] }]);
   });
 
   it('a wall that fits one point gives it both end edges', () => {
@@ -87,13 +87,14 @@ describe('solid points', () => {
   it('each tree point has a left and a right edge 0.6 m sideways, as seen facing the tree', () => {
     const n = tree.points[0]!;
     expect(n.edges.map((e) => e.side)).toEqual(['left', 'right']);
-    expect(n.edges[0]!.at[0]).toBeCloseTo(10.6);
+    // Facing -Z from the north side, the actor's left is -X.
+    expect(n.edges[0]!.at[0]).toBeCloseTo(9.4);
     expect(n.edges[0]!.at[2]).toBeCloseTo(10.95);
-    expect(n.edges[1]!.at[0]).toBeCloseTo(9.4);
+    expect(n.edges[1]!.at[0]).toBeCloseTo(10.6);
     const e = tree.points[1]!;
-    // Facing -X from the east side, the actor's left is -Z.
+    // Facing -X from the east side, the actor's left is +Z.
     expect(e.edges[0]!.at[0]).toBeCloseTo(10.95);
-    expect(e.edges[0]!.at[2]).toBeCloseTo(9.4);
+    expect(e.edges[0]!.at[2]).toBeCloseTo(10.6);
   });
 
   it('tree points link to their neighbours round it', () => {
