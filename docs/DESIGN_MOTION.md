@@ -145,6 +145,7 @@ Stills:
 | Slide | `slide` | The sprint is the context only, trimmed off. An authored 0.12 s drop leads into `SLIDE`, held 0.9 s. MotionBricks then rises him into the run. |
 | Vault | `vault` | From the run, MotionBricks goes over the authored one-hand `VAULT_OVER` and back into the run. The hips' rise is lifted out into `rootRiseCurve`, because the capsule carries the height. |
 | Jump | `jump` | From the run, MotionBricks goes up to the authored tuck `JUMP_AIR` and down to `LAND`. The rise is lifted out. |
+| Leap | `leap` | `ram.leap`, which replaced the vault (G1). From the run, MotionBricks goes over the authored stride leap `LEAP_AIR` (lead knee high, trailing leg back, the bow held ready in front) and onto the lead foot running on. The rise is lifted out. Events: `up` at the take-off, `fall` at `LEAP_AIR`, `land` where the lifted rise is back under 3 cm. 0.05 s of run stays before the take-off: trimming all of it popped the entry at a pose-jump ratio of 2.38, against 0.54 now. Stills: `docs/motion/rama_leap.jpg`. |
 | Cover | `cover_enter`, `cover_leave`, `cover_rise`; cover idle and shuffle reuse `crouch_idle`, `crouch_l`, `crouch_r` | MotionBricks from a run into the crouch, from the crouch into a run, and from the crouch up to stand (the peek over). |
 | Hit reactions | `hurt_<d>` for f b l r, `stagger_f`, `stagger_b` | An authored 0.12 to 0.15 s snap to the film's STRUCK turned toward the blow, then MotionBricks settles him or takes the catching steps. |
 | Knockdown, last stand, get-up, death | `knockdown`, `last_stand`, `get_up`, `death` | A snap, then MotionBricks into the rakshasas' K_FALL and onto his back (K_DOWN). From there, up onto one elbow with the bow raised (`LAST_STAND`), or through a crouch to idle. |
@@ -318,6 +319,71 @@ The still stance change was the fourth failure, at 2.52. It went green (1.09) on
 | Download for first play | 3.55 MB | 4.13 MB (budget 6 MB; Ram's glb 2.21 MB of a 4 MB cap, its textures lossless WebP since M2; 4.59 MB with PNG) |
 
 Draw calls (18), triangles (180k) and GPU memory (56.6 MB) are unchanged.
+
+## Laxman
+
+Unit M4 baked Laxman's set from X1's motion needs (`docs/laxman/motion-needs.json`, DESIGN_LAXMAN section 7) on his film rig, `chars.rama.LAKSHMANA`. The owner asked that he lean forward and move aggressively, in every locomotion state. His file has 73 clips. Five are his film clips, kept byte-identical: `idle`, `hurt`, `fall`, `kneel` and `dash`. `slash`, `backslash` and `spin` are dropped, as DESIGN_LAXMAN says. His skin weights stay fitted on his fifteen film clips (`fitMotions` in the roster), so the mesh is unchanged.
+
+`bake/motion/laxman.py` holds his locomotion, his MotionBricks one-shots and the set. `bake/motion/rows_laxman.py` holds his sword moves and authored reactions as `attacks.py` rows. Every row takes its phase names and seconds from `motion-needs.json`, so a clip's events are always the kit's phases. `bake/check_events.py` now fails when a move's clip is missing or names no start for one of its phases.
+
+| Moves | Clips | How |
+| --- | --- | --- |
+| Gaits | `walk`, `run`, `sprint` | Authored on the film's rig at the kit's speeds, so the runtime anchors each gait at its own speed and plays it at its own cadence. The walk is `lau.poses.walk` with a 3.2-unit stride over 0.8 s, the pelvis 0.55 units lower and pitched 6 degrees more. The run and sprint put a foot down for 27% of a 0.6 s cycle and 22% of a 0.5 s cycle, leaning 23 and 30 degrees. The sword hand keeps his idle's grip, so a blend with the idle never turns the wrist. Each elbow pole follows its arm's swing, so it never lines up with the arm. |
+| Transitions | `run_start`, `run_stop`, `turn_l`, `turn_r` | `cast.run_start` and `run_stop` on his own run (they now take a hero's stride pose, period and lean). The turns are cast's from his idle, sinking into LX_STANCE at the middle. |
+| Strafes | `strafe_walk_<d>`, `strafe_run_<d>` | MotionBricks with every target carrying `LX_STANCE`, as Ram's crouch carries `CROUCH`, at 1.5 and 3.2 m/s asked (1.2 to 1.5 and 2.7 to 3.0 measured). The model straightens a running trunk by 2 to 10 degrees, so each clip's chest is set back to the stance's mean lean (the head turned back as much), and the sword hand is held as the stance holds it. A run strafe's loop is one gait cycle of 0.45 to 0.9 s cut from 6 s of running. |
+| Strikes | `strike1..4_<d>` for f l r b | Rows. The root follows the kit's lunge law, D (1 - (1 - t/T)^2), so the clip's planted feet stay where the capsule leaves them. Footwork is laid on the ground (`Plant`): the lead foot (left going forward or left, right going right or back) steps first, the trail foot follows, and a third step re-forms the stagger. `strike3` turns the root a full circle over its active phase and lands both feet after the turn. |
+| Heavy | `charge`, `heavy`, `heavy_full` | Rows. The charge is in place (its stick drive moves the capsule; see below). |
+| Guard set | `guard`, `block`, `guard_hit`, `guard_break`, `deflect`, `riposte` | Rows on `LX_STANCE`. The guard and block are full-body clips the upper layer reads, as Ram's upper set is. |
+| Evade | `evade_<d>`, `evade_strike` | Rows, not planted: 3.4 and 2.6 m in under half a second leave no foot on the ground long enough. Their speed is measured from the touching feet. |
+| Slide, sweep, jump | `slide`, `slide_sweep`, `jump` | The slide and jump are MotionBricks from his sprint and run, as Ram's are, the slide leaning into it. The sweep is a row spinning a full circle on the hip. |
+| Powers and finisher | `lunge`, `rekha`, `finisher`, `finisher_cut` | Rows. The lunge is not planted. The finisher turns him 150 degrees away; `finisher_cut` starts from that pose turned and spins the remaining 210. |
+| Reactions | `stagger_<d>`, `knockdown`, `get_up`, `grabbed`, `last_stand`, `downed`, `death` | The stagger, get-up, grab and last stand are rows (MotionBricks cannot hang him from a fist or kip him up). The knockdown, death and downed are an authored snap, then MotionBricks into `K_FALL` and onto his back or side. |
+
+**How authored segments mix.** Mixed straight, a hand target crosses through the chest, and an elbow pole or hand frame passing through a degenerate direction turns a forearm or wrist half a circle in one frame. A first bake had 31 clips with a joint turning more than 100 degrees in one frame (a scan of every clip's frame-to-frame joint turn, as `Clip.maxStepDeg` measures it). Laxman's rows mix keys with `arc_mix`: each wrist and elbow swings round its shoulder (directions slerped, reach eased), each knee round its hip, and the hand turns by the shortest rotation, computed through quaternions so a half turn stays stable. A key whose elbow pole lies along its arm gets one that hangs out, down and back. Blows ease linearly into the hit rather than accelerating, which spreads the fastest frame. Eight clips of five moves still have a joint step over 100 degrees in one frame, all inside the kit's 0.05 to 0.1 s phases: `strike2_<d>` (left hand, 147), `heavy_full` (right upper arm, 164), `riposte` (left forearm, 160), `finisher_cut` (left hand, 136) and `get_up` (right thigh, 165).
+
+### Gates
+
+Bake side, `bake/motion/laxman_check.py` (on the clips as the bake samples them):
+
+| Gate | Result |
+| --- | --- |
+| Speeds at the kit's 1.8, 5.9 and 8.2 m/s within 3% | walk 1.81, run 5.93, sprint 8.23 m/s. The sole rolls heel to toe, which carries the ground 7 to 9% faster than the ankle, so the authored ankle speeds are 5.48 and 7.56. |
+| Run spine lean at least 17, chest at least 23 degrees | 18.9 and 25.0 (Ram's run 12.5 and 17.4) |
+| Walk spine lean at least 7 | 10.8 (Ram's 2.3) |
+| Sprint leaning past the run | spine 25.3, chest 32.6 (Ram's sprint 20.3, 26.8) |
+| Run strafes' chest at least 21 | 23.4 to 23.6 in all eight (Ram's strafe_run_f 15.5) |
+| Planted slide at most 2 cm, every planted clip | all pass; the worst is `last_stand` at 0.81 cm |
+
+Runtime side, `test/m1/laxman.test.ts` (run with `npx vitest run test/m1/laxman.test.ts --silent=false`). It plays `assets/chars/laxman.glb` through `clipSource` with his kit (`docs/laxman/kit.draft.ts`) and his locomotion tuning, and builds a scenario for every body move in the kit from its starters, cancels and follow-ons: 64 scenarios over 27 of 27 body moves (`flinch` is procedural).
+
+| Gate | Result |
+| --- | --- |
+| auditGait | 69 of 73 clips agree. `strike3_<d>`'s declared root speed is 0.053 to 0.056 m/s off what its feet measure, against a 0.05 tolerance. |
+| Planted slide at most 2 cm | Pass. Strafing 8 directions: walk 0.12, run 0.05 cm. Starts from idle: 0.15 and 1.19 cm. Reversals: 0.80 and 0.85 cm. Forward walk, run and sprint at the kit's speeds: 0.00 cm. |
+| Pose jump at most 1.5 | 72 of 74 rows pass (median 1.00). Two fail; see below. |
+| No sole more than 1 cm under the ground | Pass in all 105 runs: 0.0 cm free and locked. |
+
+**The two pose-jump failures.**
+
+- *Stick steps 135 degrees at a run, facing held: 17.93* (4.48 degrees on `shin_L`, ticks after `run_stop` ends). The fault is in the runtime's locomotion, not the clips. A reversal faster than `stopAbove` (2.5 m/s) enters `run_stop`, and `nextLoco` leaves the stop only when he faces within `pivotDone` of the stick. With his facing held (aiming or guarding), that never happens, so the source holds the stop's last frame while the capsule strafes on and the feet layer moves the legs alone. Ram passes the same scenario only because his brake (0.05 s) takes him under 2.5 m/s on the first tick; Laxman's (0.06 s) from his 2.97 m/s loop speed does not. Any strafe reversal above about 2.9 m/s with his tuning will do it in play. Lowering his strafe speed would only hide it, so it is left for the unit that owns `locomotion.ts`.
+- *lastStand hit from the front: 2.85* (0.71 degrees on `thigh_R`). The jump is under a degree. It comes while the inertializer still carries the run into the kneel, as the clip reaches the held kneel and its own motion is at the 0.25 degree floor.
+
+### Contact sheets
+
+Three to five frames per clip (each phase's start, the middle of each phase, the blow), from `assets/chars/laxman.glb` in three.js with the film's toon shading: `bake/motion/contact_sheet.py laxman <group>`.
+
+- `docs/motion/laxman_combo.jpg` (strikes forward), `laxman_combo_dirs.jpg` (left, right, back)
+- `docs/motion/laxman_heavy.jpg`, `laxman_parry.jpg`, `laxman_evade.jpg`, `laxman_sweep.jpg`, `laxman_lunge.jpg`, `laxman_rekha.jpg`, `laxman_finisher.jpg`
+- `docs/motion/laxman_locomotion.jpg` (gaits and transitions, side view), `laxman_strafes.jpg`
+- `docs/motion/laxman_down.jpg` (hits, falls, get-up, grab, last stand, death, and the kept film clips)
+
+### Open for X2
+
+- **The charge moves.** Its drive is the stick at up to 1 m/s, but the clip is in place, so his planted feet will slide or step on the locks while he walks it.
+- **Rooted reactions travel.** `guard_break` (0.5 m back) and `stagger_<d>` (0.5 m) travel in the clip, as Ram's stagger does, while their drives are rooted.
+- **The jump and slide warp.** Their MotionBricks steps are 0.6 s; the kit's `up` (0.35 s) and `rise` (0.2 s) play them 1.7 and 3 times faster.
+- **The finisher's pair.** `finisher` ends turned 150 degrees from the capsule's facing and `finisher_cut` begins there; the runtime must play them back to back with the facing unchanged.
+- **The download.** The glb is 1.90 MB, against X1's estimate of 2.3. By X1's arithmetic, the horde stage's first play comes to about 8.6 MB, not measured.
 
 ## What is unproven
 

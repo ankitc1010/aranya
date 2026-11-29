@@ -3289,6 +3289,125 @@
    ],
    "rootDirDeg": 0.058
   },
+  "leap": {
+   "seconds": 1.1667,
+   "loop": false,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "running leap over a low obstacle: MotionBricks from the run over the authored stride leap (LEAP_AIR) and onto the lead foot running on; the rise is lifted out (rootRiseCurve)",
+   "frames": 71,
+   "face": "neutral",
+   "events": {
+    "up": 0.0333,
+    "fall": 0.6,
+    "land": 0.9167
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.1333,
+       0.1667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.4333,
+       0.45
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 3.0927,
+   "stride": null,
+   "maxPlantedSlideCm": 0.72,
+   "rootRiseCurve": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0221,
+    0.0442,
+    0.0762,
+    0.1081,
+    0.1424,
+    0.1767,
+    0.211,
+    0.2453,
+    0.2742,
+    0.3032,
+    0.3249,
+    0.3465,
+    0.3597,
+    0.3728,
+    0.377,
+    0.3811,
+    0.376,
+    0.3709,
+    0.3561,
+    0.3413,
+    0.3168,
+    0.2923,
+    0.2626,
+    0.2328,
+    0.201,
+    0.1691,
+    0.1379,
+    0.1068,
+    0.0786,
+    0.0504,
+    0.0269,
+    0.0033,
+    0.0017,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rootDirDeg": 0.053
+  },
   "jump": {
    "seconds": 1.1667,
    "loop": false,
@@ -4386,8 +4505,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 2206312,
-  "unpackedBytes": 6888568,
+  "glbBytes": 2227776,
+  "unpackedBytes": 6973648,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT); textures lossless WebP (EXT_texture_webp), decoded by the browser (libwebp, BSD)",
   "mcTriangles": 555874,
   "grid": [

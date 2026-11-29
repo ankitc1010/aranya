@@ -130,14 +130,15 @@ def cycle(poses, lo=.45, hi=1.3, skip=1.2):
     return out, (i, j, float(best[0]))
 
 
-def loop_motion(name, body, ctx, vel, face, hands, note, seconds=4., height=None, stance=None):
-    """a looping locomotion clip: steady motion at vel (m/s, figure frame xz) facing `face`, cut to one gait cycle"""
+def loop_motion(name, body, ctx, vel, face, hands, note, seconds=4., height=None, stance=None, period=(.45, 1.3)):
+    """a looping locomotion clip: steady motion at vel (m/s, figure frame xz) facing `face`, cut to one gait cycle of `period` seconds
+    (shortest, longest)"""
     R, H, C = steady(body, ctx, vel, face, seconds, height=height, stance=stance)
     v = np.array(vel); w = round(.6 / DT); pad = np.pad(H[:, [0, 2]], ((w, w), (0, 0)), mode='edge')
     G = np.array([pad[i:i + 2 * w + 1].mean(0) for i in range(len(H))])      # the hips' path with the gait's sway averaged out
     roots = [(g[0], g[1], face) for g in G]
     poses = film_frames(body, R, H, roots, hands)
-    loop, (i, j, e) = cycle(poses)
+    loop, (i, j, e) = cycle(poses, *period)
     speed = float(np.hypot(*v)); d = math.degrees(math.atan2(v[0], v[1])) - face
     m = Motion(name, interp(loop, True), len(loop) * DT, loop=True, plant=True, source='motionbricks', dir=round(d, 3),
                note=note + f'; MotionBricks steady {speed:.2f} m/s at {d:.0f} deg, loop frames {i}..{j} of {len(H)} (residual {e:.2f})')
