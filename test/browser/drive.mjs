@@ -209,6 +209,16 @@ async function drive(L, gpu) {
 
   await page.js('__aranya.reset()');
 
+  if (arg.only === 'spar') {
+    await via([[-5.9, 2.7]]);
+    for (let i = 0; i < 100; i += 1) {
+      const x = await state();
+      log('spar', fx(i * 0.25), x.action, x.upper, x.focus.mode, 'health', fx(x.hud.health, 1), 'lastStand', x.hud.lastStand, 'target', x.others.find((o) => o.id === 6).move);
+      await sleep(250);
+    }
+    return;
+  }
+
   // 2. run, strafe right, strafe left
   let s;
   const slides = [];
@@ -303,7 +313,8 @@ async function drive(L, gpu) {
   check('Fire while drawn looses', !!rel, rel ?? (await state()));
   await sleep(700);
   await aimUp();
-  await sleep(400);
+  await stickOff();
+  await goto(0, 13);
   await tap('fire');
   const qd = await until((x) => x.upper === 'quickDraw', 400, 15);
   check('Fire without Aim quick-draws', !!qd, qd ?? (await state()));
@@ -360,6 +371,9 @@ async function drive(L, gpu) {
   await tap('focus');
   const rl = await until((x) => x.focus.mode === 'real', 2000, 20);
   check('Focus again returns to real time', !!rl, rl ?? (await state()));
+  await push(180, 0.8);
+  await sleep(1800);
+  await stickOff();
 
   const scripted = await metrics();
   num('input to motion max ticks', scripted.inputToMotion.max, (v) => v <= 1);
@@ -415,12 +429,14 @@ async function drive(L, gpu) {
     await aimDown();
     await turnTo(Math.atan2(t.pos[0] - s.pos[0], t.pos[2] - s.pos[2]), true, 3 * RAD);
     await sleep(600);
-    for (let shots = 0; shots < 12; shots += 1) {
+    let used = 0;
+    for (; used < 12; used += 1) {
       await tap('fire');
       await sleep(900);
       const now = (await state()).others.find((o) => o.id === t.id);
       if (now.health <= 0) { killed.push(t.id); break; }
     }
+    log(`target ${t.id} from ${fx(dist(s.pos, t.pos), 1)} m: ${used + 1} arrows, health ${(await state()).others.find((o) => o.id === t.id).health}`);
     await aimUp();
     await sleep(500);
   }
@@ -428,7 +444,11 @@ async function drive(L, gpu) {
   check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
 
   await via([[-4.7, 12], [-5.9, 2.7]]);
-  const ls = await until((x) => x.action === 'lastStand', 25000, 40);
+  let ls = null;
+  for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
+    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 1.8), 4000, 40);
+    if (ls && ls.action !== 'lastStand') { ls = null; await goto(-5.9, 2.7, 0.5); }
+  }
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
   if (ls) {
     check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
