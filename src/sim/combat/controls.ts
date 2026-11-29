@@ -1,3 +1,4 @@
+import { stickOfThumb } from '../input';
 import type { Vec2 } from '../math';
 
 /**
@@ -58,9 +59,26 @@ export const STICK_RING = {
   lockCone: 0.5,
 } as const;
 
-/** Pure: the thumb's place against the stick's origin to a reading, with the lock carried from the last one. */
+/**
+ * Pure: the thumb's place against the stick's origin to a reading, with the lock carried from the last one.
+ * Breaking the lock on Aim or on stopping is the caller's job.
+ */
 export function readFloatingStick(s: FloatingStick, thumb: Vec2 | null, radius: number): { readonly state: FloatingStick; readonly reading: StickReading } {
-  throw new Error('not implemented: P1');
+  if (thumb === null) {
+    if (s.sprint === 'off') return result(null, 'off', [0, 0]);
+    return result(null, 'locked', [0, 1]);
+  }
+  if (s.origin === null) return result(thumb, 'off', [0, 0]);
+  const dx = thumb[0] - s.origin[0];
+  const dy = thumb[1] - s.origin[1];
+  const len = Math.hypot(dx, dy);
+  const ahead = Math.abs(Math.atan2(dx, -dy)) <= STICK_RING.lockCone;
+  if (len > STICK_RING.sprint * radius && ahead) return result(s.origin, 'held', [dx / len + 0, -dy / len + 0]);
+  return result(s.origin, 'off', stickOfThumb(dx, dy, radius));
+}
+
+function result(origin: Vec2 | null, sprint: StickReading['sprint'], stick: Vec2) {
+  return { state: { origin, sprint }, reading: { stick, sprint } } as const;
 }
 
 /** The sim reads all but `leftHanded`, which only the layout reads. */
