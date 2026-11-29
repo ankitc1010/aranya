@@ -70,6 +70,7 @@ class Attack:
     turn: tuple = ('active', 'recover')   # the spin's span: from the start of one phase to the start of another (None: the clip's end)
     feet: Callable = None          # footwork in the ground frame: (seconds, root metres along dir, root yaw degrees) -> Pose fields; None: the keys' feet
     plant: bool = True             # False: a move whose feet leave the ground or skid (its speed is then measured from the touching feet)
+    root: Callable = None          # metres the root has moved along dir by clip seconds (a hero's drive law); None: each key's `move` on a smoothstep
 
 
 def weapon(c, fingers):
@@ -107,6 +108,7 @@ def motion(row, fig):
         return p if not stepped else p.set(**row.feet(tt, root_at(tt), yaw(tt / T) if row.spin else 0.))
 
     def root_at(tt):
+        if row.root is not None: return row.root(max(0., tt))
         if tt <= 0 or not segs: return 0.
         (_, _, s0, m, _), x = find(tt); return s0 + m * CA.smooth01(x)
 
@@ -125,6 +127,7 @@ def motion(row, fig):
     T = t; real = lambda tn: float(np.interp(tn, nom, act)); last = len(row.phases) - 1
     ev = {ph.name: real(starts[i]) for i, ph in enumerate(row.phases)}; hit = {} if row.hit is None else dict(hit=real(nominal(*row.hit)))
     speed = lambda x: (lambda sg, y: sg[3] * 6 * y * (1 - y) / sg[1])(*find(x * T))      # m/s: the smoothstep's slope
+    if row.root is not None: speed = lambda x: (row.root(min(T, x * T + 1e-3)) - row.root(max(0., x * T - 1e-3))) / (min(T, x * T + 1e-3) - max(0., x * T - 1e-3))
     note = row.does + '; ' + ', '.join(f'{ph.name} {ev[ph.name]:.2f}-{(ev[row.phases[i + 1].name] if i < last else T):.2f} s' for i, ph in enumerate(row.phases))
     note += f'; {sum(not g for g in gen)} segments authored, {sum(gen)} MotionBricks' + (f'; {row.carried}' if row.carried else '')
     a, b = row.turn; t0, t1 = ev[a], (ev[b] if b else T)
