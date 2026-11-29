@@ -169,8 +169,15 @@ function createBot(latch: Latch, lead: HeroId): (f: WorldFrame, goal: Vec3 | nul
   const trail: Vec2[] = [];
   let stuck = 0;
   const tap = (b: Button) => latch.press('pad', b);
+  let stickTo: Vec2 | null = null;
   return (f, goal, prompt) => {
     t += 1;
+    // The stick holds its camera basis while pushed; a scene's camera gliding home turns that basis stale, so let go
+    // for a tick now and then and push again against the camera as it is.
+    if (t % 30 === 0) {
+      thumb(f, null);
+      return;
+    }
     for (const b of ['fire', 'aim', 'dodge', 'jump', 'special1', 'special2', 'focus'] as const) latch.release('pad', b);
     const me = heroOf(f);
     const at = groundOf(me);
@@ -191,7 +198,9 @@ function createBot(latch: Latch, lead: HeroId): (f: WorldFrame, goal: Vec3 | nul
       return;
     }
     if (goal === null) {
-      thumb(f, prompt === 'stick' ? [at[0] + 3, at[1] + 3] : null);
+      if (prompt !== 'stick') stickTo = null;
+      else stickTo ??= [at[0] + 4, at[1] + 4];
+      thumb(f, stickTo);
       return;
     }
     const target: Vec2 = [goal[0], goal[2]];
