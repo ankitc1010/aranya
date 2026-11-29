@@ -1,5 +1,7 @@
 import type { Seconds, Vec3 } from '../math';
-import type { ActorId, Body, BoneRole, Faction, HurtZone, Intent, Vitals } from './actor';
+import { wrapAngle } from '../math';
+import { HOSTILE, ZONE_DAMAGE, type ActorId, type Body, type BoneRole, type Faction, type HurtZone, type Intent, type Vitals, type VitalState } from './actor';
+import { FOCUS } from './time';
 import type { ActOut, HitSpec, Kit, MoveRef, Reaction } from './moves';
 import type { CombatSpace } from './space';
 
@@ -88,17 +90,319 @@ export interface ResolveOut {
 }
 
 export function resolve(i: ResolveIn): ResolveOut {
-  throw new Error('not implemented: P1');
+  const byId = new Map(i.actors.map((a) => [a.id, a] as const));
+  const vitals = new Map(i.actors.map((a) => [a.id, a.vitals] as const));
+  const boxes = new Map<ActorId, PlacedHurtbox[]>();
+  for (const h of i.hurtboxes) {
+    const list = boxes.get(h.actor);
+    if (list) list.push(h);
+    else boxes.set(h.actor, [h]);
+  }
+  const hits: Hit[] = [];
+  const dodges: { by: MoveRef; to: ActorId }[] = [];
+  /** Victims each instance struck this tick, beside the ones its Running already lists. */
+  const struck = new Map<number, Set<ActorId>>();
+  const isStruck = (a: Actor, ref: MoveRef, victim: ActorId) => {
+    const r = a.act.state.body?.instance === ref.instance ? a.act.state.body : a.act.state.upper?.instance === ref.instance ? a.act.state.upper : null;
+    return (r?.struck.includes(victim) ?? false) || (struck.get(ref.instance)?.has(victim) ?? false);
+  };
+
+  /** Lands a hit, or logs a dodge inside the victim's iframes. Returns whether it landed. */
+  const land = (by: MoveRef, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
+    const v = vitals.get(victim.id)!;
+    if (v.state.kind !== 'up') return false;
+    if (victim.act.invulnerable) {
+      dodges.push({ by, to: victim.id });
+      return false;
+    }
+    const { damage, poise } = damageOf(spec, zone, victim.act.armour);
+    const health = Math.max(0, v.health - damage);
+    const left = v.poise - poise;
+    const reaction = reactionOf(spec, left);
+    const lethal = health <= 0;
+    const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : { kind: 'dead', at: i.time };
+    vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
+    hits.push({ by, to: victim.id, zone, at, dir, damage, poise, reaction, push: spec.push, lethal });
+    let set = struck.get(by.instance);
+    if (!set) struck.set(by.instance, (set = new Set()));
+    set.add(victim.id);
+    return true;
+  };
+
+  const hostiles = (a: Actor) => i.actors.filter((b) => (HOSTILE[a.faction] as readonly Faction[]).includes(b.faction));
+  const projectiles: Projectile[] = [];
+  const survivors: Projectile[] = [];
+
+  // Melee and root shapes, and missiles spawned this tick.
+  for (const a of i.actors) {
+    for (const live of a.act.live) {
+      const ref: MoveRef = { ...live.ref, actor: a.id };
+      const shape = live.hit.shape;
+      if (shape.kind === 'missile') {
+        if (live.first) projectiles.push(...spawn(a, ref, live.hit, shape, i, byId));
+        continue;
+      }
+      for (const victim of hostiles(a)) {
+        if (isStruck(a, ref, victim.id)) continue;
+        const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
+        if (touch === null) continue;
+        const eye: Vec3 = [a.body.pos[0], a.body.pos[1] + CHEST, a.body.pos[2]];
+        if (!live.hit.throughCover && i.space.ray(eye, touch.at) !== null) continue;
+        const dx = victim.body.pos[0] - a.body.pos[0], dz = victim.body.pos[2] - a.body.pos[2];
+        const l = Math.hypot(dx, dz);
+        const dir: Vec3 = l > 1e-6 ? [dx / l, 0, dz / l] : [Math.sin(a.body.facing), 0, Math.cos(a.body.facing)];
+        land(ref, a, live.hit, victim, touch.zone, touch.at, dir);
+      }
+    }
+  }
+
+  // Projectiles: gravity, then the first of a static or a hostile hurtbox along this tick's path.
+  for (const p of [...i.projectiles, ...projectiles]) {
+    const owner = byId.get(p.owner);
+    const [to, vel] = projectileStep(p, i.dt);
+    const wall = i.space.sweep(p.pos, to, p.spec.radius) ?? Infinity;
+    const meets: { share: number; victim: Actor; zone: HurtZone; at: Vec3 }[] = [];
+    for (const victim of i.actors) {
+      if (!(HOSTILE[p.faction] as readonly Faction[]).includes(victim.faction) || p.struck.includes(victim.id)) continue;
+      const m = segmentTouch(p.pos, to, p.spec.radius, boxes.get(victim.id) ?? []);
+      if (m !== null && m.share < wall) meets.push({ ...m, victim });
+    }
+    meets.sort((x, y) => x.share - y.share);
+    let pierce = p.spec.pierce;
+    const struckBy = [...p.struck];
+    let stopped = wall <= 1;
+    const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
+    const dir: Vec3 = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
+    for (const m of meets) {
+      if (owner !== undefined && land(p.ref, owner, p.hit, m.victim, m.zone, m.at, dir)) {
+        struckBy.push(m.victim.id);
+        if (pierce-- <= 0) {
+          stopped = true;
+          break;
+        }
+      }
+    }
+    const age = p.age + i.dt;
+    if (!stopped && age < p.spec.life) survivors.push({ ...p, pos: to, vel, age, struck: struckBy });
+  }
+
+  // The last stand: a kill of the one who downed him, or any headshot of his, recovers him; time running out kills him.
+  for (const a of i.actors) {
+    const v = vitals.get(a.id)!;
+    if (v.state.kind !== 'lastStand') continue;
+    const by = v.state.by;
+    const saved = hits.some((h) => h.by.actor === a.id && (h.zone === 'head' || (h.to === by && h.lethal)));
+    if (saved) vitals.set(a.id, { ...v, health: a.kit.vitals.health * RECOVER, state: { kind: 'up' } });
+    else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: { kind: 'dead', at: i.time } });
+  }
+
+  // Poise refills once it has gone regenDelay without a hit.
+  for (const a of i.actors) {
+    const v = vitals.get(a.id)!;
+    if (v.state.kind === 'up' && i.time - v.lastHit >= a.kit.vitals.regenDelay && v.poise < a.kit.vitals.poise) {
+      vitals.set(a.id, { ...v, poise: Math.min(a.kit.vitals.poise, v.poise + a.kit.vitals.regen * i.dt) });
+    }
+  }
+
+  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors, i, byId, boxes, vitals) };
 }
 
-/** Damage after the zone and armour. */
+type Actor = ResolveIn['actors'][number];
+
+/** Height above the feet a melee hit is judged from for cover, and a missile without a bone aims from. */
+const CHEST = 1.35;
+/** The last stand's window in world time: FOCUS's real window at the slow motion it plays under. */
+const LAST_STAND: Seconds = FOCUS.lastStand.window * FOCUS.lastStand.world;
+/** The share of full health a recovered last stand gives back. */
+const RECOVER = 0.35;
+/** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
+const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
+
+/** Damage after the zone and armour. Armour scales only the poise a hit takes. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
-  throw new Error('not implemented: P1');
+  return { damage: hit.damage * ZONE_DAMAGE[zone], poise: hit.poise * armour };
 }
 
-/** The reaction after poise: a hit that breaks poise escalates one step (flinch, stagger, knockdown). */
+const ESCALATE = { flinch: 'stagger', stagger: 'knockdown', knockdown: 'knockdown', launch: 'launch', grab: 'grab' } as const satisfies Record<Reaction, Reaction>;
+
+/** The reaction after poise: a hit that breaks poise escalates one step (flinch, stagger, knockdown), and the pool refills. */
 export function reactionOf(hit: HitSpec, poiseLeft: number): Reaction {
-  throw new Error('not implemented: P1');
+  return poiseLeft <= 0 ? ESCALATE[hit.reaction] : hit.reaction;
+}
+
+/** One tick of a projectile under gravity: where it ends and its velocity there. The trapezoid keeps the arc exact. */
+export function projectileStep(p: Pick<Projectile, 'pos' | 'vel' | 'spec'>, dt: Seconds): readonly [Vec3, Vec3] {
+  const vel: Vec3 = [p.vel[0], p.vel[1] - p.spec.gravity * dt, p.vel[2]];
+  return [[p.pos[0] + p.vel[0] * dt, p.pos[1] + ((p.vel[1] + vel[1]) / 2) * dt, p.pos[2] + p.vel[2] * dt], vel];
+}
+
+type Missile = Extract<HitSpec['shape'], { kind: 'missile' }>;
+
+/** A missile's projectiles, from its bone toward the aim point, the target, its lead, or a lob onto it; fanned by `spread`. */
+function spawn(a: Actor, ref: MoveRef, hit: HitSpec, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>): Projectile[] {
+  const from = i.bone(a.id, shape.bone, [0, 0, 0], 'now');
+  const spec = shape.projectile;
+  const target = a.intent.target === null ? null : byId.get(a.intent.target) ?? null;
+  const chestOf = (t: Actor): Vec3 => [t.body.pos[0], t.body.pos[1] + CHEST, t.body.pos[2]];
+  let goal: Vec3 = a.intent.aim ?? (target !== null ? chestOf(target) : [from[0] + Math.sin(a.body.facing) * 30, from[1], from[2] + Math.cos(a.body.facing) * 30]);
+  if (shape.aim === 'lead' && target !== null) {
+    for (let k = 0; k < 2; k += 1) {
+      const t = Math.hypot(goal[0] - from[0], goal[1] - from[1], goal[2] - from[2]) / spec.speed;
+      const c = chestOf(target);
+      goal = [c[0] + target.body.vel[0] * t, c[1], c[2] + target.body.vel[2] * t];
+    }
+  }
+  const dx = goal[0] - from[0], dy = goal[1] - from[1], dz = goal[2] - from[2];
+  const flat = Math.hypot(dx, dz);
+  let pitch = Math.atan2(dy, flat);
+  if (shape.aim === 'lob') {
+    const v2 = spec.speed * spec.speed, g = spec.gravity;
+    const disc = v2 * v2 - g * (g * flat * flat + 2 * dy * v2);
+    pitch = disc >= 0 && flat > 1e-6 ? Math.atan((v2 + Math.sqrt(disc)) / (g * flat)) : Math.PI / 4;
+  }
+  const yaw = Math.atan2(dx, dz);
+  const count = shape.count ?? 1;
+  const spread = shape.spread ?? 0;
+  const out: Projectile[] = [];
+  for (let k = 0; k < count; k += 1) {
+    const y = count === 1 ? yaw : yaw - spread / 2 + (spread * k) / (count - 1);
+    const c = Math.cos(pitch);
+    const vel: Vec3 = [Math.sin(y) * c * spec.speed, Math.sin(pitch) * spec.speed, Math.cos(y) * c * spec.speed];
+    out.push({ id: ref.instance * 8 + k, owner: a.id, faction: a.faction, spec, hit, ref, pos: from, vel, age: 0, struck: [] });
+  }
+  return out;
+}
+
+/**
+ * The zone a shape lands on among a victim's hurtboxes it touches: the one it meets most squarely (lowest score), so a
+ * wide sweep that brushes the head as well lands on the body it was aimed at.
+ */
+function bestTouch(test: (b: PlacedHurtbox) => { readonly at: Vec3; readonly score: number } | null, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
+  let best: { zone: HurtZone; at: Vec3; score: number } | null = null;
+  for (const b of boxes) {
+    const t = test(b);
+    if (t !== null && (best === null || t.score < best.score)) best = { zone: b.zone, at: t.at, score: t.score };
+  }
+  return best === null ? null : { zone: best.zone, at: best.at };
+}
+
+/** A blade swept from last tick's place to this one's, sampled at both ends and the middle. */
+function bladeTouch(a: Actor, shape: Extract<HitSpec['shape'], { kind: 'blade' }>, boxes: readonly PlacedHurtbox[], i: ResolveIn): { zone: HurtZone; at: Vec3 } | null {
+  const a1 = i.bone(a.id, shape.bone, shape.from, 'now'), b1 = i.bone(a.id, shape.bone, shape.to, 'now');
+  const a0 = i.bone(a.id, shape.bone, shape.from, 'last'), b0 = i.bone(a.id, shape.bone, shape.to, 'last');
+  return bestTouch((box) => {
+    for (const k of [1, 0.5, 0]) {
+      const p = lerp3(a0, a1, k), q = lerp3(b0, b1, k);
+      const [d, at] = segSeg(p, q, box.a, box.b);
+      if (d <= shape.radius + box.radius) return { at, score: d - box.radius };
+    }
+    return null;
+  }, boxes);
+}
+
+/** The root shapes, laid on the attacker's feet and facing, against a hurtbox sampled at its ends and middle. */
+function rootTouch(body: Body, shape: Exclude<HitSpec['shape'], { kind: 'blade' } | { kind: 'missile' }>, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
+  const fx = Math.sin(body.facing), fz = Math.cos(body.facing);
+  const inside = (p: Vec3, r: number): boolean => {
+    const h = p[1] - body.pos[1];
+    const dx = p[0] - body.pos[0], dz = p[2] - body.pos[2];
+    switch (shape.kind) {
+      case 'arc': {
+        if (h < shape.height[0] - r || h > shape.height[1] + r) return false;
+        const d = Math.hypot(dx, dz);
+        if (d < shape.inner - r || d > shape.radius + r) return false;
+        const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - body.facing));
+        return d <= r || off <= shape.angle / 2 + Math.asin(Math.min(1, r / d));
+      }
+      case 'line': {
+        if (h < shape.height[0] - r || h > shape.height[1] + r) return false;
+        const along = dx * fx + dz * fz, side = dx * fz - dz * fx;
+        return along >= -r && along <= shape.length + r && Math.abs(side) <= shape.width / 2 + r;
+      }
+      case 'ring': {
+        if (h < -r || h > shape.height + r) return false;
+        const cx = body.pos[0] + fx * shape.ahead, cz = body.pos[2] + fz * shape.ahead;
+        const d = Math.hypot(p[0] - cx, p[2] - cz);
+        return d >= shape.inner - r && d <= shape.outer + r;
+      }
+    }
+  };
+  const mid = body.pos[1] + (shape.kind === 'ring' ? shape.height / 2 : (shape.height[0] + shape.height[1]) / 2);
+  return bestTouch((b) => {
+    for (const k of [0.5, 0, 1]) {
+      const p = lerp3(b.a, b.b, k);
+      if (inside(p, b.radius)) return { at: p, score: Math.abs(p[1] - mid) };
+    }
+    return null;
+  }, boxes);
+}
+
+/** Where a sphere moving along a segment first meets a victim's hurtboxes, as a share of the segment, and the zone. */
+function segmentTouch(from: Vec3, to: Vec3, radius: number, boxes: readonly PlacedHurtbox[]): { share: number; zone: HurtZone; at: Vec3 } | null {
+  let best: { share: number; zone: HurtZone; at: Vec3 } | null = null;
+  for (const b of boxes) {
+    const [d, at, share] = segSeg(from, to, b.a, b.b);
+    if (d > radius + b.radius) continue;
+    if (best === null || share < best.share - 1e-3 || (Math.abs(share - best.share) <= 1e-3 && ZONE_ORDER.indexOf(b.zone) < ZONE_ORDER.indexOf(best.zone))) best = { share, zone: b.zone, at };
+  }
+  return best;
+}
+
+/** Steps each hero projectile ahead through KILLCAM_LEAD against the last demon's hurtboxes as they stand now. */
+function finishing(ps: readonly Projectile[], i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>, boxes: ReadonlyMap<ActorId, readonly PlacedHurtbox[]>, vitals: ReadonlyMap<ActorId, Vitals>): ResolveOut['finishing'] {
+  if (i.last === null) return null;
+  const victim = byId.get(i.last);
+  const v = vitals.get(i.last);
+  if (victim === undefined || v === undefined || v.state.kind !== 'up') return null;
+  const hurt = boxes.get(i.last) ?? [];
+  let best: ResolveOut['finishing'] = null;
+  const STEP = KILLCAM_LEAD / 6;
+  for (const p of ps) {
+    if (!(HOSTILE[p.faction] as readonly Faction[]).includes(victim.faction) || p.struck.includes(i.last)) continue;
+    let q: Pick<Projectile, 'pos' | 'vel' | 'spec'> = p;
+    for (let k = 0; k < 6; k += 1) {
+      const [to, vel] = projectileStep(q, STEP);
+      const m = segmentTouch(q.pos, to, p.spec.radius, hurt);
+      const wall = i.space.sweep(q.pos, to, p.spec.radius) ?? Infinity;
+      if (m !== null && m.share < wall) {
+        const eta = (k + m.share) * STEP;
+        if (damageOf(p.hit, m.zone, victim.act.armour).damage >= v.health && (best === null || eta < best.eta)) best = { projectile: p.id, victim: i.last, eta };
+        break;
+      }
+      if (wall <= 1) break;
+      q = { pos: to, vel, spec: p.spec };
+    }
+  }
+  return best;
+}
+
+function lerp3(a: Vec3, b: Vec3, k: number): Vec3 {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+/** Closest approach of segments pq and ab: the distance, the point on ab, and the share along pq. */
+function segSeg(p: Vec3, q: Vec3, a: Vec3, b: Vec3): readonly [number, Vec3, number] {
+  const d1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], d2 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const r = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+  const dot = (u: number[], v: number[]) => u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
+  const aa = dot(d1, d1), ee = dot(d2, d2), f = dot(d2, r);
+  let s = 0, t = 0;
+  if (aa <= 1e-12 && ee <= 1e-12) s = t = 0;
+  else if (aa <= 1e-12) t = Math.min(1, Math.max(0, f / ee));
+  else {
+    const c = dot(d1, r);
+    if (ee <= 1e-12) s = Math.min(1, Math.max(0, -c / aa));
+    else {
+      const bb = dot(d1, d2), den = aa * ee - bb * bb;
+      s = den > 1e-12 ? Math.min(1, Math.max(0, (bb * f - c * ee) / den)) : 0;
+      t = (bb * s + f) / ee;
+      if (t < 0) { t = 0; s = Math.min(1, Math.max(0, -c / aa)); }
+      else if (t > 1) { t = 1; s = Math.min(1, Math.max(0, (bb - c) / aa)); }
+    }
+  }
+  const c1: Vec3 = [p[0] + d1[0]! * s, p[1] + d1[1]! * s, p[2] + d1[2]! * s];
+  const c2: Vec3 = [a[0] + d2[0]! * t, a[1] + d2[1]! * t, a[2] + d2[2]! * t];
+  return [Math.hypot(c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]), c2, s];
 }
 
 /** The kill cam starts when the finishing projectile is this far out, world time. */
