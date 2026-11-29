@@ -37,13 +37,15 @@ export interface Lease {
   readonly until: Seconds;
 }
 
-export interface SquadState {
+interface SquadFields {
   readonly leases: readonly Lease[];
   readonly roles: ReadonlyMap<ActorId, Orders>;
   readonly nextBeat: Seconds;
   /** World time the hero entered his current cover, or null when out of cover. */
   readonly heroCoveredSince: Seconds | null;
 }
+
+export type SquadState = SquadFields & { readonly __squad: unique symbol };
 
 export interface DirectIn {
   readonly time: Seconds;
@@ -57,7 +59,8 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
 }
 
 export function initSquad(): SquadState {
-  return { leases: [], roles: new Map(), nextBeat: 0, heroCoveredSince: null };
+  const s: SquadFields = { leases: [], roles: new Map(), nextBeat: 0, heroCoveredSince: null };
+  return s as SquadState;
 }
 
 /** Points that see past `point`'s obstacle to whoever stands in it, at least `minDist` from it: where a flanker goes. */

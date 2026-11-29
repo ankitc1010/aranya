@@ -37,7 +37,14 @@ export interface EncounterDef {
   readonly checkpoints: readonly CheckpointDef[];
 }
 
-export interface EncounterState {
+export interface Spawn {
+  readonly spec: ActorSpec;
+  readonly at: Vec2;
+  readonly yaw: Radians;
+  readonly role: Role | null;
+}
+
+interface EncounterFields {
   readonly wave: number;
   readonly started: Seconds;
   readonly alive: readonly ActorId[];
@@ -45,12 +52,18 @@ export interface EncounterState {
   readonly done: boolean;
 }
 
+export type EncounterState = EncounterFields & { readonly __encounter: unique symbol };
+
 export interface EncounterOut {
   readonly state: EncounterState;
-  readonly spawn: readonly ActorSpec[];
+  readonly spawn: readonly Spawn[];
   readonly despawn: readonly ActorId[];
   /** The demon whose death ends the encounter, when one is left. */
   readonly last: ActorId | null;
+}
+
+export function initEncounter(def: EncounterDef): EncounterState {
+  throw new Error('not implemented: F1');
 }
 
 export function stepEncounter(def: EncounterDef, s: EncounterState, time: Seconds, hero: Vec2, dead: readonly ActorId[]): EncounterOut {
