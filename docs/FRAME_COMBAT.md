@@ -105,3 +105,21 @@ M1 and D1 run in parallel now, because their seam is only the list of moves abov
 - **The live build.** The Wi-Fi server on port 5190 serves `~/.cache/aranya-wifi`. Leave it alone.
 - **The film repo** is read only.
 - **The owner's story words** never change without asking.
+
+## The owner's direction of 2026-11-29, evening
+
+Their words and choices are in `docs/owner/2026-11-29-evening.md`. They change the milestone above as follows. Where this section and the items above disagree, this section wins.
+
+1. **Crouch and cover leave the game.** The player no longer crouches, enters cover, peeks or shuffles. The demons' tactics that answer the player's cover go with it. Trees, rocks and walls stay, as obstacles and as blockers of sight and arrows.
+2. **Ram leaps over obstacles.** Jump near an obstacle carries him over it. This replaces the vault over low cover.
+3. **Ram's arrows always fly at the nearest demon,** and you see each arrow fly and strike.
+4. **Demons dodge sometimes.** A demon can dodge an incoming attack only now and then. Its dodge has a cooldown and a visible tell, so most arrows land, and a dodged arrow visibly flies past.
+5. **Laxman joins now.** You play either brother and swap with a button mid-fight. The other fights beside you as an AI. Laxman's powers are his melee kit from the owner's notes: combos that move him, parry into counter, sweep, lunge, shield bash and his finisher.
+6. **High-end phones are the target.** The game draws at the phone's full 3x density, with dynamic resolution as the safety net.
+
+| Unit | What | Branch, worktree |
+| --- | --- | --- |
+| G1 | Remove crouch and cover; add the leap. | `nocover`, `~/Projects/Games/aranya-g1` |
+| X1 | Laxman's design: his kit and powers, the swap, both brothers as AI, his motion needs. Design only. | `laxman-design`, `~/Projects/Games/aranya-x1` |
+| A1 | Arrows to the nearest demon, seen in flight and on impact; demons that dodge sometimes. Starts when G1 lands. | later |
+| X2 | Laxman built on X1's design. Starts when X1 and A1 land. | later |
