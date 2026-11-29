@@ -10,6 +10,9 @@ import { LOCO, contactOf, createMix, dominantOf, evalLoco, gaits, landFrom, natu
 import type { MotionFacts, MotionRequest, MotionSource, PoseDrive } from './motion';
 import { subtree } from './quat';
 
+/** Ram's baked clips behind the motion seam: `createAnimator(ch, clipSource(ch, needs))`. */
+export { clipSource } from './source-clips';
+
 /**
  * The body. The game hands it what the capsule did and what the action machine is playing; it returns the pose.
  * It runs in the fixed tick, owns every piece of animation state, and is the only module outside anim/ may import

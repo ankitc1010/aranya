@@ -74,7 +74,3 @@ export type MotionSourceFactory = (ch: Character, needs: readonly MotionNeed[]) 
 
 /** What the pose step hands the body each tick once M1's createAnimator(ch, source) lands. */
 export interface PoseDrive { readonly motion: MotionRequest; readonly look: Vec3 | null; readonly aim: Vec3 | null }
-
-export const clipSource: MotionSourceFactory = (ch, needs) => {
-  throw new Error('not implemented: M1');
-};
