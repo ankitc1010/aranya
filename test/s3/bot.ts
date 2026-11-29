@@ -44,7 +44,8 @@ export interface Played {
 
 type Goal = Vec3 | (() => Vec3);
 
-export async function playChapter(chapter: Chapter, lead: HeroId, o: { readonly fromBeat?: number; readonly seconds: number }): Promise<Played> {
+/** `watch` plays every scene through (lines tapped past) instead of skipping it, so the scenes' own code runs. */
+export async function playChapter(chapter: Chapter, lead: HeroId, o: { readonly fromBeat?: number; readonly seconds: number; readonly watch?: boolean }): Promise<Played> {
   const others = new Map<string, Character>();
   for (const f of ['rama', 'laxman']) others.set(f, await character(f, HEROES[f as HeroId].clips));
   for (const f of ['rk_sword', 'rk_spear', 'rk_archer', 'rk_brute', 'shade', 'maricha']) others.set(f, await character(f, FOE_CLIPS));
@@ -64,7 +65,7 @@ export async function playChapter(chapter: Chapter, lead: HeroId, o: { readonly 
       letterbox: (on) => {
         inScene = on;
       },
-      skip: { show: () => undefined, taken: () => inScene },
+      skip: { show: () => undefined, taken: () => inScene && o.watch !== true },
       line: () => undefined,
       tapped: () => true,
       caption: () => undefined,

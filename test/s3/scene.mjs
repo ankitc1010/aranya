@@ -15,7 +15,12 @@ try {
   await page.send('Runtime.enable');
   await page.send('Network.enable');
   await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
-  await page.send('Page.navigate', { url: `http://localhost:${port}/?chapter=${chapter}&lead=${lead}&beat=${beat}` });
+  // Until S2's fix lands: the story's fresh canvas has no CSS size and shows at device pixels (reported).
+  if (process.env.FIX_CANVAS) {
+    await page.send('Page.enable');
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'canvas#game { width: 100vw !important; height: 100vh !important; }'; document.head.append(s); });" });
+  }
+  await page.send('Page.navigate', { url: `http://localhost:${port}/?${chapter === "example" ? "example" : `chapter=${chapter}`}&lead=${lead}&beat=${beat}` });
   for (let i = 0; i < 60; i += 1) {
     const r = await page.js(`(() => { const e = document.querySelector('.st-splash'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`).catch(() => null);
     if (r) {
@@ -28,7 +33,7 @@ try {
   mkdirSync(out, { recursive: true });
   for (const at of times.split(',').map(Number)) {
     await sleep(Math.max(0, t0 + at * 1000 - Date.now()));
-    if (before) await page.js(before).catch((e) => console.log('before:', e.message));
+    if (before) console.log("before:", JSON.stringify(await page.js(before).catch((e) => e.message)));
     const shot = await page.send('Page.captureScreenshot', { format: 'png' });
     const path = join(out, `${tag}-${String(at).padStart(3, '0')}.png`);
     writeFileSync(path, Buffer.from(shot.data, 'base64'));
