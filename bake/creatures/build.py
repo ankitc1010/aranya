@@ -158,7 +158,7 @@ def build(cid, spec):
     assert min(os.path.getmtime(raw), os.path.getmtime(path)) >= t0, 'the GLB was not rewritten'
     side['budget'] = dict(triangles=int(len(F2)), vertices=int(len(vmap)), bones=nb, textures=dict(base=[spec['tex']] * 2, shade=[spec['tex']] * 2, **({'face': list(FA.shape[:2])} if face else {})),
                           materialVariants=[vn for vn, _, _ in tex] if len(tex) > 1 else None, atlasCoverage=round(float(cover), 3), glbBytes=os.path.getsize(path), unpackedBytes=os.path.getsize(raw),
-                          compression='EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)',
+                          compression=MK.COMPRESSION,
                           sdfTriangles=int(len(F)), meshTriangles={n: int(len(keep[n]['F'])) for n in names}, **info)
     if resid: side['budget']['meshFitRmsCm'] = {n: dict(mean=round(float(r.mean() * unit * 100), 2), p95=round(float(np.percentile(r, 95) * unit * 100), 2), max=round(float(r.max() * unit * 100), 2)) for n, r in resid.items()}
     json.dump(side, open(os.path.join(MK.ASSETS, cid + '.json'), 'w'), indent=1)

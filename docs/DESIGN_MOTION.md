@@ -297,7 +297,7 @@ The still stance change was the fourth failure, at 2.52. It went green (1.09) on
 | Lean RMS / lag | 1.8 to 2.7° / 3 ticks | 1.85° / 3 ticks |
 | Frame interval at 4x, median / p95 | 16.7 / 16.7 to 16.8 ms | 16.7 / 16.7 ms |
 | Our work a frame at 4x, median / p95 | 2.4 / 3.2 to 3.3 ms | 2.9 to 3.0 / 4.0 to 4.1 ms |
-| Download for first play | 3.55 MB | 4.58 MB (budget 6 MB; Ram's glb 2.67 MB of a 4 MB cap) |
+| Download for first play | 3.55 MB | 4.13 MB (budget 6 MB; Ram's glb 2.21 MB of a 4 MB cap, its textures lossless WebP since M2; 4.59 MB with PNG) |
 
 Draw calls (18), triangles (180k) and GPU memory (56.6 MB) are unchanged.
 

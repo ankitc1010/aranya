@@ -549,6 +549,8 @@ FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4
 | Download for first play | under 6 MB | under 8 MB | 3.55 MB | about 6.8 MB: four demon models at 0.8 MB each |
 | Main-thread work a frame at 4x, median | | under 8 ms, half the 16.7 ms frame, leaving the rest to the browser and the driver | 2.8 ms | unknown: eight pose stacks and capsules |
 
+The download on the horde stage, by `test/f1/perf.mjs`, was 8.13 MB with the bake's PNG textures. The bake now writes them as lossless WebP (`EXT_texture_webp`), which uploads the same texels. Ram's re-encoded glb brings the download to 7.67 MB. Copying the four re-encoded `rk_*` files from `assets/chars` into `public/chars` brings it to 6.70 MB.
+
 The triangle budget rises because eight inked demons add about 176k triangles, and the bakeoff found the phone's cost per draw call, not per triangle, to be the limiter. If a measured run goes over, the levers in order are: ink hulls only on demons within 20 m, fewer grass instances in the encounter's stage, and far demons posed every second tick.
 
 ## Open questions for the owner
