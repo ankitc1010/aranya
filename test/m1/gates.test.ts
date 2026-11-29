@@ -149,10 +149,12 @@ const STANCES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
 
 describe('gate: pose jump, worst ratio to the playing clips\' own motion at most 1.5 (probe pose jump)', () => {
   const rows: string[] = [];
-  // Open defects, measured at the merge of `motion` (60376fb): a foot released 15 to 27 cm from its clip's foot, then faded
-  // at a fixed rate. Each may not get worse; the follow-up fix removes its row. Every other scenario holds 1.5.
+  // Open defects, each held at its measured ratio: it may not get worse, and the fix that brings it to 1.5 removes its row.
+  // Every other scenario holds 1.5. Cover (2.33 at 60376fb, 2.15 since the release eases the leg in joint space): the
+  // cover space's reversal slides the clip's planted foot 12 cm under its lock, and the knee it leaves 42 degrees
+  // straighter than the clip's can only bend back fast or sweep the foot through the floor.
   const OPEN: Readonly<Record<string, number>> = {
-    'cover enter, shuffle, leave': 2.33,
+    'cover enter, shuffle, leave': 2.15,
   };
   // Information beside the gate: how deep a sole of a foot no lock holds goes under the flat ground, so a fix that
   // smooths the legs by swinging a foot through the floor shows here.
