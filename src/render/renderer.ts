@@ -9,6 +9,7 @@ import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
 import { loadHero } from './hero';
+import { createArrowView } from './arrows';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
@@ -57,6 +58,10 @@ export const SHADOW = { size: 2048, half: 7, distance: 30, recentre: 1 } as cons
 const MAX_DPR = 3;
 const GROUND_TEXELS = 1024;
 const FLASH_MS = 150;
+const CHEST = 1.3;
+/** The eye this close to Ram's chest would frame through him: the kill cam's rides pass him at the bow, any mode's never should. */
+const KILLCAM_INSIDE = 1.5;
+const EYE_INSIDE = 0.6;
 
 interface Slot {
   readonly mesh: THREE.InstancedMesh;
@@ -192,6 +197,7 @@ export async function createRenderer(
   const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
   const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
   scene.add(heroView.root);
+  const arrows = createArrowView(scene, (actor, role) => encounter?.bone(actor, role) ?? null);
   for (const t of heroView.textures) extraTextures.add(t);
   const pose = createPose(hero.character.rig.names.length);
 
@@ -301,7 +307,10 @@ export async function createRenderer(
       }
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+      const chest = Math.hypot(camera.position.x - hp[0], camera.position.y - (hp[1] + CHEST), camera.position.z - hp[2]);
+      heroView.root.visible = !(chest < EYE_INSIDE || (cur.focus.mode === 'killcam' && chest < KILLCAM_INSIDE));
       heroView.update(camera, shared.res.value.y);
+      arrows.draw(prev, cur, alpha, camera, size.h);
 
       const k = (now - flashAt) / FLASH_MS;
       flash.visible = k >= 0 && k < 1;
