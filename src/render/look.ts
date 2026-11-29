@@ -1,5 +1,6 @@
 import { parseCharacter, type Character } from '../sim/character';
-import type { Frame } from '../sim/game';
+import type { ActorId } from '../sim/combat/actor';
+import type { WorldFrame } from '../sim/combat/world';
 import { createPose, sampleClip } from '../sim/pose';
 import { placeProps, sampleGround } from '../sim/stage';
 import stage from '../stages/01-clearing';
@@ -44,21 +45,31 @@ async function main(): Promise<void> {
     pose.scl.set(character.rig.rest.scl);
   }
   const face = params.get('face') ?? 'neutral';
-  const frame = (yaw: number): Frame => {
+  const frame = (yaw: number): WorldFrame => {
     const height = 1.82;
     const pivot = [at[0], at[1] + 0.82 * height, at[2]] as const;
     const pitch = -0.17, arm = 3.1;
     const dir = [0, Math.sin(pitch), Math.cos(pitch)] as const;
+    const hero = 1 as ActorId;
     return {
       tick: 0,
-      hero: { pos: at, yaw, pose, invulnerable: false, action: 'move', vel: [0, 0, 0], face },
+      hero,
+      actors: [{ id: hero, faction: 'ayodhya', file: 'rama', pos: at, yaw, pose, face, move: 'loco', upper: null, health: 100 }],
+      projectiles: [],
       camera: {
         eye: [pivot[0] - dir[0] * arm, pivot[1] - dir[1] * arm, pivot[2] - dir[2] * arm],
         target: [pivot[0], pivot[1] + 0.35, pivot[2]],
         fovY: 0.96,
       },
+      focus: { scale: 1, meter: 0, mode: 'real' },
       props: new Map(),
       cues: [],
+      events: [],
+      hud: {
+        health: 100, maxHealth: 100, meter: 0, lastStand: null, ready: {},
+        label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' },
+        reticle: { aiming: false, target: null, zone: null },
+      },
     };
   };
 

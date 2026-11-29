@@ -1,6 +1,7 @@
 import { createLatch, type InputFrame } from '../sim/input';
 import type { SeamError } from '../sim/character';
 import type { Cue } from '../sim/mechanic';
+import type { CombatCue } from '../sim/combat/world';
 import { attachKeys, attachTouch, createHaptics, pollPads, type Haptics } from './devices';
 import { createFrameLog, exposeControlsHook, exposeHook } from './hook';
 import { layout, type Layout } from './layout';
@@ -79,11 +80,14 @@ async function bootGame(): Promise<void> {
   };
   onLayout(page.layout());
 
-  const cues: Cue[] = [];
+  const cues: (Cue | CombatCue)[] = [];
   const frameTimes: number[] = [];
   const workTimes: number[] = [];
   let workFrom = 0;
   let input: InputFrame | null = null;
+  // Every frame the game ticked on, kept with ?probe so a run can be replayed tick for tick in Node.
+  const inputs: InputFrame[] = [];
+  const keep = params.has('probe');
   startLoop({
     beforeTicks: () => {
       workFrom = performance.now();
@@ -91,6 +95,7 @@ async function bootGame(): Promise<void> {
     },
     tick: (n) => {
       input = page.latch.frame(n);
+      if (keep) inputs.push(input);
       game.tick(input);
       cues.push(...game.frames.cur.cues);
     },
@@ -105,7 +110,7 @@ async function bootGame(): Promise<void> {
     paused: () => page.layout().kind === 'portrait' || document.hidden,
   });
 
-  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes);
+  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes, () => inputs);
 }
 
 async function bytes(url: string): Promise<ArrayBuffer> {

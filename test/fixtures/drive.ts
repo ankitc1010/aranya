@@ -1,7 +1,6 @@
 import type { ActClip, AnimDrive, AnimSample, Animator } from '../../src/sim/anim/animator';
 import type { Clip } from '../../src/sim/character';
-import { coastDistance, moveVelocity } from '../../src/sim/hero';
-import { MOVE } from '../../src/sim/move';
+import { MOVE, coastDistance, moveVelocity } from '../../src/sim/move';
 import { DT, springAngle, type Vec2, type Vec3 } from '../../src/sim/math';
 import type { Ground } from '../../src/sim/physics';
 

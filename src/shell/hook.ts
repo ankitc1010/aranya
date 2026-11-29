@@ -1,4 +1,5 @@
-import type { Frame, Game } from '../sim/game';
+import type { Game } from '../sim/game';
+import type { WorldFrame } from '../sim/combat/world';
 import type { SeamWarning } from '../sim/character';
 import type { SimMetrics } from '../sim/probe';
 import type { Renderer, RenderStats } from '../render/renderer';
@@ -30,7 +31,12 @@ export interface AranyaHook {
   layout(): Layout;
   metrics(): Metrics;
   reset(): void;
-  state(): { readonly tick: number; readonly action: Frame['hero']['action']; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+  /**
+   * Every InputFrame the game has ticked on, and the indices where reset() started a segment: a replay in Node
+   * (test/p1/replay.test.ts) feeds the same frames to the same world and reads the same numbers, tick by tick.
+   */
+  inputs(): { readonly frames: readonly InputFrame[]; readonly resets: readonly number[]; readonly reads: readonly number[] };
+  state(): { readonly tick: number; readonly action: string; readonly upper: string | null; readonly speed: number; readonly warnings: readonly SeamWarning[] };
 }
 
 declare global {
@@ -40,9 +46,11 @@ declare global {
 }
 
 const DT = 1 / 60;
+const heroOf = (f: WorldFrame) => f.actors.find((a) => a.id === f.hero)!;
 
-export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout, frameTimes: () => readonly number[], workTimes: () => readonly number[]): void {
+export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout, frameTimes: () => readonly number[], workTimes: () => readonly number[], inputs: () => readonly InputFrame[]): void {
   let from = 0;
+  const resets: number[] = [], reads: number[] = [];
   let workFrom = 0;
   const stats = (all: readonly number[]) => {
     const ms = [...all].sort((a, b) => a - b);
@@ -52,6 +60,7 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
   const hook: AranyaHook = {
     layout,
     metrics() {
+      reads.push(inputs().length);
       const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
       return {
         ...game.probe.read(),
@@ -60,16 +69,18 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
         render: { ...renderer.stats(), downloadBytes: entries.reduce((n, e) => n + e.transferSize, 0) },
       };
     },
+    inputs: () => ({ frames: inputs(), resets, reads }),
     reset() {
+      resets.push(inputs().length);
       from = frameTimes().length;
       workFrom = workTimes().length;
       game.probe.reset();
     },
     state() {
-      const { cur, prev } = game.frames;
-      const dx = cur.hero.pos[0] - prev.hero.pos[0];
-      const dz = cur.hero.pos[2] - prev.hero.pos[2];
-      return { tick: cur.tick, action: cur.hero.action, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
+      const cur = heroOf(game.frames.cur), prev = heroOf(game.frames.prev);
+      const dx = cur.pos[0] - prev.pos[0];
+      const dz = cur.pos[2] - prev.pos[2];
+      return { tick: game.frames.cur.tick, action: cur.move, upper: cur.upper, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
     },
   };
   window.__aranya = hook;

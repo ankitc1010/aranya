@@ -495,8 +495,9 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       const last = d.phases[d.phases.length - 1]!;
       const T = total(d.phases) - last.dur;
       if (r.t >= T - EPS) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
-      // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asks for, and its mean over T is distance / T.
-      const exit = Math.min(intent.speed, (0.9 * k.distance) / T);
+      // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
+      // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.
+      const exit = Math.min(r.speed, (0.9 * k.distance) / T);
       const peak = exit + (k.distance / T - exit) / 0.75;
       // This tick moves the capsule over [t, t + dt] of the lunge, so the ticks sum to `distance` at any time scale.
       const t0 = r.t, t1 = Math.min(T, r.t + dt);

@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 
-/** The animator lands from another worker. This stand-in records what the game drives it with and numbers its pose. */
+/** A stand-in body: it records what the game drives it with, holds the rig's rest pose, and numbers each tick in a scale the bones ignore. */
 const body = vi.hoisted(() => ({ drives: [] as import('../src/sim/anim/animator').AnimDrive[] }));
 vi.mock('../src/sim/anim/animator', async () => {
   const { createPose } = await import('../src/sim/pose');
   return {
     createAnimator: (ch: import('../src/sim/character').Character) => {
       const pose = createPose(ch.rig.names.length);
+      pose.pos.set(ch.rig.rest.pos);
       const at = [0, 0, 0] as const;
       let steps = 0;
       const sample = { blending: false, jumpDeg: 0, naturalDeg: 1, face: 'neutral', feet: { l: { at, planted: false }, r: { at, planted: false } }, lean: { appliedDeg: 0, physicalDeg: 0 } };
@@ -16,7 +17,7 @@ vi.mock('../src/sim/anim/animator', async () => {
         sample,
         step(d: import('../src/sim/anim/animator').AnimDrive) {
           body.drives.push(d);
-          pose.pos[0] = ++steps;
+          pose.scl[0] = ++steps;
           sample.face = d.act?.clip.face ?? 'neutral';
         },
       };
@@ -26,7 +27,8 @@ vi.mock('../src/sim/anim/animator', async () => {
 
 import ram from '../src/heroes/ram';
 import clearing from '../src/stages/01-clearing';
-import { createGame, type Frame, type Game } from '../src/sim/game';
+import { createGame, heroOf, type Game } from '../src/sim/game';
+import type { WorldFrame as Frame } from '../src/sim/combat/world';
 import { createPhysics } from '../src/sim/physics';
 import { defineMechanic, type MechanicSpec } from '../src/sim/mechanic';
 import { sparringPost } from '../src/mechanics/sparring-post';
@@ -73,7 +75,9 @@ function play(game: Game, ticks: number, pad: (t: number) => Pad): Frame[] {
   return out;
 }
 
-const shoulder = (f: Frame): Vec3 => [f.hero.pos[0], f.hero.pos[1] + CAMERA.pivot * RAM.height, f.hero.pos[2]];
+const shoulder = (f: Frame): Vec3 => [heroOf(f).pos[0], heroOf(f).pos[1] + CAMERA.pivot * RAM.height, heroOf(f).pos[2]];
+/** What he does: the body move, or the bow over his legs, or `loco`. */
+const doing = (f: Frame) => (heroOf(f).move !== 'loco' ? heroOf(f).move : heroOf(f).upper ?? 'loco');
 
 /** A run, a dash, a shot, an orbit and a turn: everything the slice does in five seconds. */
 const busy = (t: number): Pad => ({
@@ -89,8 +93,8 @@ describe('the game', () => {
     const text = (fs: Frame[]) => JSON.stringify(fs.map((f) => ({ ...f, props: [...f.props] })));
     expect(text(b)).toBe(text(a));
     expect(a.at(-1)!.props.size).toBe(2);
-    expect(Math.hypot(a.at(-1)!.hero.pos[0], a.at(-1)!.hero.pos[2])).toBeGreaterThan(10);
-    expect(new Set(a.map((f) => f.hero.action))).toEqual(new Set(['move', 'dash', 'attack']));
+    expect(Math.hypot(heroOf(a.at(-1)!).pos[0], heroOf(a.at(-1)!).pos[2])).toBeGreaterThan(10);
+    expect(new Set(a.map(doing))).toEqual(new Set(['loco', 'roll', 'quickDraw']));
   });
 
   it('answers a stick push, A and B on the tick they arrive, through physics', async () => {
@@ -105,20 +109,20 @@ describe('the game', () => {
     const game = await createGame(stage([]), RAM, []);
     for (let t = 0; t < 3; t += 1) game.tick(input(t));
     expect([game.frames.prev.tick, game.frames.cur.tick]).toEqual([1, 2]);
-    expect(game.frames.cur.hero.pose.pos[0]! - game.frames.prev.hero.pose.pos[0]!).toBe(1);
+    expect(heroOf(game.frames.cur).pose.scl[0]! - heroOf(game.frames.prev).pose.scl[0]!).toBe(1);
   });
 
   it('runs him over the clearing’s ground', async () => {
     const game = await createGame(clearing, RAM, []);
     const frames = play(game, 240, () => ({ stick: [0.3, 1] }));
-    for (const f of frames) expect(Math.abs(f.hero.pos[1] - heightAt(game.world.ground, f.hero.pos[0], f.hero.pos[2]))).toBeLessThan(0.06);
-    expect(Math.hypot(frames.at(-1)!.hero.pos[0], frames.at(-1)!.hero.pos[2])).toBeGreaterThan(15);
+    for (const f of frames) expect(Math.abs(heroOf(f).pos[1] - heightAt(game.world.ground, heroOf(f).pos[0], heroOf(f).pos[2]))).toBeLessThan(0.06);
+    expect(Math.hypot(heroOf(frames.at(-1)!).pos[0], heroOf(frames.at(-1)!).pos[2])).toBeGreaterThan(15);
   });
 
   it('never has a wall between his shoulder and the lens on any tick of a run past one, orbiting through it', async () => {
     const game = await createGame(stage([wall({ from: [2.3, -5], to: [2.3, 30], scale: 2 })]), RAM, []);
     const frames = play(game, 360, (t) => ({ stick: t < 200 ? [0, 1] : [0, 0], held: t > 30 ? ['r'] : [] }));
-    const check = await createPhysics(game.world.ground, game.world.placements, { at: [-35, 0, -35], radius: 0.3, height: 1.8 });
+    const check = await createPhysics(game.world.ground, game.world.placements);
     let pulled = 0;
     for (const f of frames) {
       expect(check.sweep(shoulder(f), f.camera.eye, 0.01)).toBeNull();
@@ -131,23 +135,25 @@ describe('the game', () => {
   it('the post’s swing hurts him on the tick after its beat, and a dash into it on the wind-up is dodged', async () => {
     // A post 1.2 m ahead swings at 2.5 s, tick 150; its strike meets him on tick 151.
     const still = play(await createGame(stage([sparringPost({ at: [0, 1.2] })]), RAM, []), 200, () => ({}));
-    expect(still[150]!.hero.action).toBe('move');
-    expect(still[151]!.hero.action).toBe('hurt');
+    expect(doing(still[150]!)).toBe('loco');
+    expect(doing(still[151]!)).toBe('hurt');
     expect(still[151]!.cues).toContainEqual({ kind: 'shake', amp: 0.12, ms: 220 });
 
     const dodge = play(await createGame(stage([sparringPost({ at: [0, 1.2] })]), RAM, []), 200, (t) => (t >= 145 ? { stick: [0, 1], pressed: t === 145 ? ['b'] : [] } : {}));
-    expect(dodge[151]!.hero.action).toBe('dash');
+    expect(doing(dodge[151]!)).toBe('roll');
     expect(dodge[151]!.cues).toContainEqual({ kind: 'vibrate', ms: 8 });
-    expect(dodge.some((f) => f.hero.action === 'hurt')).toBe(false);
+    expect(dodge.some((f) => doing(f) === 'hurt')).toBe(false);
   });
 
-  it('an arrow at the post makes it flash and sway', async () => {
+  it('an arrow at the post makes it flash and sway: the quick-draw takes the post as its target', async () => {
     const game = await createGame(stage([sparringPost({ at: [1, 5], swingEvery: 100 })]), RAM, []);
     const frames = play(game, 60, (t) => ({ pressed: t === 5 ? ['a'] : [] }));
     const post = game.world.placements.findIndex((p) => p.kind === 'post');
-    expect(frames[25]!.cues.some((c) => c.kind === 'flash')).toBe(true);
-    expect(frames.slice(0, 25).some((f) => f.cues.some((c) => c.kind === 'flash'))).toBe(false);
-    expect(Math.abs(frames[40]!.props.get(post)!.tilt[0])).toBeGreaterThan(0.05);
+    const flash = frames.findIndex((f) => f.cues.some((c) => c.kind === 'flash'));
+    // The snap takes 0.16 s (10 ticks) before the arrow leaves, and 5 m at 50 m/s is 6 ticks more.
+    expect(flash).toBeGreaterThan(5 + 10);
+    expect(flash).toBeLessThan(5 + 10 + 10);
+    expect(Math.abs(frames[flash + 12]!.props.get(post)!.tilt[0])).toBeGreaterThan(0.05);
   });
 
   it('turns his head to the nearest offer in front of him, and to none behind him', async () => {
@@ -163,7 +169,7 @@ describe('the game', () => {
 
   it('shows on each frame the expression the body reports: the dash clip’s while he dashes', async () => {
     const frames = play(await createGame(stage([]), RAM, []), 30, (t) => ({ pressed: t === 10 ? ['b'] : [] }));
-    expect(frames.map((f) => f.hero.face).slice(8, 13)).toEqual(['neutral', 'neutral', 'set', 'set', 'set']);
+    expect(frames.map((f) => heroOf(f).face).slice(8, 13)).toEqual(['neutral', 'neutral', 'set', 'set', 'set']);
   });
 
   it('hands the body what the capsule did and what the stick asks for', async () => {

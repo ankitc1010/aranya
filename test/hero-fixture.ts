@@ -33,8 +33,17 @@ export function input(tick: number, p: Pad = {}): InputFrame {
   };
 }
 
-const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const;
-const PARENT = [-1, 0, 1, 2, 3, 0, 5, 6, 0, 8, 9];
+const JOINTS = [
+  'hips', 'spine', 'chest', 'neck', 'head', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R',
+  'upperarm_L', 'forearm_L', 'hand_L', 'upperarm_R', 'forearm_R', 'hand_R',
+] as const;
+const PARENT = [-1, 0, 1, 2, 3, 0, 5, 6, 0, 8, 9, 2, 11, 12, 2, 14, 15];
+/** Each joint's rest offset from its parent: a 1.82 m man standing, +X his left. */
+const OFFSET: readonly (readonly [number, number, number])[] = [
+  [0, 1.0, 0], [0, 0.12, 0], [0, 0.2, 0], [0, 0.25, 0], [0, 0.1, 0],
+  [0.1, -0.05, 0], [0, -0.45, 0], [0, -0.43, 0], [-0.1, -0.05, 0], [0, -0.45, 0], [0, -0.43, 0],
+  [0.18, 0.18, 0], [0, -0.28, 0], [0, -0.26, 0], [-0.18, 0.18, 0], [0, -0.28, 0], [0, -0.26, 0],
+];
 const j = (name: (typeof JOINTS)[number]) => JOINTS.indexOf(name) as Joint;
 
 /** C1's rama.json as of 2026-11-28: seconds, loop, events and the face per clip. */
@@ -58,14 +67,18 @@ function clip(name: string, over: Partial<(typeof CLIPS)[string]> = {}): Clip {
   const frames = c.loop ? Math.round(c.seconds * 60) : Math.round(c.seconds * 60) + 1;
   const rest = createPose(JOINTS.length);
   const rot = new Float32Array(frames * JOINTS.length * 4);
-  for (let f = 0; f < frames; f += 1) rot.set(rest.rot, f * JOINTS.length * 4);
+  const pos = new Float32Array(frames * JOINTS.length * 3);
+  for (let f = 0; f < frames; f += 1) {
+    rot.set(rest.rot, f * JOINTS.length * 4);
+    OFFSET.forEach((o, i) => pos.set(o, (f * JOINTS.length + i) * 3));
+  }
   return {
     name,
     frames,
     duration: c.loop ? frames / 60 : (frames - 1) / 60,
     loop: c.loop,
     rot,
-    pos: new Float32Array(frames * JOINTS.length * 3),
+    pos,
     scl: new Float32Array(frames * JOINTS.length * 3).fill(1),
     travel: new Float32Array(frames),
     turn: new Float32Array(frames),
@@ -88,11 +101,13 @@ export type RamCharacter = Character<(typeof ram)['clips']>;
 
 /** Ram as C1 ships him, minus the mesh: 1.82 m, every core clip, and the bow. `events` overrides clip events. */
 export function character(over: Readonly<Record<string, Partial<(typeof CLIPS)[string]>>> = {}): RamCharacter {
+  const rest = createPose(JOINTS.length);
+  OFFSET.forEach((o, i) => rest.pos.set(o, i * 3));
   const rig: Rig = {
     names: JOINTS,
     parent: Int16Array.from(PARENT),
     order: Uint16Array.from(JOINTS.map((_, i) => i)),
-    rest: createPose(JOINTS.length),
+    rest,
     gear: new Uint16Array(0),
     body: Uint16Array.from(JOINTS, (_, i) => i),
     hips: j('hips'),

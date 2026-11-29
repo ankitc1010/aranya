@@ -17,12 +17,13 @@ vi.mock('../src/sim/probe', async (orig) => {
 
 import clearing from '../src/stages/01-clearing';
 import { parseCharacter } from '../src/sim/character';
-import { createGame } from '../src/sim/game';
+import { createGame, heroOf } from '../src/sim/game';
 import { createLatch, type Button } from '../src/sim/input';
 import type { Vec2 } from '../src/sim/math';
 import { heightAt } from '../src/sim/stage';
 
 /** The browser driver's script (test/browser/drive.mjs) as ticks: what a thumb does, in order. */
+const TAP_TICKS = 4;
 type Beat = { readonly name: string; readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button };
 const SCRIPT: readonly Beat[] = [
   { name: 'stand', ticks: 30 },
@@ -54,11 +55,12 @@ async function play(dir: string) {
     latch.stick('touch', beat.stick ?? [0, 0]);
     if (beat.hold) latch.press('touch', beat.hold);
     for (let i = 0; i < beat.ticks; i += 1) {
+      // A thumb's tap holds the button about 70 ms, as the browser driver's does: four ticks, not one.
       if (beat.tap && i === 0) latch.press('touch', beat.tap);
-      if (beat.tap && i === 1) latch.release('touch', beat.tap);
+      if (beat.tap && i === TAP_TICKS) latch.release('touch', beat.tap);
       game.tick(latch.frame(tick++));
       beats.push(beat.name);
-      at.push([...game.frames.cur.hero.pos]);
+      at.push([...heroOf(game.frames.cur).pos]);
     }
     if (beat.hold) latch.release('touch', beat.hold);
   }
@@ -82,7 +84,7 @@ function contacts(recs: readonly TickRecord[], beats: readonly string[]) {
       if (f.planted && !open) open = { from: t, at: [f.at[0], f.at[2]], cm: 0, doing: new Set() };
       if (f.planted && open) {
         open.cm = Math.max(open.cm, Math.hypot(f.at[0] - open.at[0], f.at[2] - open.at[1]));
-        open.doing.add(r.hero.state.action.kind);
+        open.doing.add(r.doing);
       }
       if (!f.planted && open) { close(t - 1); open = null; }
     });
@@ -100,7 +102,7 @@ function motion(recs: readonly TickRecord[], beats: readonly string[]) {
     const ax = (v[0] - u[0]) * 60, az = (v[2] - u[2]) * 60;
     const along = speed > 0.1 ? (ax * v[0] + az * v[2]) / speed : 0;
     const lat = speed > 0.1 ? Math.abs(ax * v[2] - az * v[0]) / speed : 0;
-    const row = (rows[`${beats[t]} (${r.hero.state.action.kind})`] ??= { maxSpeed: 0, latG: 0, brakeG: 0 });
+    const row = (rows[`${beats[t]} (${r.doing})`] ??= { maxSpeed: 0, latG: 0, brakeG: 0 });
     row.maxSpeed = Math.max(row.maxSpeed, r1(speed));
     row.latG = Math.max(row.latG, r1(lat / 9.81));
     row.brakeG = Math.max(row.brakeG, r1(-along / 9.81));
@@ -139,7 +141,7 @@ describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => 
       jumps,
     };
     mkdirSync(resolve(import.meta.dirname, '..', 'out'), { recursive: true });
-    writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.hero.state.action.kind, want: r.hero.want, facing: r.hero.state.facing, pos: at[t], vel: r.vel, anim: r.anim, sole: (['l', 'r'] as const).map((f) => r.anim.feet[f].at[1] - ankle - ground(r.anim.feet[f].at[0], r.anim.feet[f].at[2])) })) }));
+    writeFileSync(resolve(import.meta.dirname, '..', 'out', `play-${name.replace(/\W+/g, '-').toLowerCase()}.json`), JSON.stringify({ ...report, ticks: recs.map((r, t) => ({ t, beat: beats[t], action: r.action, doing: r.doing, pos: at[t], vel: r.vel, anim: r.anim, sole: (['l', 'r'] as const).map((f) => r.anim.feet[f].at[1] - ankle - ground(r.anim.feet[f].at[0], r.anim.feet[f].at[2])) })) }));
     console.log(JSON.stringify(report, null, 1));
     expect(recs.length).toBe(SCRIPT.reduce((n, b) => n + b.ticks, 0));
   });

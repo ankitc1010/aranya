@@ -1,5 +1,4 @@
 import type { Radians, Seconds, Vec2, Vec3 } from './math';
-import type { Action, Strike } from './hero';
 import type { PropKind } from './stage';
 import type { Brain, Faction } from './combat/actor';
 import type { Kit } from './combat/moves';
@@ -7,8 +6,8 @@ import type { Kit } from './combat/moves';
 /**
  * A mechanic is one file in src/mechanics/ exporting `defineMechanic((opts) => ({ props, start }))`. A stage uses it
  * by importing it and calling it with options. It may place props, read the hero, react to his hits, and aim
- * strikes, look targets and cues at him. It can never write hero state: a strike lands or not on the hero's own
- * next step, which is where the dash's iframes live.
+ * strikes, look targets and cues at him. It can never write hero state: a strike reaches him as an incoming reaction
+ * on the world's next tick, where his roll's iframes decide whether it lands.
  */
 export interface MechanicSpec {
   /** Props this mechanic places. Solid ones get colliders the hero's attacks can hit. */
@@ -47,8 +46,16 @@ export interface HeroView {
   readonly pos: Vec3;
   readonly vel: Vec3;
   readonly facing: Radians;
-  readonly action: Action['kind'];
+  /** The body move he plays, or `loco`. */
+  readonly action: string;
   readonly invulnerable: boolean;
+}
+
+/** A hazard a mechanic aims at the hero: a sphere. It knocks him back at 5 m/s per unit of power unless he dodges it. */
+export interface Strike {
+  readonly at: Vec3;
+  readonly radius: number;
+  readonly power: number;
 }
 
 /** A prop's lean about x and z, radians, and its lift. Enough for sway and knock-back. */

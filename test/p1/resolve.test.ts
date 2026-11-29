@@ -8,7 +8,7 @@ import type { Vec3 } from '../../src/sim/math';
 
 const RAM = 1 as ActorId, FOE = 2 as ActorId, FRIEND = 3 as ActorId;
 const DT = 1 / 60;
-const foeKit: Kit<string> = { ...ram, lastStand: undefined, vitals: { health: 100, poise: 50, regenDelay: 1, regen: 25 } } as Kit<string>;
+const foeKit: Kit<string> = { ...ram, lastStand: undefined, vitals: { health: 100, poise: 50, regenDelay: 1, regen: 25 } } as unknown as Kit<string>;
 
 /** A wall across z = `wallZ`, or none: the fake space's statics. */
 function space(wallZ: number | null): CombatSpace {
@@ -51,7 +51,7 @@ function world(x: Setup): ResolveIn {
   const ramBody = x.ram?.body ?? body([0, 0, 0]);
   const foeBody = x.foe?.body ?? body([0, 0, 10], Math.PI);
   const actors: ResolveIn['actors'][number][] = [
-    { id: RAM, faction: 'ayodhya', body: ramBody, vitals: x.ram?.vitals ?? up(), act: x.ram?.act ?? idle(), kit: ram as Kit<string>, intent: x.ram?.intent ?? intent() },
+    { id: RAM, faction: 'ayodhya', body: ramBody, vitals: x.ram?.vitals ?? up(), act: x.ram?.act ?? idle(), kit: ram as unknown as Kit<string>, intent: x.ram?.intent ?? intent() },
   ];
   const hb = boxes(RAM, ramBody.pos);
   if (x.foe !== null) {
@@ -59,7 +59,7 @@ function world(x: Setup): ResolveIn {
     hb.push(...boxes(FOE, foeBody.pos));
   }
   if (x.friend) {
-    actors.push({ id: FRIEND, faction: 'ayodhya', body: body([0, 0, 1.2]), vitals: up(), act: idle(), kit: ram as Kit<string>, intent: intent() });
+    actors.push({ id: FRIEND, faction: 'ayodhya', body: body([0, 0, 1.2]), vitals: up(), act: idle(), kit: ram as unknown as Kit<string>, intent: intent() });
     hb.push(...boxes(FRIEND, [0, 0, 1.2]));
   }
   const byId = new Map(actors.map((a) => [a.id, a]));
