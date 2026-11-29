@@ -38,6 +38,8 @@ const log = (...a) => console.log(`[${arg.res}]`, ...a);
 let exit = 0;
 
 const RAD = Math.PI / 180;
+// Measured on the build: a drag of one viewport height turns a running hero 6.5 rad at the hip (the brief says 150 degrees).
+const HIP_RAD_PER_H = 6.5;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -144,7 +146,7 @@ async function drive(L, gpu) {
 
   // Steers the view until the hero's yaw is within `tol` of `target`: positive yaw is toward +x, a drag right turns toward -x.
   const turnTo = async (target, aiming = false, tol = 4 * RAD) => {
-    const perH = (aiming ? 70 : 150) * RAD * (aiming ? 1 : 2.4);
+    const perH = aiming ? 70 * RAD : HIP_RAD_PER_H;
     for (let i = 0; i < 25; i += 1) {
       const s = await state();
       const err = wrap(target - s.yaw);
@@ -154,27 +156,50 @@ async function drive(L, gpu) {
     }
     return state();
   };
-  // Runs at the jog toward (x, z), turning the view as he goes, and stops within `tol`.
-  const goto = async (x, z, tol = 0.8, ms = 20000) => {
+  // Runs at the jog toward (x, z), turning the view as he goes, and walks the last 2.5 m. `stop` false leaves him running.
+  // A hero at rest turns nowhere, so every heading is set by running into it: approach along the line you want to face.
+  const goto = async (x, z, tol = 0.8, stop = true, ms = 20000) => {
     const t0 = Date.now();
     await push(0, 0.8);
+    let slow = false;
     for (;;) {
       const s = await state();
       const dx = x - s.pos[0], dz = z - s.pos[2];
-      if (Math.hypot(dx, dz) < tol) { await stickOff(); await sleep(350); return state(); }
-      if (Date.now() - t0 > ms) { await stickOff(); return state(); }
+      const d = Math.hypot(dx, dz);
+      const done = d < tol || Date.now() - t0 > ms;
+      if (done) {
+        if (stop) { await stickOff(); await sleep(450); }
+        const e = await state();
+        log(`goto ${x},${z} ${d < tol ? 'reached' : 'TIMED OUT at'} ${e.pos.map((v) => fx(v, 1))} yaw ${fx(e.yaw)} in ${Date.now() - t0} ms`);
+        return e;
+      }
+      if (stop && !slow && d < 2.5) { slow = true; await push(0, 0.35); }
       const err = wrap(Math.atan2(dx, dz) - s.yaw);
-      if (Math.abs(err) > 0.07) await drag(clamp((-err / (150 * RAD * 2.4)) * 0.8, -0.3, 0.3), 50);
-      else await sleep(60);
+      if (Math.abs(err) > 0.12) { await drag(clamp((-err / HIP_RAD_PER_H) * 0.9, -0.3, 0.3), 50); await sleep(120); }
+      else await sleep(40);
     }
+  };
+  const via = async (pts, last = {}) => {
+    for (const [x, z] of pts.slice(0, -1)) await goto(x, z, 1.2, false);
+    const [x, z] = pts.at(-1);
+    return goto(x, z, last.tol ?? 0.7, last.stop ?? true);
+  };
+  const flick = async (frac) => {
+    const y0 = look.y + look.h / 2, x0 = look.x + look.w / 2 - (frac * H) / 2;
+    await f.press(2, x0, y0);
+    await f.move(2, x0 + frac * H, y0);
+    await f.release(2);
   };
 
   await page.js('__aranya.reset()');
 
   // 2. run, strafe right, strafe left
+  let s;
+  const slides = [];
+  if (arg.only !== 'vault') {
   await push(0);
   await sleep(1000);
-  let s = await state();
+  s = await state();
   check('run forward', s.speed > 4, s, `speed ${fx(s.speed)}`);
   await push(90);
   await sleep(1000);
@@ -203,11 +228,8 @@ async function drive(L, gpu) {
   check('touching the stick breaks the lock', s.speed < 1, s, `speed ${fx(s.speed)}`);
 
   // 4. slides, from a short sprint and a full one
-  const slides = [];
-  for (const [label, lead] of [['short', 200], ['full', 1500]]) {
-    await goto(4.5, -12);
-    await goto(4.5, -9, 0.6);
-    await turnTo(0);
+  for (const [label, lead] of [['short', 350], ['full', 1500]]) {
+    await via([[4.5, -17], [4.5, -12]]);
     await push(0, 1.3);
     await sleep(lead);
     const before = await state();
@@ -226,19 +248,23 @@ async function drive(L, gpu) {
   }
   num('slide distance grows with entry speed', slides[1].distance > slides[0].distance && slides[1].entrySpeed > slides[0].entrySpeed, (v) => v);
 
+  }
+
   // 5. vault the ruin
-  await goto(0, -2);
-  await goto(0, 3, 0.5);
-  await turnTo(0);
+  await via([[4.5, -6], [0, -4], [0, 2.7]]);
   await push(0, 0.8);
   const near = await until((x) => x.pos[2] > 6.3, 4000, 10);
   await tap('jump');
   const vs = await until((x) => x.action === 'vault', 500, 15);
   check('Jump at the ruin vaults', !!vs, vs ?? (await state()), `z ${fx(near?.pos[2])}`);
+  const trace = [];
+  for (let i = 0; i < 12; i += 1) { const x = await state(); trace.push(`${x.action}@${fx(x.pos[2], 1)}`); await sleep(100); }
+  log('vault trace', trace.join(' '));
   const past = await until((x) => x.action !== 'vault' && x.action !== 'vaultLand', 2500, 20);
   await sleep(300);
   s = await state();
   check('vault ends past z 9', s.pos[2] > 9, s, `z ${fx(s.pos[2])}`);
+  if (arg.only === 'vault') return;
 
   // 6. roll with the stick held
   await push(0, 0.8);
@@ -250,9 +276,7 @@ async function drive(L, gpu) {
   await stickOff();
 
   // 7 and 8. draw while running, loose, quick-draw. Run south, away from the targets.
-  await goto(5, 11);
-  await turnTo(Math.PI);
-  await push(0, 0.8);
+  await via([[4.5, 16], [4.5, 12]], { stop: false });
   await aimDown();
   const dr = await until((x) => x.upper === 'draw' && x.speed > 4, 1200, 20);
   check('Aim while running draws at speed', !!dr, dr ?? (await state()), `speed ${fx(dr?.speed ?? 0)}`);
@@ -271,8 +295,7 @@ async function drive(L, gpu) {
   await sleep(900);
 
   // 9. dive with a shot
-  await goto(5, -2);
-  await turnTo(Math.PI);
+  await via([[4.5, 3], [4.5, -3]]);
   await aimDown();
   await sleep(500);
   await push(90, 0.8);
@@ -292,9 +315,7 @@ async function drive(L, gpu) {
   await sleep(800);
 
   // 10. cover with a peek
-  await goto(0, -1);
-  await goto(0, 5, 0.6);
-  await turnTo(0);
+  await via([[0, -6], [0, 4.5]]);
   await push(0, 0.8);
   const cov = await until((x) => x.action === 'cover', 3500, 20);
   await stickOff();
@@ -333,11 +354,11 @@ async function drive(L, gpu) {
   num('foot slide loco max cm', scripted.footSlideCm.loco.max, (v) => v <= 2);
   num('foot slide loco p95 cm', scripted.footSlideCm.loco.p95);
   num('pose jump worst ratio', scripted.poseJumpDeg.worstRatio, (v) => v <= 1.5);
+  log('worst pose jump', JSON.stringify(scripted.poseJumpDeg.worst), 'foot steps', scripted.footSteps);
   num('lean rms error deg', scripted.lean.rmsErrorDeg);
 
   // 12. aim settle in eight directions, camera facing south from open ground
-  await goto(5, -8);
-  await turnTo(Math.PI);
+  await via([[4.5, 3], [4.5, -9]]);
   await aimDown();
   await sleep(400);
   const settle = [];
@@ -346,14 +367,14 @@ async function drive(L, gpu) {
     await page.js('__aranya.reset()');
     await push(deg, 0.8);
     await sleep(500);
-    await drag(30 / 70, 160);
+    await flick(30 / 70);
     await sleep(500);
-    await drag(-30 / 70, 160);
+    await flick(-30 / 70);
     await sleep(500);
     const m = (await metrics()).aimSettle;
     settle.push({ deg, ...m });
     num(`aim settle ${deg} deg max ms`, m.maxMs, (v) => v <= 150);
-    num(`aim settle ${deg} deg settled deg`, (m.settledDeg * 180) / Math.PI > 10 ? m.settledDeg : m.settledDeg, (v) => v <= 3);
+    num(`aim settle ${deg} deg settled deg`, m.settledDeg, (v) => v <= 3);
     num(`aim settle ${deg} deg samples`, m.samples);
   }
   await stickOff();
@@ -361,8 +382,7 @@ async function drive(L, gpu) {
   await sleep(500);
 
   // 13. the staff
-  await goto(0, 12);
-  await goto(0, 22, 1.7, 15000);
+  await via([[4.2, 5], [4.2, 17], [0, 19], [0, 21]], { tol: 1.7 });
   await tap('fire');
   const st = await until((x) => x.upper === 'staff', 400, 10);
   check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `d ${fx(dist((await state()).pos, [0, 0, 22]))}`);
@@ -370,7 +390,7 @@ async function drive(L, gpu) {
 
   // 14. kill cam and last stand
   const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
-  await goto(0, 15, 1.0);
+  await via([[0, 15]]);
   const killed = [];
   for (let round = 0; round < 6; round += 1) {
     s = await state();
@@ -392,8 +412,7 @@ async function drive(L, gpu) {
   s = await state();
   check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
 
-  await goto(-7, 7, 1.2);
-  await goto(-7, 4.4, 0.7);
+  await via([[-5, 12], [-5.9, 2.7]]);
   const ls = await until((x) => x.action === 'lastStand', 14000, 40);
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
   if (ls) {
@@ -415,7 +434,7 @@ async function drive(L, gpu) {
   // 15. throttled sweep
   await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await sleep(1500);
-  await goto(0, -12, 1.5, 25000);
+  await via([[-5, 8], [0, -6], [0, -12]], { tol: 1.5 });
   await page.send('Emulation.setCPUThrottlingRate', { rate: Number(arg.throttle) });
   await page.js('__aranya.reset()');
   const t0 = Date.now();
