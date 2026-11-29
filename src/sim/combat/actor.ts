@@ -2,9 +2,9 @@ import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { InputFrame } from '../input';
 import type { Stance } from '../anim/motion';
 import type { AimTarget } from './aim';
-import type { Kit, MoveRef } from './moves';
+import type { ActState, Kit, MoveRef } from './moves';
 import type { ControlSettings } from './controls';
-import type { CoverId } from './cover';
+import type { CoverId, CoverMap } from './cover';
 import type { Role, TokenKind } from './squad';
 
 export type ActorId = number & { readonly __actor: unique symbol };
@@ -90,6 +90,12 @@ export interface Intent<M extends string = string> {
 
 export interface BrainCtx {
   readonly self: ActorId;
+  readonly body: Body;
+  readonly vitals: Vitals;
+  readonly act: ActState<string>;
+  /** This actor's own intent last tick; null on its first. */
+  readonly last: Intent<string> | null;
+  readonly cover: CoverMap;
   readonly percept: Percept;
   readonly orders: Orders;
   readonly time: Seconds;
@@ -123,6 +129,7 @@ export interface Known {
   readonly pos: Vec3;
   readonly visible: boolean;
   readonly seen: Seconds;
+  readonly stance: Stance;
   /** Whether it is in cover against this actor. */
   readonly covered: boolean;
 }

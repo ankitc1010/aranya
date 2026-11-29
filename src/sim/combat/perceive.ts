@@ -1,4 +1,5 @@
 import type { Seconds } from '../math';
+import type { Stance } from '../anim/motion';
 import type { ActorId, Body, Faction, Percept, Senses } from './actor';
 import type { CoverMap } from './cover';
 import type { MoveRef } from './moves';
@@ -16,7 +17,7 @@ import type { CombatSpace } from './space';
 
 export interface PerceiveIn {
   readonly time: Seconds;
-  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly senses: Senses; readonly height: number }[];
+  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly senses: Senses; readonly height: number; readonly stance: Stance }[];
   readonly last: ReadonlyMap<ActorId, Percept>;
   readonly projectiles: readonly Projectile[];
   /** Attacks that started last tick, so a demon can see a shot coming. */
