@@ -9,6 +9,3 @@ out/
 todo.md
 proto/
 .dev.pid
-.motion/
-bake/.pydeps
-bake/node_modules

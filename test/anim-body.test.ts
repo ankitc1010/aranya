@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIM, JointOverlap, createAnimator, type AnimTuning } from '../src/sim/anim/animator';
 import { twoBoneIk } from '../src/sim/anim/feet';
 import { mirrorClip } from '../src/sim/anim/locomotion';
-import { MOVE } from '../src/sim/hero';
+import { MOVE } from '../src/sim/move';
 import { DT, type Vec2 } from '../src/sim/math';
 import { copyPose, createPose, forward, sampleClip } from '../src/sim/pose';
 import { biped, BONE, plantedRule } from './fixtures/biped';

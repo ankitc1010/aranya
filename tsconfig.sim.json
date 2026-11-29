@@ -2,5 +2,5 @@
   "//": "The simulation and its content: no DOM lib and no ambient types, so window, document and requestAnimationFrame do not exist here.",
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2022"], "types": [] },
-  "include": ["src/sim", "src/heroes", "src/stages", "src/mechanics"]
+  "include": ["src/sim", "src/heroes", "src/stages", "src/mechanics", "src/foes"]
 }

@@ -1,0 +1,11 @@
+import { describe, it } from 'vitest';
+
+describe('demons (F1)', () => {
+  it.todo('F1: the director never grants more melee tokens than SQUAD.tokens.melee at once, and a dead holder frees its lease');
+  it.todo('F1: a headless run shows a flank after the hero stays in cover for SQUAD.flankAfter');
+});
+
+describe('gates (F1)', () => {
+  it.todo('F1: a headless run per category emits an `attack` event for every attack and a `hit` or `miss` for each instance');
+  it.todo('F1: every file in src/foes passes checkCategory: five or more attacks, pairwise distinct in telegraph, shape and reach, and counter');
+});

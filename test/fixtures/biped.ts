@@ -130,6 +130,7 @@ export function bipedRig(): Rig {
     names: NAMES, parent: Int16Array.from(PARENTS), order: order(), rest: restPose(), gear: new Uint16Array(0), body: Uint16Array.from(NAMES, (_, j) => j),
     hips: id('hips'), spine: [id('spine'), id('chest')], neck: id('neck'), head: id('head'),
     legs: { l: leg('L'), r: leg('R') },
+    roles: Object.fromEntries(NAMES.map((n) => [n, id(n)])),
   };
 }
 
