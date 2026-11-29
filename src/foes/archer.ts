@@ -96,6 +96,11 @@ export default defineCategory({
       ),
     },
   ],
+  // Dives aside and comes up with the bow ready: a long move, so a long cooldown.
+  dodge: {
+    chance: 0.25, cooldown: 4, tell: 0.12, distance: 2.4, go: 0.32, recover: 0.35, way: 'across',
+    motion: need('dodge', 'flinches, then dives to one side into a shoulder roll across the attack and comes up kneeling, the bow ready', 'hurt'),
+  },
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.16 }], motion: need('flinch', 'upper body only: chest and head snap away from the blow; the bow arm jerks') },
     stagger: { phases: [{ name: 'hit', dur: 0.22 }, { name: 'recover', dur: 0.4 }], motion: need('stagger', 'directional stagger, a quick step back toward K_FALL by a third', 'hurt') },

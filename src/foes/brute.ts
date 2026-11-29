@@ -97,6 +97,11 @@ export default defineCategory({
       ),
     },
   ],
+  // Heavy and slow to read: a long flinch and a short lurch, rarely.
+  dodge: {
+    chance: 0.12, cooldown: 6, tell: 0.16, distance: 1.2, go: 0.3, recover: 0.4, way: 'across',
+    motion: need('dodge', 'a heavy flinch, then a lumbering shoulder-first lurch to one side, two heavy steps, the club kept low', 'hurt'),
+  },
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.18 }], motion: need('flinch', 'upper body only: chest and head snap a few degrees away from the blow and spring back') },
     stagger: { phases: [{ name: 'hit', dur: 0.25 }, { name: 'recover', dur: 0.5 }], motion: need('stagger', 'directional stagger: a heavy step back from the blow toward K_FALL by a third, then back to K_GUARD', 'hurt') },

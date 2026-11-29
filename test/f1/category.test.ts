@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ATTACK_PHASES, checkCategory, kitOf, type AttackDef, type CategoryDef } from '../../src/sim/combat/foe';
 import type { MoveDef, Window } from '../../src/sim/combat/moves';
 import brute from '../../src/foes/brute';
+import spear from '../../src/foes/spear';
+import sword from '../../src/foes/sword';
 
 const files = import.meta.glob<{ default: CategoryDef<string> }>('../../src/foes/*.ts', { eager: true });
 const CATEGORIES = Object.values(files).map((m) => m.default);
@@ -28,6 +30,17 @@ describe('every category in src/foes', () => {
 });
 
 describe('checkCategory refuses', () => {
+  it('a dodge that cannot work: a chance past 1, no tell, or a cooldown shorter than the dodge', () => {
+    const bad = (dodge: Partial<CategoryDef<string>['dodge']>) => checkCategory({ ...brute, dodge: { ...brute.dodge, ...dodge } });
+    expect(bad({ chance: 1.5 })).toEqual([{ kind: 'badDodge', category: 'brute', field: 'chance' }]);
+    expect(bad({ tell: 0 })).toEqual([{ kind: 'badDodge', category: 'brute', field: 'tell' }]);
+    expect(bad({ cooldown: 0.5 })).toEqual([{ kind: 'badDodge', category: 'brute', field: 'cooldown' }]);
+  });
+
+  it('an attack named like the dodge', () => {
+    expect(kinds(bruteWith((a, i) => (i === 0 ? { ...a, id: 'dodge' } : a)))).toContain('duplicateId');
+  });
+
   it('two attacks with one telegraph cue, naming both', () => {
     const def = bruteWith((a) => (a.id === 'sweep' ? { ...a, telegraph: { ...a.telegraph, cue: 'windBack' } } : a));
     expect(checkCategory(def)).toEqual([{ kind: 'sharedTelegraph', category: 'brute', attacks: ['slam', 'sweep'] }]);
@@ -119,7 +132,16 @@ describe('kitOf', () => {
     expect(slam.hits?.[0]?.live).toEqual([['active', 0], ['active', 1]]);
     expect(slam.telegraph).toEqual({ cue: 'windBack', lead: 0.8 });
     expect([slam.token, slam.cooldown, slam.tracking]).toEqual(['melee', 4, { window: [['windup', 0], ['windup', 1]], rate: 1.6 }]);
-    expect(kit.fromLocomotion).toEqual({ slam: 'any', sweep: 'any', charge: 'any', grab: 'any', stamp: 'any' });
+    expect(kit.fromLocomotion).toEqual({ slam: 'any', sweep: 'any', charge: 'any', grab: 'any', stamp: 'any', dodge: 'any' });
+  });
+
+  it('the dodge is a body move: a rooted flinch, then a lunge out, with iframes over both, facing the attacker', () => {
+    const dodge = kitOf(sword).moves.dodge!;
+    expect(dodge.phases).toEqual([{ name: 'tell', dur: 0.1 }, { name: 'go', dur: 0.22 }, { name: 'recover', dur: 0.25 }]);
+    expect(dodge.drive).toEqual({ kind: 'lunge', distance: 2.2, dir: 'stick', from: 'go' });
+    expect(dodge.iframes).toEqual([['tell', 0], ['go', 1]]);
+    expect([dodge.track, dodge.upper, dodge.cooldown, dodge.tracking?.window]).toEqual(['body', 'claimed', 2.5, 'any']);
+    expect(kitOf(spear).moves.dodge!.drive).toMatchObject({ air: 0.4 });
   });
 
   it('a body attack roots the feet unless it drives them, and claims the upper track', () => {

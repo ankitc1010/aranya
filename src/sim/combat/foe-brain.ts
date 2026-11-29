@@ -1,7 +1,8 @@
 import { MOVE } from '../move';
 import type { Seconds, Vec2, Vec3 } from '../math';
 import type { BrainCtx, Intent, Known } from './actor';
-import type { AttackDef, CategoryDef } from './foe';
+import { DODGE_MOVE, type AttackDef, type CategoryDef } from './foe';
+import { dodgeOf } from './foe-dodge';
 
 const ATTACK_FLOOR = 0.3;
 const BREATHER: Seconds = 0.5;
@@ -118,10 +119,15 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
   return out;
 }
 
-/** `holding` is set whenever the demon has something to look at: the act turns a body to its aim in locomotion only while held. */
+/**
+ * `holding` is set whenever the demon has something to look at: the act turns a body to its aim in locomotion only while
+ * held. A dodge (foe-dodge.ts) comes before everything: an incoming attack it answers is dodged this tick.
+ */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
   if (ctx.vitals.state.kind === 'dead') return { move: STILL, aim: null, want: null, holding: false, target: null };
   const t = ctx.percept.hostiles[0] ?? null;
+  const dodge = dodgeOf(def, ctx);
+  if (dodge !== null) return { move: { dir: dodge.dir, speed: 0, stance: 'stand' }, aim: null, want: DODGE_MOVE, holding: false, target: dodge.from };
   const lastDir = ctx.last?.move.dir ?? [0, 0];
   const moves = movementOptions(def, ctx, t).map((o) => ({ ...o, score: o.score + MOMENTUM * Math.max(0, dot(o.move.dir, lastDir)) }));
   const move = moves.reduce((a, b) => (b.score > a.score ? b : a)).move;

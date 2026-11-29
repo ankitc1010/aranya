@@ -11,7 +11,7 @@ const senses = archer.senses;
 const actor = (n: number, faction: 'ayodhya' | 'rakshasa', b: Body) => ({ id: id(n), faction, body: b, senses, height: 1.8, stance: 'stand' as const });
 
 /** A demon at the origin facing +z, and the hero at `hero`. */
-function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Percept; started?: PerceiveIn['started']; projectiles?: readonly Projectile[]; extra?: PerceiveIn['actors']; tick?: number } = {}) {
+function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Percept; started?: PerceiveIn['started']; projectiles?: readonly Projectile[]; blows?: PerceiveIn['blows']; extra?: PerceiveIn['actors']; tick?: number } = {}) {
   const space = boxSpace(opts.walls ?? []);
   const i: PerceiveIn = {
     time: 0,
@@ -19,6 +19,7 @@ function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Per
     last: opts.last ? new Map([[id(2), opts.last]]) : new Map(),
     projectiles: opts.projectiles ?? [],
     started: opts.started ?? [],
+    blows: opts.blows ?? [],
     space,
     tick: opts.tick ?? 0,
   };
@@ -57,7 +58,7 @@ describe('perceive', () => {
   });
 
   it('an arrow passing close reveals the archer who loosed it, and is a threat while it will arrive within the reaction time', () => {
-    const arrow = (z: number): Projectile => ({ id: 9, owner: HERO, faction: 'ayodhya', spec: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.04, life: 2, pierce: 0 }, hit: { shape: { kind: 'line', length: 0, width: 0, height: [0, 0] }, live: 'any', damage: 1, poise: 1, reaction: 'flinch', push: 0 }, ref: { actor: HERO, move: 'release', instance: 4 }, pos: [0, 1.1, z], vel: [0, 0, 62], age: 0, struck: [] });
+    const arrow = (z: number): Projectile => ({ id: 9, owner: HERO, faction: 'ayodhya', spec: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.04, life: 2, pierce: 0 }, hit: { shape: { kind: 'line', length: 0, width: 0, height: [0, 0] }, live: 'any', damage: 1, poise: 1, reaction: 'flinch', push: 0 }, part: 0, ref: { actor: HERO, move: 'release', instance: 4 }, pos: [0, 1.1, z], vel: [0, 0, 62], age: 0, struck: [], guide: null });
     const near = world([0, -30], { projectiles: [arrow(-3)] }).out.get(id(2))!;
     expect(heroIn(near)).toMatchObject({ visible: false, pos: [0, 0, -30] });
     expect(near.threats).toEqual([{ from: HERO, eta: expect.closeTo(3 / 62, 3), move: { actor: HERO, move: 'release', instance: 4 } }]);

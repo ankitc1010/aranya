@@ -312,6 +312,18 @@
      "dur": 0
     }
    ]
+  },
+  "dodge": {
+   "tag": "archer.dodge",
+   "describe": "flinches, then dives to one side into a shoulder roll across the attack and comes up kneeling, the bow ready",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.12,
+    "go": 0.32,
+    "recover": 0.35
+   },
+   "distance": 2.4,
+   "way": "across"
   }
  },
  "brute": {
@@ -650,6 +662,18 @@
      "dur": 0
     }
    ]
+  },
+  "dodge": {
+   "tag": "brute.dodge",
+   "describe": "a heavy flinch, then a lumbering shoulder-first lurch to one side, two heavy steps, the club kept low",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.16,
+    "go": 0.3,
+    "recover": 0.4
+   },
+   "distance": 1.2,
+   "way": "across"
   }
  },
  "spear": {
@@ -982,6 +1006,19 @@
      "dur": 0
     }
    ]
+  },
+  "dodge": {
+   "tag": "spear.dodge",
+   "describe": "flinches, then springs back and a little aside off both feet, the spear held across the body, landing crouched on guard",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.1,
+    "go": 0.3,
+    "recover": 0.3
+   },
+   "distance": 2,
+   "way": "back",
+   "air": 0.4
   }
  },
  "sword": {
@@ -1326,6 +1363,18 @@
      "dur": 0
     }
    ]
+  },
+  "dodge": {
+   "tag": "sword.dodge",
+   "describe": "flinches behind the shield, then a quick long sidestep across the attack, feet crossing, the sword kept up and pointed at the attacker; light on his feet",
+   "fallback": "hurt",
+   "phases": {
+    "tell": 0.1,
+    "go": 0.22,
+    "recover": 0.25
+   },
+   "distance": 2.2,
+   "way": "across"
   }
  }
 }

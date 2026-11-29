@@ -3,7 +3,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Scene } from 'three';
 import type { Character } from '../sim/character';
 import type { ArenaDef, Box } from '../sim/combat/arena';
-import type { ActorId } from '../sim/combat/actor';
+import type { ActorId, BoneRole } from '../sim/combat/actor';
 import { DEATH_MOVE, REACTION_MOVE, type AttackDef, type CategoryDef, type TelegraphCue } from '../sim/combat/foe';
 import type { WorldFrame } from '../sim/combat/world';
 import { DT, type Vec3 } from '../sim/math';
@@ -18,6 +18,8 @@ import { inkHull, toonMaterial, type FilmLight } from './toon';
 /** Draws every actor that is not the hero, the arena's blocks, and every projectile not fired by the hero, from WorldFrames. */
 export interface EncounterView {
   draw(prev: WorldFrame, cur: WorldFrame, alpha: number): void;
+  /** The shown actor's bone for a rig role, its world matrix as of the last `draw`; null when the actor is not shown. */
+  bone(actor: ActorId, role: BoneRole): THREE.Bone | null;
   /** Its share of the GPU budget. */
   readonly gpuBytes: number;
 }
@@ -30,6 +32,7 @@ interface Demon {
   readonly file: string;
   readonly root: THREE.Object3D;
   readonly bones: readonly THREE.Bone[];
+  readonly roles: Readonly<Record<string, number>>;
   readonly glow: THREE.SkinnedMesh;
   readonly ink: THREE.SkinnedMesh;
   readonly hand: THREE.Bone;
@@ -53,7 +56,7 @@ const additive = (hex: number, opacity = 1) => new THREE.MeshBasicMaterial({ col
 const flat = (hex: number, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 });
 const onGround = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
 
-function starTexture(): THREE.Texture {
+export function starTexture(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const x = c.getContext('2d')!;
@@ -310,7 +313,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
     const hand = bones[roles[WEAPON_HAND[category.id as keyof typeof WEAPON_HAND] ?? 'hand_R'] ?? roles.hand_R ?? 0]!;
     root.matrixAutoUpdate = true;
     scene.add(root);
-    return { file, root, bones, glow, ink, hand, head: bones[roles.head ?? 0]!, pose: createPose(bones.length) };
+    return { file, root, bones, roles, glow, ink, hand, head: bones[roles.head ?? 0]!, pose: createPose(bones.length) };
   };
   const pool = new Map<string, Demon[]>();
   const shown = new Map<ActorId, Demon>();
@@ -461,6 +464,11 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
         mesh.instanceMatrix.needsUpdate = true;
         mesh.updateMatrixWorld(true);
       }
+    },
+    bone(actor, role) {
+      const d = shown.get(actor);
+      const joint = d?.roles[role];
+      return d && joint !== undefined ? (d.bones[joint] ?? null) : null;
     },
     get gpuBytes() {
       let n = 0;

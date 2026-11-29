@@ -135,7 +135,7 @@ export default defineKit({
       track: 'upper',
       phases: [{ name: 'loose', dur: 0.06 }, { name: 'nock', dur: 0.28 }],
       hits: [{
-        shape: { kind: 'missile', bone: 'hand_L', aim: 'direct', projectile: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.03, life: 3, pierce: 0 } },
+        shape: { kind: 'missile', bone: 'hand_L', aim: 'guided', projectile: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.03, life: 3, pierce: 0 } },
         live: [['loose', 0], ['loose', 0]],
         damage: 34, poise: 30, reaction: 'flinch', push: 1.5,
       }],
@@ -146,7 +146,7 @@ export default defineKit({
       track: 'upper',
       phases: [{ name: 'snap', dur: 0.16 }, { name: 'loose', dur: 0.06 }, { name: 'nock', dur: 0.28 }],
       hits: [{
-        shape: { kind: 'missile', bone: 'hand_L', aim: 'direct', projectile: { kind: 'arrow', speed: 50, gravity: 5.5, radius: 0.03, life: 3, pierce: 0 } },
+        shape: { kind: 'missile', bone: 'hand_L', aim: 'guided', projectile: { kind: 'arrow', speed: 50, gravity: 5.5, radius: 0.03, life: 3, pierce: 0 } },
         live: [['loose', 0], ['loose', 0]],
         damage: 20, poise: 16, reaction: 'flinch', push: 1,
       }],

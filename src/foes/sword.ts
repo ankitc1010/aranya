@@ -101,6 +101,11 @@ export default defineCategory({
       ),
     },
   ],
+  // The agile one: a quick, long sidestep, often. A second arrow inside its 2.5 s lands.
+  dodge: {
+    chance: 0.4, cooldown: 2.5, tell: 0.1, distance: 2.2, go: 0.22, recover: 0.25, way: 'across',
+    motion: need('dodge', 'flinches behind the shield, then a quick long sidestep across the attack, feet crossing, the sword kept up and pointed at the attacker; light on his feet', 'hurt'),
+  },
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.16 }], motion: need('flinch', 'upper body only: chest and head snap away from the blow behind the shield') },
     stagger: { phases: [{ name: 'hit', dur: 0.22 }, { name: 'recover', dur: 0.4 }], motion: need('stagger', 'directional stagger, a step back toward K_FALL by a third', 'hurt') },
