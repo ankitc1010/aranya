@@ -58,4 +58,27 @@ describe.skipIf(!present)('the aim settles while the legs run (P1)', () => {
       expect(m.settledDeg, `direction ${k * 45}`).toBeLessThan(3);
     }
   }, 120_000);
+
+  it('letting go of Aim while running eases the chest back, with no pose jump past the gate', async () => {
+    const glb = readFileSync(resolve(dir, 'rama.glb'));
+    const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), clearing.hero.clips);
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const rows: string[] = [];
+    for (let k = 0; k < 8; k += 1) {
+      const game = await createGame(open, parsed.value, parsed.warnings);
+      const latch = createLatch();
+      const a = (k * Math.PI) / 4;
+      latch.press('touch', 'aim');
+      latch.stick('touch', [Math.sin(a) * 0.9, Math.cos(a) * 0.9]);
+      let t = 0;
+      for (; t < 70; t += 1) game.tick(latch.frame(t));
+      game.probe.reset();
+      latch.release('touch', 'aim');
+      for (; t < 130; t += 1) game.tick(latch.frame(t));
+      const j = game.probe.read().poseJumpDeg;
+      rows.push(`${k * 45}deg: worst ratio ${j.worstRatio.toFixed(2)} (${j.worst?.joint} ${j.worst?.from} -> ${j.worst?.to})`);
+      expect(j.worstRatio, `direction ${k * 45}`).toBeLessThanOrEqual(1.5);
+    }
+    console.log(rows.join('\n'));
+  }, 120_000);
 });

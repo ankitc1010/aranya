@@ -34,6 +34,9 @@ export interface LookState {
   aimVel: number;
   /** The body's facing last tick: an aimed turn is carried across the body's own turning, so the bow holds still in the world. */
   facing: number;
+  /** The bow's axis last measured while aiming: when the aim ends it fades out with the aim's weight, never at once. */
+  axisYaw: number;
+  axisPitch: number;
   readonly joints: readonly Joint[];
   /** The bow hand and the string hand, when the rig names them: the bow's axis runs from the second to the first. */
   readonly hands: readonly [Joint, Joint] | null;
@@ -60,7 +63,7 @@ export const lookJoints = (rig: Rig): readonly Joint[] => [rig.spine[rig.spine.l
 
 export function createLook(rig: Rig): LookState {
   const l = rig.roles.hand_L, r = rig.roles.hand_R;
-  return { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0, weight: 1, weightVel: 0, aim: 0, aimVel: 0, facing: 0, joints: lookJoints(rig), hands: l !== undefined && r !== undefined ? [l, r] : null };
+  return { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0, weight: 1, weightVel: 0, aim: 0, aimVel: 0, facing: 0, axisYaw: 0, axisPitch: 0, joints: lookJoints(rig), hands: l !== undefined && r !== undefined ? [l, r] : null };
 }
 
 /**
@@ -85,7 +88,7 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   const halflife = t.halflife + (AIM.halflife - t.halflife) * k;
   // The heading of what is being pitched, in character space: the bow's axis while aiming, his forward otherwise; and
   // that axis's own yaw and pitch, which the turn takes off.
-  let heading = 0, offYaw = 0, offPitch = 0;
+  let heading = 0;
   const maxYaw = t.maxYaw + (AIM.maxYaw - t.maxYaw) * k;
   const pitchLo = t.pitch[0] + (AIM.pitch[0] - t.pitch[0]) * k, pitchHi = t.pitch[1] + (AIM.pitch[1] - t.pitch[1]) * k;
   if (aiming) {
@@ -108,9 +111,8 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
     // legs, the lean or the clip do to it this tick is answered this tick.
     yawGoal = Math.atan2(x, z);
     pitchGoal = Math.atan2(y, Math.hypot(x, z));
-    heading = axisYaw;
-    offYaw = axisYaw;
-    offPitch = axisPitch;
+    s.axisYaw = axisYaw;
+    s.axisPitch = axisPitch;
   } else if (d.look) {
     const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
     const wx = d.look[0] - d.root.pos[0], wz = d.look[2] - d.root.pos[2];
@@ -128,8 +130,9 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   }
   [s.yaw, s.yawVel] = spring(s.yaw, s.yawVel, yawGoal, halflife, dt);
   [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, halflife, dt);
-  const yaw = Math.max(-maxYaw, Math.min(maxYaw, wrapAngle(s.yaw - k * offYaw)));
-  const pitch = Math.max(pitchLo, Math.min(pitchHi, s.pitch - k * offPitch));
+  heading = s.axisYaw;
+  const yaw = Math.max(-maxYaw, Math.min(maxYaw, wrapAngle(s.yaw - k * s.axisYaw)));
+  const pitch = Math.max(pitchLo, Math.min(pitchHi, s.pitch - k * s.axisPitch));
   [s.weight, s.weightVel] = spring(s.weight, s.weightVel, weightGoal, t.weightHalflife, dt);
 
   // Pitch up is a turn about the right of whatever is pitched (his right, -X, when it faces forward), then the yaw,
