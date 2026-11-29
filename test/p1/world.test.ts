@@ -105,8 +105,12 @@ describe('combat world (P1)', () => {
     // Ram's quick-draw at a dummy 12 m off: the arrow lands after the shot's nock ends, so no miss is logged.
     const shot = play(await createGame(gym([[0, 12]]), character(), []), 60, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
     expect([count(shot, 'miss', 1), count(shot, 'hit', 1)]).toEqual([0, 1]);
+    // A dummy 27 degrees off the view is still the nearest he can see, so the arrow flies to it; one behind him is not
+    // in sight, so the arrow flies along the view and misses.
     const wide = play(await createGame(gym([[6, 12]]), character(), []), 240, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
-    expect([count(wide, 'miss', 1), count(wide, 'hit', 1)]).toEqual([1, 0]);
+    expect([count(wide, 'miss', 1), count(wide, 'hit', 1)]).toEqual([0, 1]);
+    const behind = play(await createGame(gym([[0, -12]]), character(), []), 240, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
+    expect([count(behind, 'miss', 1), count(behind, 'hit', 1)]).toEqual([1, 0]);
   });
 
   it('gives identical frames for the same inputs, and a quick-draw kills a dummy with an arrow', async () => {

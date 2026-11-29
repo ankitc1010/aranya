@@ -57,7 +57,7 @@ describe('perceive', () => {
   });
 
   it('an arrow passing close reveals the archer who loosed it, and is a threat while it will arrive within the reaction time', () => {
-    const arrow = (z: number): Projectile => ({ id: 9, owner: HERO, faction: 'ayodhya', spec: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.04, life: 2, pierce: 0 }, hit: { shape: { kind: 'line', length: 0, width: 0, height: [0, 0] }, live: 'any', damage: 1, poise: 1, reaction: 'flinch', push: 0 }, part: 0, ref: { actor: HERO, move: 'release', instance: 4 }, pos: [0, 1.1, z], vel: [0, 0, 62], age: 0, struck: [] });
+    const arrow = (z: number): Projectile => ({ id: 9, owner: HERO, faction: 'ayodhya', spec: { kind: 'arrow', speed: 62, gravity: 5.5, radius: 0.04, life: 2, pierce: 0 }, hit: { shape: { kind: 'line', length: 0, width: 0, height: [0, 0] }, live: 'any', damage: 1, poise: 1, reaction: 'flinch', push: 0 }, part: 0, ref: { actor: HERO, move: 'release', instance: 4 }, pos: [0, 1.1, z], vel: [0, 0, 62], age: 0, struck: [], guide: null });
     const near = world([0, -30], { projectiles: [arrow(-3)] }).out.get(id(2))!;
     expect(heroIn(near)).toMatchObject({ visible: false, pos: [0, 0, -30] });
     expect(near.threats).toEqual([{ from: HERO, eta: expect.closeTo(3 / 62, 3), move: { actor: HERO, move: 'release', instance: 4 } }]);

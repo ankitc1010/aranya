@@ -36,8 +36,11 @@ export type HitShape =
   | { readonly kind: 'line'; readonly length: number; readonly width: number; readonly height: readonly [lo: number, hi: number] }
   /** A ring on the ground around a point ahead of the user: slams and stamps. `inner` > 0 leaves a safe centre. */
   | { readonly kind: 'ring'; readonly ahead: number; readonly inner: number; readonly outer: number; readonly height: number }
-  /** A projectile, spawned at the bone, aimed by `aim`. */
-  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob'; readonly count?: number; readonly spread?: Radians };
+  /**
+   * A projectile, spawned at the bone, aimed by `aim`: `guided` locks onto the user's target and flies an arc that
+   * ends on the zone of its hurtboxes nearest the aim point, wherever the target moves, unless the target dodges.
+   */
+  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob' | 'guided'; readonly count?: number; readonly spread?: Radians };
 
 /** What a landed hit does to the victim's body, before poise escalates it. */
 export type Reaction = 'flinch' | 'stagger' | 'knockdown' | 'launch' | 'grab';

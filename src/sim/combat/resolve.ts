@@ -38,6 +38,31 @@ export interface Projectile {
   readonly vel: Vec3;
   readonly age: Seconds;
   readonly struck: readonly ActorId[];
+  /** A guided arrow's flight; null for a ballistic one, and once a guided one has arrived. */
+  readonly guide: Guide | null;
+}
+
+/**
+ * A guided arrow's flight: a parabola under `drop` m/s² that ends on its goal at age `until`, solved again each tick so
+ * a goal that moves is still met. The goal is one zone of its target's hurtboxes until the target dodges (iframes break
+ * the lock); then it is a point beside where the target was, on the side away from the dodge. Past `until` the arrow
+ * flies free under its spec's gravity.
+ */
+export interface Guide {
+  readonly goal: { readonly kind: 'actor'; readonly actor: ActorId; readonly zone: HurtZone } | { readonly kind: 'point'; readonly at: Vec3 };
+  readonly until: Seconds;
+  readonly drop: number;
+}
+
+/** Where a projectile stopped this tick: in a body, by the bone of the hurtbox it met, or against the world. */
+export interface Impact {
+  readonly projectile: number;
+  readonly owner: ActorId;
+  readonly ref: MoveRef;
+  readonly at: Vec3;
+  /** The way it was flying, unit. */
+  readonly dir: Vec3;
+  readonly into: { readonly actor: ActorId; readonly bone: BoneRole } | null;
 }
 
 /** A landed hit. `dir` is the direction it travelled, unit; `part` is which of its move's hits landed. */
@@ -60,6 +85,7 @@ export interface Hit {
 export interface PlacedHurtbox {
   readonly actor: ActorId;
   readonly zone: HurtZone;
+  readonly bone: BoneRole;
   readonly a: Vec3;
   readonly b: Vec3;
   readonly radius: number;
@@ -90,6 +116,10 @@ export interface ResolveOut {
   readonly dodges: readonly { readonly by: MoveRef; readonly to: ActorId }[];
   /** A projectile that will land a lethal hit on the encounter's last demon within KILLCAM_LEAD. */
   readonly finishing: { readonly projectile: number; readonly victim: ActorId; readonly eta: Seconds } | null;
+  /** Every projectile that stopped this tick, in a body or against the world. */
+  readonly impacts: readonly Impact[];
+  /** Guided projectiles whose target dodged them this tick: the lock broke, and they fly past. */
+  readonly evaded: readonly { readonly by: MoveRef; readonly projectile: number; readonly to: ActorId }[];
 }
 
 export function resolve(i: ResolveIn): ResolveOut {
@@ -143,7 +173,7 @@ export function resolve(i: ResolveIn): ResolveOut {
       const ref: MoveRef = { ...live.ref, actor: a.id };
       const shape = live.hit.shape;
       if (shape.kind === 'missile') {
-        if (live.first) projectiles.push(...spawn(a, ref, live.hit, live.part, shape, i, byId));
+        if (live.first) projectiles.push(...spawn(a, ref, live.hit, live.part, shape, i, byId, boxes));
         continue;
       }
       for (const victim of hostiles(a)) {
@@ -160,34 +190,55 @@ export function resolve(i: ResolveIn): ResolveOut {
     }
   }
 
-  // Projectiles: gravity, then the first of a static or a hostile hurtbox along this tick's path.
+  // Projectiles: gravity or guidance, then the first of a static or a hostile hurtbox along this tick's path.
+  const impacts: Impact[] = [];
+  const evaded: { by: MoveRef; projectile: number; to: ActorId }[] = [];
   for (const p of [...i.projectiles, ...projectiles]) {
     const owner = byId.get(p.owner);
-    const [to, vel] = projectileStep(p, i.dt);
+    let guide = p.guide;
+    const struckBy = [...p.struck];
+    if (guide?.goal.kind === 'actor') {
+      const target = byId.get(guide.goal.actor);
+      const hurt = boxes.get(guide.goal.actor);
+      if (target === undefined || hurt === undefined) guide = null;
+      else if (target.act.invulnerable) {
+        guide = { ...guide, goal: { kind: 'point', at: missPoint(zoneMid(hurt, guide.goal.zone), p.vel, target.act.state.body?.dir ?? null) } };
+        evaded.push({ by: p.ref, projectile: p.id, to: target.id });
+        struckBy.push(target.id);
+      }
+    }
+    const goal = guide === null ? null : guide.goal.kind === 'actor' ? zoneMid(boxes.get(guide.goal.actor)!, guide.goal.zone) : guide.goal.at;
+    const [to, vel, arrived] = guide !== null && goal !== null ? guidedStep(p, goal, guide, i.dt) : [...projectileStep(p, i.dt), false] as const;
     const wall = i.space.sweep(p.pos, to, p.spec.radius) ?? Infinity;
-    const meets: { share: number; victim: Actor; zone: HurtZone; at: Vec3 }[] = [];
+    const meets: { share: number; victim: Actor; zone: HurtZone; bone: BoneRole; at: Vec3 }[] = [];
     for (const victim of i.actors) {
-      if (!(HOSTILE[p.faction] as readonly Faction[]).includes(victim.faction) || p.struck.includes(victim.id)) continue;
+      if (!(HOSTILE[p.faction] as readonly Faction[]).includes(victim.faction) || struckBy.includes(victim.id)) continue;
       const m = segmentTouch(p.pos, to, p.spec.radius, boxes.get(victim.id) ?? []);
       if (m !== null && m.share < wall) meets.push({ ...m, victim });
     }
     meets.sort((x, y) => x.share - y.share);
     let pierce = p.spec.pierce;
-    const struckBy = [...p.struck];
-    let stopped = wall <= 1;
+    let stopped: Impact | null = null;
     const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
     const dir: Vec3 = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
+    const stop = (at: Vec3, into: Impact['into']): Impact => ({ projectile: p.id, owner: p.owner, ref: p.ref, at, dir, into });
     for (const m of meets) {
       if (owner !== undefined && land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir)) {
         struckBy.push(m.victim.id);
         if (pierce-- <= 0) {
-          stopped = true;
+          stopped = stop(m.at, { actor: m.victim.id, bone: m.bone });
           break;
         }
+      } else if (guide?.goal.kind === 'actor' && guide.goal.actor === m.victim.id && vitals.get(m.victim.id)!.state.kind !== 'up') {
+        // Its target fell to another arrow first: it ends in the body it was flying at.
+        stopped = stop(m.at, { actor: m.victim.id, bone: m.bone });
+        break;
       }
     }
+    if (stopped === null && wall <= 1) stopped = stop(lerp3(p.pos, to, wall), null);
     const age = p.age + i.dt;
-    if (!stopped && age < p.spec.life) survivors.push({ ...p, pos: to, vel, age, struck: struckBy });
+    if (stopped !== null) impacts.push(stopped);
+    else if (age < p.spec.life) survivors.push({ ...p, pos: to, vel, age, struck: struckBy, guide: arrived ? null : guide });
   }
 
   // The last stand: a kill of the one who downed him, or any headshot of his, recovers him; time running out kills him.
@@ -208,7 +259,8 @@ export function resolve(i: ResolveIn): ResolveOut {
     }
   }
 
-  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors, i, byId, boxes, vitals) };
+  const old = new Set(i.projectiles.map((p) => p.id));
+  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded };
 }
 
 type Actor = ResolveIn['actors'][number];
@@ -221,6 +273,10 @@ const LAST_STAND: Seconds = FOCUS.lastStand.window * FOCUS.lastStand.world;
 const RECOVER = 0.35;
 /** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
+/** A guided arrow's arc rises this share of its flight's length over the straight line at its middle: 0.9 m over 30 m. */
+const LOFT = 0.03;
+/** A dodged arrow passes this far beside where its target was, on the side away from the dodge, and this far higher. */
+const MISS = { side: 0.75, up: 0.1 } as const;
 
 /** Damage after the zone and armour. The zone scales both damage and poise, so a headshot breaks poise 2.5 times as fast; armour scales only poise. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
@@ -242,11 +298,25 @@ export function projectileStep(p: Pick<Projectile, 'pos' | 'vel' | 'spec'>, dt: 
 
 type Missile = Extract<HitSpec['shape'], { kind: 'missile' }>;
 
-/** A missile's projectiles, from its bone toward the aim point, the target, its lead, or a lob onto it; fanned by `spread`. */
-function spawn(a: Actor, ref: MoveRef, hit: HitSpec, part: number, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>): Projectile[] {
+/**
+ * A missile's projectiles, from its bone toward the aim point, the target, its lead, or a lob onto it; fanned by
+ * `spread`. A guided one with a target locks onto the zone of the target's hurtboxes nearest the aim point and flies an
+ * arc that ends there; with no target it flies direct at the aim point.
+ */
+function spawn(a: Actor, ref: MoveRef, hit: HitSpec, part: number, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>, boxes: ReadonlyMap<ActorId, readonly PlacedHurtbox[]>): Projectile[] {
   const from = i.bone(a.id, shape.bone, [0, 0, 0], 'now');
   const spec = shape.projectile;
   const target = a.intent.target === null ? null : byId.get(a.intent.target) ?? null;
+  const hurt = target === null ? undefined : boxes.get(target.id);
+  if (shape.aim === 'guided' && target !== null && hurt !== undefined && hurt.length > 0) {
+    const zone = zoneNear(hurt, a.intent.aim);
+    const goal = zoneMid(hurt, zone);
+    const d = Math.hypot(goal[0] - from[0], goal[1] - from[1], goal[2] - from[2]);
+    const until = Math.max(d / spec.speed, i.dt);
+    const drop = (8 * LOFT * d) / (until * until);
+    const vel: Vec3 = [(goal[0] - from[0]) / until, (goal[1] - from[1]) / until + (drop * until) / 2, (goal[2] - from[2]) / until];
+    return [{ id: ref.instance * 8, owner: a.id, faction: a.faction, spec, hit, part, ref, pos: from, vel, age: 0, struck: [], guide: { goal: { kind: 'actor', actor: target.id, zone }, until, drop } }];
+  }
   const chestOf = (t: Actor): Vec3 => [t.body.pos[0], t.body.pos[1] + CHEST, t.body.pos[2]];
   let goal: Vec3 = a.intent.aim ?? (target !== null ? chestOf(target) : [from[0] + Math.sin(a.body.facing) * 30, from[1], from[2] + Math.cos(a.body.facing) * 30]);
   if (shape.aim === 'lead' && target !== null) {
@@ -272,7 +342,7 @@ function spawn(a: Actor, ref: MoveRef, hit: HitSpec, part: number, shape: Missil
     const y = count === 1 ? yaw : yaw - spread / 2 + (spread * k) / (count - 1);
     const c = Math.cos(pitch);
     const vel: Vec3 = [Math.sin(y) * c * spec.speed, Math.sin(pitch) * spec.speed, Math.cos(y) * c * spec.speed];
-    out.push({ id: ref.instance * 8 + k, owner: a.id, faction: a.faction, spec, hit, part, ref, pos: from, vel, age: 0, struck: [] });
+    out.push({ id: ref.instance * 8 + k, owner: a.id, faction: a.faction, spec, hit, part, ref, pos: from, vel, age: 0, struck: [], guide: null });
   }
   return out;
 }
@@ -341,18 +411,63 @@ function rootTouch(body: Body, shape: Exclude<HitSpec['shape'], { kind: 'blade' 
   }, boxes);
 }
 
-/** Where a sphere moving along a segment first meets a victim's hurtboxes, as a share of the segment, and the zone. */
-function segmentTouch(from: Vec3, to: Vec3, radius: number, boxes: readonly PlacedHurtbox[]): { share: number; zone: HurtZone; at: Vec3 } | null {
-  let best: { share: number; zone: HurtZone; at: Vec3 } | null = null;
+/** Where a sphere moving along a segment first meets a victim's hurtboxes, as a share of the segment, and the zone and bone. */
+function segmentTouch(from: Vec3, to: Vec3, radius: number, boxes: readonly PlacedHurtbox[]): { share: number; zone: HurtZone; bone: BoneRole; at: Vec3 } | null {
+  let best: { share: number; zone: HurtZone; bone: BoneRole; at: Vec3 } | null = null;
   for (const b of boxes) {
     const [d, at, share] = segSeg(from, to, b.a, b.b);
     if (d > radius + b.radius) continue;
-    if (best === null || share < best.share - 1e-3 || (Math.abs(share - best.share) <= 1e-3 && ZONE_ORDER.indexOf(b.zone) < ZONE_ORDER.indexOf(best.zone))) best = { share, zone: b.zone, at };
+    if (best === null || share < best.share - 1e-3 || (Math.abs(share - best.share) <= 1e-3 && ZONE_ORDER.indexOf(b.zone) < ZONE_ORDER.indexOf(best.zone))) best = { share, zone: b.zone, bone: b.bone, at };
   }
   return best;
 }
 
-/** Steps each hero projectile ahead through KILLCAM_LEAD against the last demon's hurtboxes as they stand now. */
+/** The zone of these hurtboxes whose largest box's middle is nearest `aim`: a head shot aims at the head. The torso without an aim. */
+function zoneNear(boxes: readonly PlacedHurtbox[], aim: Vec3 | null): HurtZone {
+  if (aim === null) return 'torso';
+  let best: { zone: HurtZone; d: number } = { zone: 'torso', d: Infinity };
+  for (const b of boxes) {
+    const m = zoneMid(boxes, b.zone);
+    const d = Math.hypot(m[0] - aim[0], m[1] - aim[1], m[2] - aim[2]);
+    if (d < best.d) best = { zone: b.zone, d };
+  }
+  return best.zone;
+}
+
+/** The middle of the largest of these hurtboxes in `zone`, else of the first box. */
+function zoneMid(boxes: readonly PlacedHurtbox[], zone: HurtZone): Vec3 {
+  let best: PlacedHurtbox | null = null;
+  for (const b of boxes) if (b.zone === zone && (best === null || b.radius > best.radius)) best = b;
+  const b = best ?? boxes[0]!;
+  return lerp3(b.a, b.b, 0.5);
+}
+
+/**
+ * One tick of a guided projectile: the parabola under `drop` from where it is to its goal, arriving at age `until`, and
+ * where that leaves it. `arrived` once this tick reaches the goal; it flies free after.
+ */
+function guidedStep(p: Pick<Projectile, 'pos' | 'vel' | 'spec' | 'age'>, goal: Vec3, g: Guide, dt: Seconds): readonly [Vec3, Vec3, boolean] {
+  const tau = g.until - p.age;
+  if (tau <= 1e-9) return [...projectileStep(p, dt), true];
+  const s = Math.min(dt, tau);
+  const v: Vec3 = [(goal[0] - p.pos[0]) / tau, (goal[1] - p.pos[1]) / tau + (g.drop * tau) / 2, (goal[2] - p.pos[2]) / tau];
+  const to: Vec3 = [p.pos[0] + v[0] * s, p.pos[1] + v[1] * s - (g.drop * s * s) / 2, p.pos[2] + v[2] * s];
+  return [to, [v[0], v[1] - g.drop * s, v[2]], tau <= dt + 1e-9];
+}
+
+/** Beside `at`, across the way the arrow flies, on the side away from the dodge's ground direction (either side without one). */
+function missPoint(at: Vec3, vel: Vec3, dodge: readonly [number, number] | null): Vec3 {
+  const l = Math.hypot(vel[0], vel[2]) || 1;
+  let sx = vel[2] / l, sz = -vel[0] / l;
+  if (dodge !== null && sx * dodge[0] + sz * dodge[1] > 0) [sx, sz] = [-sx, -sz];
+  return [at[0] + sx * MISS.side, at[1] + MISS.up, at[2] + sz * MISS.side];
+}
+
+/**
+ * Each projectile that was in the air before this tick, ahead through KILLCAM_LEAD: a guided one by its lock on the last
+ * demon (its target has had a tick to dodge it, and a dodge breaks the lock), a ballistic one stepped against his
+ * hurtboxes as they stand now.
+ */
 function finishing(ps: readonly Projectile[], i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>, boxes: ReadonlyMap<ActorId, readonly PlacedHurtbox[]>, vitals: ReadonlyMap<ActorId, Vitals>): ResolveOut['finishing'] {
   if (i.last === null) return null;
   const victim = byId.get(i.last);
@@ -363,6 +478,12 @@ function finishing(ps: readonly Projectile[], i: ResolveIn, byId: ReadonlyMap<Ac
   const STEP = KILLCAM_LEAD / 6;
   for (const p of ps) {
     if (!(HOSTILE[p.faction] as readonly Faction[]).includes(victim.faction) || p.struck.includes(i.last)) continue;
+    if (p.guide !== null) {
+      const g = p.guide;
+      const eta = g.until - p.age;
+      if (g.goal.kind === 'actor' && g.goal.actor === i.last && eta <= KILLCAM_LEAD && damageOf(p.hit, g.goal.zone, victim.act.armour).damage >= v.health && (best === null || eta < best.eta)) best = { projectile: p.id, victim: i.last, eta };
+      continue;
+    }
     let q: Pick<Projectile, 'pos' | 'vel' | 'spec'> = p;
     for (let k = 0; k < 6; k += 1) {
       const [to, vel] = projectileStep(q, STEP);
