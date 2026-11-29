@@ -2,7 +2,7 @@ import { wrapAngle } from '../math';
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { ActorId, HurtZone } from './actor';
 import type { ControlSettings, LookInput } from './controls';
-import { LOFT, type PlacedHurtbox } from './resolve';
+import { bowPoint, LOFT, type PlacedHurtbox } from './resolve';
 import type { CombatSpace } from './space';
 
 export interface AimView {
@@ -31,17 +31,17 @@ export interface AimTarget {
 
 /** Ram sees a hostile this far away. */
 export const SIGHT_RANGE = 60;
-/** The sight line is an arrow's arc swept this wide: wider than the arrow, for the bow hand it leaves from, up to this far off his bow point. */
-const SIGHT_WIDTH = 0.3;
+/** The sight line is the arrow's own arc swept this wide: the arrow, and the tick he moves between looking and loosing. */
+const SIGHT_WIDTH = 0.12;
 
 /**
  * The hostiles Ram can see, nearest to him first: each one with a torso hurtbox whose middle lies within SIGHT_RANGE
  * of him, wherever the camera looks, so a demon on his heels is the next arrow's even while he runs from it. He sees
- * one when an arrow could reach it: the arc a guided arrow flies from `from` (his bow) to its chest, swept
- * SIGHT_WIDTH wide, meets no wall, rock, tree or ground. Other actors do not block it. Ties go to the lower id, so the
- * order never depends on the roster's.
+ * one when an arrow could reach it: the arc a guided arrow flies from his bow point (`bowPoint` from his `feet`) to
+ * its chest, swept SIGHT_WIDTH wide, meets no wall, rock, tree or ground. Other actors do not block it. Ties go to the
+ * lower id, so the order never depends on the roster's.
  */
-export function aimTargets(view: AimView, from: Vec3, hurtboxes: readonly PlacedHurtbox[], space: Pick<CombatSpace, 'sweep'>): readonly AimTarget[] {
+export function aimTargets(view: AimView, feet: Vec3, hurtboxes: readonly PlacedHurtbox[], space: Pick<CombatSpace, 'sweep'>): readonly AimTarget[] {
   const byActor = new Map<ActorId, PlacedHurtbox[]>();
   for (const h of hurtboxes) {
     const list = byActor.get(h.actor);
@@ -54,9 +54,9 @@ export function aimTargets(view: AimView, from: Vec3, hurtboxes: readonly Placed
     if (torso === null) continue;
     const chest = mid(torso);
     const off = offsetTo(view, chest);
-    const dist = Math.hypot(chest[0] - from[0], chest[2] - from[2]);
+    const dist = Math.hypot(chest[0] - feet[0], chest[2] - feet[2]);
     if (dist > SIGHT_RANGE) continue;
-    if (!clearArc(from, chest, space)) continue;
+    if (!clearArc(bowPoint(feet, chest), chest, space)) continue;
     const head = biggest(boxes, 'head');
     out.push({ id: torso.actor, kind: 'actor', chest, head: head === null ? chest : mid(head), dist, off });
   }

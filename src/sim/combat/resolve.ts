@@ -275,6 +275,16 @@ const RECOVER = 0.35;
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
 /** A guided arrow's arc rises this share of its flight's length over the straight line at its middle: 0.9 m over 30 m. */
 export const LOFT = 0.03;
+/** A guided arrow leaves from the bow, this high above the archer's feet and this far toward its goal: where the bow hand is at the loose. */
+export const BOW = { height: 1.45, reach: 0.4 } as const;
+
+/** Where a guided arrow from an archer standing at `feet` toward `goal` leaves: what Ram's sight test sweeps from too. */
+export function bowPoint(feet: Vec3, goal: Vec3): Vec3 {
+  const dx = goal[0] - feet[0], dz = goal[2] - feet[2];
+  const l = Math.hypot(dx, dz);
+  const k = l > 1e-6 ? BOW.reach / l : 0;
+  return [feet[0] + dx * k, feet[1] + BOW.height, feet[2] + dz * k];
+}
 /**
  * A dodged arrow passes this far beside where its target was, on the side away from the dodge, and this far higher.
  * Broken close in, it aims wider, so its path from where it is still clears him by `side`, up to `widest`.
@@ -303,23 +313,24 @@ type Missile = Extract<HitSpec['shape'], { kind: 'missile' }>;
 
 /**
  * A missile's projectiles, from its bone toward the aim point, the target, its lead, or a lob onto it; fanned by
- * `spread`. A guided one with a target locks onto the zone of the target's hurtboxes nearest the aim point and flies an
- * arc that ends there; with no target it flies direct at the aim point.
+ * `spread`. A guided one with a target leaves from the bow point, locks onto the zone of the target's hurtboxes nearest
+ * the aim point and flies an arc that ends there; with no target it flies direct at the aim point from its bone.
  */
 function spawn(a: Actor, ref: MoveRef, hit: HitSpec, part: number, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>, boxes: ReadonlyMap<ActorId, readonly PlacedHurtbox[]>): Projectile[] {
-  const from = i.bone(a.id, shape.bone, [0, 0, 0], 'now');
   const spec = shape.projectile;
   const target = a.intent.target === null ? null : byId.get(a.intent.target) ?? null;
   const hurt = target === null ? undefined : boxes.get(target.id);
   if (shape.aim === 'guided' && target !== null && hurt !== undefined && hurt.length > 0) {
     const zone = zoneNear(hurt, a.intent.aim);
     const goal = zoneMid(hurt, zone);
+    const from = bowPoint(a.body.pos, goal);
     const d = Math.hypot(goal[0] - from[0], goal[1] - from[1], goal[2] - from[2]);
     const until = Math.max(d / spec.speed, i.dt);
     const drop = (8 * LOFT * d) / (until * until);
     const vel: Vec3 = [(goal[0] - from[0]) / until, (goal[1] - from[1]) / until + (drop * until) / 2, (goal[2] - from[2]) / until];
     return [{ id: ref.instance * 8, owner: a.id, faction: a.faction, spec, hit, part, ref, pos: from, vel, age: 0, struck: [], guide: { goal: { kind: 'actor', actor: target.id, zone }, until, drop } }];
   }
+  const from = i.bone(a.id, shape.bone, [0, 0, 0], 'now');
   const chestOf = (t: Actor): Vec3 => [t.body.pos[0], t.body.pos[1] + CHEST, t.body.pos[2]];
   let goal: Vec3 = a.intent.aim ?? (target !== null ? chestOf(target) : [from[0] + Math.sin(a.body.facing) * 30, from[1], from[2] + Math.cos(a.body.facing) * 30]);
   if (shape.aim === 'lead' && target !== null) {

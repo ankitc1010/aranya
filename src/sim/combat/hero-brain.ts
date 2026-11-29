@@ -4,6 +4,7 @@ import { CENTRED, MOVE, speedFor } from '../move';
 import type { ActorId, Brain, HeroBrainCtx, Intent } from './actor';
 import type { Hud } from './world';
 import { lookDelta } from './aim';
+import { BOW } from './resolve';
 import { leapable } from './hero-leap';
 import type ram from '../../heroes/ram-combat';
 
@@ -44,8 +45,6 @@ const RELATCH: Radians = (35 * Math.PI) / 180;
 const HIP_RANGE = 40;
 /** The crosshair ray meets the world this far when nothing is under it. */
 const AIM_RANGE = 60;
-/** Height above the feet the bow is held at. */
-const BOW = 1.45;
 /** A hostile this close turns Fire into the staff swing. */
 const STAFF_REACH = 2.2;
 /** With no hostile in sight, a look point within this angle of the view is what hip fire flies at. */
@@ -60,6 +59,8 @@ const SLIDE_KEEP = Math.cos(Math.PI / 3);
 const AIM_PITCH: Radians = 0;
 
 const UPPER_DRAWING = new Set<string>(['draw', 'release', 'quickDraw']);
+/** The upper moves that strike: while one runs, or is asked for, his upper body turns to the target. */
+const STRIKES = new Set<string>([...UPPER_DRAWING, 'staff', 'staff2']);
 
 export function createHeroBrain(): HeroBrain {
   let basis: Radians | null = null;
@@ -128,18 +129,20 @@ export function createHeroBrain(): HeroBrain {
         speed = 0;
       }
 
-      // Where the upper body points: at the target, its head while he draws; else along the crosshair ray when aiming,
-      // at a look point near the view, or level along the view.
+      // Where the upper body points: at the target while he strikes at it, its head while he draws; else along the
+      // crosshair ray when aiming, at a look point near the view, or level along the view. A body move that frees the
+      // upper track faces the aim, so a leap or a slide never turns him to a demon he is not shooting.
+      const striking = aiming || (upper !== null && STRIKES.has(upper)) || (want !== null && STRIKES.has(want));
       const props = ctx.targets.filter((t) => t.kind === 'prop');
       const hip = props.find((t) => Math.hypot(t.off[0], t.off[1]) <= HIP_CONE) ?? null;
       const under = view !== null ? props.find((t) => Math.hypot(t.off[0] - turn[0], t.off[1] - (aimPitch - ctx.view.pitch)) <= Math.atan2(PROP_REACH, t.dist)) ?? null : null;
-      const aim: Vec3 = demon !== null
+      const aim: Vec3 = demon !== null && striking
         ? aiming ? demon.head : demon.chest
         : aiming
           ? along(ctx.view.eye, yaw, aimPitch, under === null ? AIM_RANGE : Math.hypot(under.chest[0] - ctx.view.eye[0], under.chest[1] - ctx.view.eye[1], under.chest[2] - ctx.view.eye[2]))
           : hip !== null
             ? hip.chest
-            : [p[0] + Math.sin(yaw) * HIP_RANGE, p[1] + BOW, p[2] + Math.cos(yaw) * HIP_RANGE];
+            : [p[0] + Math.sin(yaw) * HIP_RANGE, p[1] + BOW.height, p[2] + Math.cos(yaw) * HIP_RANGE];
 
       look = {
         view,

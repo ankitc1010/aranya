@@ -423,8 +423,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const hostileBoxes = placeBoxes([...live.values()].filter((a) => a.spec.faction !== hero.faction && prior.vitals.get(a.spec.id)?.state.kind !== 'dead'));
       const aimView = { yaw: yawNow, pitch, eye, fovY: view.fovY };
       const heroAt = prior.bodies.get(hero.id)!.pos;
-      const bow: Vec3 = [heroAt[0], heroAt[1] + BOW_HEIGHT, heroAt[2]];
-      const targets = [...aimTargets(aimView, bow, hostileBoxes, physics), ...propTargets(aimView, bow, lookOffers, physics)];
+      const targets = [...aimTargets(aimView, heroAt, hostileBoxes, physics), ...propTargets(aimView, heroAt, lookOffers, physics)];
       const intents = new Map<ActorId, Intent<string>>();
       for (const [id, spec] of prior.roster) {
         const base: BrainCtx = {
@@ -658,8 +657,6 @@ function telegraphs(kit: ActorSpec['kit'], before: ActState<string>, after: ActS
   return out;
 }
 
-/** Ram's bow above his feet: where he sees his targets from. */
-const BOW_HEIGHT = 1.45;
 /** The capsule's radius as a share of the character's height: 0.30 m for Ram's 1.82 m. */
 const RADIUS_PER_HEIGHT = 0.165;
 /** Knockback speed per unit of a mechanic strike's power, m/s. */
@@ -716,7 +713,7 @@ function spinDown(a: Radians, v: number, halflife: Seconds, dt: Seconds): readon
 export const PROP_TARGET = 0 as ActorId;
 
 /** Mechanics' look points within their radius and in clear sight, as prop targets: the crosshair takes them when no hostile is in sight. */
-function propTargets(view: AimView, from: Vec3, offers: readonly { at: Vec3; radius: number }[], space: Physics): AimTarget[] {
+function propTargets(view: AimView, feet: Vec3, offers: readonly { at: Vec3; radius: number }[], space: Physics): AimTarget[] {
   const out: AimTarget[] = [];
   for (const o of offers) {
     const dist = Math.hypot(o.at[0] - view.eye[0], o.at[1] - view.eye[1], o.at[2] - view.eye[2]);
@@ -724,7 +721,7 @@ function propTargets(view: AimView, from: Vec3, offers: readonly { at: Vec3; rad
     // The look point sits inside its prop, so the ray may meet the prop itself just short of it.
     const blocked = space.ray(view.eye, o.at);
     if (dist > o.radius + 6 || Math.abs(off[0]) > Math.PI / 2 || (blocked !== null && blocked * dist < dist - 0.5)) continue;
-    out.push({ id: PROP_TARGET, kind: 'prop', chest: o.at, head: o.at, dist: Math.hypot(o.at[0] - from[0], o.at[2] - from[2]), off });
+    out.push({ id: PROP_TARGET, kind: 'prop', chest: o.at, head: o.at, dist: Math.hypot(o.at[0] - feet[0], o.at[2] - feet[2]), off });
   }
   return out;
 }

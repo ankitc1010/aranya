@@ -57,8 +57,8 @@ describe('lookDelta', () => {
 });
 
 const view: AimView = { yaw: 0, pitch: 0, eye: [0, 1.5, -3], fovY: 1 };
-/** Ram's bow, ahead of the eye: he sees his targets from here. */
-const bow: Vec3 = [0, 1.45, 0];
+/** Ram's feet, ahead of the eye: he sees his targets from his bow above them. */
+const feet: Vec3 = [0, 0, 0];
 const clear: CombatSpace = { sweep: () => null } as unknown as CombatSpace;
 const box = (actor: number, zone: PlacedHurtbox['zone'], a: Vec3, b: Vec3 = a, radius = 0.3): PlacedHurtbox => ({ actor: actor as ActorId, zone, bone: zone === 'head' ? 'head' : 'chest', a, b, radius });
 /** A wall across x from -1 to 1 at z = 6, as tall as anything: a segment crossing it there is blocked. */
@@ -73,7 +73,7 @@ const wall: CombatSpace = {
 describe('aimTargets: the next arrow is for the nearest hostile Ram can see', () => {
   it('gives each one its chest, its head, its ground distance from Ram, and its offset from the crosshair', () => {
     const boxes = [box(1, 'torso', [1, 1.2, 5], [1, 1.6, 5]), box(1, 'head', [1, 1.8, 5], [1, 2, 5], 0.12), box(1, 'limb', [1, 0.6, 5])];
-    const [t] = aimTargets(view, bow, boxes, clear);
+    const [t] = aimTargets(view, feet, boxes, clear);
     expect(t).toMatchObject({ id: 1, kind: 'actor', chest: [1, 1.4, 5], head: [1, 1.9, 5] });
     expect(t!.dist).toBeCloseTo(Math.hypot(1, 5), 9);
     expect(t!.off[0]).toBeCloseTo(Math.atan2(1, 8), 9);
@@ -81,30 +81,30 @@ describe('aimTargets: the next arrow is for the nearest hostile Ram can see', ()
 
   it('orders them by distance from Ram, nearest first, whatever the crosshair is on', () => {
     const boxes = [box(1, 'torso', [0, 1.4, 12]), box(2, 'torso', [6, 1.4, 4]), box(3, 'torso', [-2, 1.4, 9])];
-    expect(aimTargets(view, bow, boxes, clear).map((t) => t.id)).toEqual([2, 3, 1]);
+    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([2, 3, 1]);
   });
 
   it('skips a demon behind a wall, even the nearest, and takes the next one he can see', () => {
     const boxes = [box(1, 'torso', [0, 1.4, 8]), box(2, 'torso', [4, 1.4, 10]), box(3, 'torso', [0, 1.4, 4])];
-    expect(aimTargets(view, bow, boxes, wall).map((t) => t.id)).toEqual([3, 2]);
-    expect(aimTargets(view, bow, boxes.filter((b) => b.actor !== 3), wall).map((t) => t.id)).toEqual([2]);
+    expect(aimTargets(view, feet, boxes, wall).map((t) => t.id)).toEqual([3, 2]);
+    expect(aimTargets(view, feet, boxes.filter((b) => b.actor !== 3), wall).map((t) => t.id)).toEqual([2]);
   });
 
   it('sees all round him, a demon behind the camera too, out to SIGHT_RANGE', () => {
     const at = (a: number, d: number): Vec3 => [Math.sin(a) * d, 1.4, Math.cos(a) * d];
     const boxes = [box(1, 'torso', at(0.2, 6)), box(2, 'torso', at(2, 4)), box(3, 'torso', at(Math.PI, 3)), box(4, 'torso', at(0, SIGHT_RANGE + 1))];
-    expect(aimTargets(view, bow, boxes, clear).map((t) => t.id)).toEqual([3, 2, 1]);
+    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([3, 2, 1]);
   });
 
   it('breaks a tie of distance by the lower id, and uses the largest torso; without a head the chest stands in', () => {
     const boxes = [box(5, 'torso', [3, 1.4, 4]), box(4, 'torso', [-3, 1.4, 4], [-3, 1.4, 4], 0.1), box(4, 'torso', [-3, 1.2, 4], [-3, 1.6, 4], 0.4)];
-    const ts = aimTargets(view, bow, boxes, clear);
+    const ts = aimTargets(view, feet, boxes, clear);
     expect(ts.map((t) => t.id)).toEqual([4, 5]);
     expect(ts[0]!.chest).toEqual([-3, 1.4, 4]);
     expect(ts[0]!.head).toEqual(ts[0]!.chest);
   });
 
   it('skips an actor with no torso box', () => {
-    expect(aimTargets(view, bow, [box(1, 'head', [0, 1.5, 5])], clear)).toEqual([]);
+    expect(aimTargets(view, feet, [box(1, 'head', [0, 1.5, 5])], clear)).toEqual([]);
   });
 });
