@@ -11,7 +11,7 @@ FILM = [m.name for m in CA.hero_motions() + CA.archer_motions()]     # the clips
 IDLE = CA.idle(0)
 HANDS = ('grip', 'relax')
 DIRS = dict(f=0, fl=45, l=90, bl=135, b=180, br=-135, r=-90, fr=-45)  # degrees from forward toward Ram's left
-WALK, RUN, CROUCH_SPEED = 1.4, 3.0, 1.2
+WALK, RUN = 1.4, 3.0
 CROUCH = Pose(pel=(0, 5.8, -.5), pelr=(0, 20, 0), cher=(0, 10, 0), hedr=(0, -16, 0), lf=(1.3, .75, 1.6), rf=(-1.4, .75, -1.2), lkn=(.4, 0, 1), rkn=(-.4, 0, 1),
               lft=(14, 0), rft=(-20, 0), lh=(2.6, 6.2, 3.0), rh=(-1.8, 6.4, 2.2), lhand='grip', rhand='relax')
 
@@ -49,15 +49,11 @@ def vel(deg, speed): a = math.radians(deg); return (speed * math.sin(a), speed *
 
 
 def locomotion(body):
-    stand = MV.context(body, CA.idle, 0., 3.0); low = [RT.soma_of(body, CROUCH)] * 4; out = []
+    stand = MV.context(body, CA.idle, 0., 3.0); out = []
     for tier, speed in (('walk', WALK), ('run', RUN)):
         for d, deg in DIRS.items():
             out.append(MV.loop_motion(f'strafe_{tier}_{d}', body, stand, vel(deg, speed), 0., HANDS,
                                       f'strafe at a {tier}, facing forward, from idle: MotionBricks steered by root-only targets'))
-    for d, deg in DIRS.items():
-        out.append(MV.loop_motion(f'crouch_{d}', body, low, vel(deg, CROUCH_SPEED), 0., HANDS, stance=CROUCH,
-                                  note='crouch walk, facing forward: every target carries the authored crouch body along the velocity'))
-    out.append(MV.loop_motion('crouch_idle', body, low, (0., 0.), 0., HANDS, stance=CROUCH, note='crouched and still, breathing: the authored crouch held as the target'))
     return out
 
 
@@ -146,11 +142,6 @@ def oneshots(body):
     out.append(leap(body))
     S('jump', (run_at, .15, lambda s: RUN_V), [(JUMP_AIR, (0., 1.7), .6), (LAND, (0., 1.4), .6)], dict(up=.1, fall=('step', 0), land=('step', 1)),
       lift=True, plant=False, trim=.1, note='running jump: MotionBricks up to the authored tuck (JUMP_AIR) and down to the LAND crouch; the rise is lifted out')
-    S('cover_enter', (run_at, .1, lambda s: RUN_V), [(CROUCH, (0., 1.1), .6)], {'in': 0.}, trim=.1, note='from a run into the low-cover crouch, MotionBricks')
-    S('cover_leave', (lambda s: CROUCH, 0.), [(run_at(.1), (0., 1.4), .6)], dict(out=0.), note='from the cover crouch pushing off into a run, MotionBricks')
-    S('cover_rise', (lambda s: CROUCH, 0.), [(IDLE, (0., .1), .6)], dict(rise=0., up=('step', 0)), note='from the cover crouch up to stand and shoot over: the peek over cover')
-    S('crouch_in', (lambda s: IDLE, 0.), [(CROUCH, (0., 0.), .6)], {}, note='standing still to the crouch, MotionBricks: the stance change while he is not moving')
-    S('crouch_out', (lambda s: CROUCH, 0.), [(IDLE, (0., 0.), .6)], {}, note='crouched still to standing, MotionBricks')
     for d in 'blr':
         R = RT.eul(dict(b=0, l=-90, r=90)[d], 0, 0); air = RT.turned(DIVE_AIR_B, R, np.zeros(3)); down = RT.turned(DOWN, R, np.zeros(3))
         rest = LAND.mix(air, .25); deg = DIRS[d]

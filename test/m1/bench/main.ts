@@ -16,7 +16,7 @@ const SCRIPT = seq(
   [1.2, { ...at(-90, 0), start: 'dive', toward: dirAt(rad(-90)) }], [0.6, at(0, 5.6)],
   [1, at(0, 6.5, { stance: 'sprint' })], [1.2, { ...at(0, 6.5), start: 'slide' }],
   [0.6, at(0, 5.6)], [0.9, { ...at(0, 5.6), start: 'jump' }], [0.6, at(0, 5.6)], [0.6, { ...at(0, 5.6), start: 'leap' }],
-  [1, at(45, 1, { stance: 'crouch' })], [0.6, { ...at(0, 0), start: 'hurt', toward: dirAt(Math.PI) }], [0.6, { ...at(0, 2.8), upper: 'staff' }],
+  [1, at(45, 1)], [0.6, { ...at(0, 0), start: 'hurt', toward: dirAt(Math.PI) }], [0.6, { ...at(0, 2.8), upper: 'staff' }],
 );
 
 interface Stats { readonly ticks: number; readonly meanUs: number; readonly p50: number; readonly p95: number; readonly p99: number; readonly max: number }
