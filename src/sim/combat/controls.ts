@@ -1,8 +1,8 @@
 import type { Vec2 } from '../math';
 
 /**
- * `slot` places the control in its column in the 60/40 layout as a share of the column (x from the game view's edge
- * outward, y from the top), with a size class; the layout rule turns it into rects of at least 44 px. The left-handed
+ * `slot` places the control in its column in the 60/40 layout as a share of the column inside its safe-area inset (x
+ * from the game view's edge outward, y from the top), so a notch never covers a control, with a size class; the layout rule turns it into rects of at least 44 px. The left-handed
  * mirror swaps the columns and flips x, and nothing else changes.
  */
 export const COMBAT_BUTTONS = {
