@@ -49,7 +49,7 @@ export default play({
           yield* s.wait(0.6);
         });
         s.bark(s.hero.id === 'rama' ? 'laxman.alert' : 'rama.concern', 'Broken trees. Feathers. Something fought here.', { seconds: 4 });
-        yield* s.reach('wing', 'Follow the broken trees and the feathers');
+        yield* s.reach('wing', 'Follow the broken trees and the feathers', { within: 4.5 });
       },
     },
 
@@ -82,7 +82,7 @@ export default play({
           s.music('lament', { fade: 2 });
         });
         s.objective({ text: 'Kneel beside Jatayu', at: 'kneel' });
-        yield* s.reach('kneel', 'Kneel beside Jatayu', { within: 2.2 });
+        yield* s.reach('kneel', 'Kneel beside Jatayu', { within: 3.2 });
         s.objective(null);
         yield* s.scene(function* () {
           const kneeler = s.hero;
@@ -135,7 +135,7 @@ export default play({
         yield* s.cast.jatayu.act('lying', { loop: true });
         s.light('dusk', 2);
         s.objective({ text: 'Light the pyre', at: 'byPyre' });
-        yield* s.reach('byPyre', 'Light the pyre', { within: 2.5 });
+        yield* s.reach('byPyre', 'Light the pyre', { within: 3.5 });
         s.objective(null);
         const { ram, laxman } = brothers(s);
         yield* s.scene(function* () {

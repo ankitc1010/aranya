@@ -1,4 +1,4 @@
-import { play, type Hero, type PlayCtx, type Script, type Vec2, type Vec3 } from '../story/api';
+import { play, type Group, type Hero, type PlayCtx, type Script, type Task, type Vec2, type Vec3 } from '../story/api';
 import chase from '../world/chase/stage';
 import { along, CHASE_MARKS, SHIP_UP, type ChaseMark } from '../world/chase/lane';
 import { THORN_WALLS } from '../world/chase/stage';
@@ -45,6 +45,36 @@ function shipHolds(s: S, over: ChaseMark): void {
 }
 
 const passed = (s: S, z: number) => s.hero.pos()[2] > z;
+
+/**
+ * 'After the Pushpaka' to the next beat's start: done once he crosses the lane there, wherever across its width, so
+ * a player running the far side of the gully never has to find a point.
+ */
+function onward(s: S, mark: ChaseMark): Script {
+  return (function* () {
+    s.objective({ text: 'After the Pushpaka', at: mark });
+    yield* s.until(() => passed(s, s.at(mark)[2] - 1));
+    s.objective(null);
+  })();
+}
+
+/**
+ * For test/s4/play.mjs, which steers a thumb through the fights: the living demons' places, each tick, into the probe
+ * it defines before the page loads. Without the probe (the game) this does nothing.
+ */
+let watching: Task | null = null;
+function watchFoes(s: S, groups: readonly Group<ChaseMark>[]): void {
+  const probe = (globalThis as { __s4probe?: { foes?: readonly Vec3[] } }).__s4probe;
+  if (probe === undefined) return;
+  watching?.cancel();
+  watching = s.fork(function* (): Script {
+    for (;;) {
+      probe.foes = groups.flatMap((g) => g.members.filter((f) => f.alive()).map((f) => f.pos()));
+      if (probe.foes.length === 0) return;
+      yield* s.tick();
+    }
+  });
+}
 
 export default play({
   title: 'The chase',
@@ -132,7 +162,7 @@ export default play({
           yield* s.wait(1.2);
           s.bark('laxman.alert', 'Fire falls from the ship, brother. Keep moving!');
         });
-        yield* s.reach('brake', 'After the Pushpaka');
+        yield* onward(s, 'brake');
       },
     },
 
@@ -151,7 +181,7 @@ export default play({
         s.objective({ text: 'Cut through the thorns', at: 'thornsB' });
         yield* s.until(() => passed(s, second!.z + 2));
         s.objective(null);
-        yield* s.reach('hollow', 'After the Pushpaka');
+        yield* onward(s, 'hollow');
       },
     },
 
@@ -162,26 +192,24 @@ export default play({
         // The ship hangs over the fight; the squad was set here to hold them.
         shipHolds(s, 'overAmbush');
         s.bark('rama.resolve', 'They were set here to hold us. Through them, Laxman!');
-        s.objective('Fight through the ambush');
-        yield* s.waves([
-          {
-            name: 'the front', trigger: { kind: 'start' },
-            spawns: [
-              { category: sword, at: along(-3, -5) }, { category: sword, at: along(-1, 6), role: 'flank' },
-              { category: spear, at: along(2) }, { category: archer, at: along(5, -9) }, { category: archer, at: along(6, 8) },
-            ],
-          },
-          {
-            name: 'the flank', trigger: { kind: 'cleared', left: 2 },
-            spawns: [{ category: sword, at: along(-15, -7), role: 'flank' }, { category: sword, at: along(-14, 7), role: 'flank' }, { category: brute, at: along(5) }],
-          },
-          {
-            name: 'the rear guard', trigger: { kind: 'cleared', left: 1 },
-            spawns: [{ category: spear, at: along(6, -4) }, { category: spear, at: along(6.5, 4) }, { category: archer, at: along(9, 0) }, { category: brute, at: along(7) }],
-          },
+        // Three bands, each coming on as the one before thins: the front, men round both flanks, the rear guard.
+        const front = s.foes([
+          { category: sword, at: along(-3, -5) }, { category: sword, at: along(-1, 6), role: 'flank' },
+          { category: spear, at: along(2) }, { category: archer, at: along(5, -9) }, { category: archer, at: along(6, 8) },
         ]);
+        watchFoes(s, [front]);
+        s.objective({ text: 'Fight through the ambush', targets: front });
+        yield* s.until(() => front.alive() <= 2);
+        const flank = s.foes([{ category: sword, at: along(-15, -7), role: 'flank' }, { category: sword, at: along(-14, 7), role: 'flank' }, { category: brute, at: along(5) }]);
+        watchFoes(s, [front, flank]);
+        s.objective({ text: 'Fight through the ambush', targets: [...front.members, ...flank.members] });
+        yield* s.until(() => flank.alive() <= 1);
+        const rear = s.foes([{ category: spear, at: along(6, -4) }, { category: spear, at: along(6.5, 4) }, { category: archer, at: along(9, 0) }, { category: brute, at: along(7) }]);
+        watchFoes(s, [front, flank, rear]);
+        s.objective({ text: 'Fight through the ambush', targets: [...front.members, ...flank.members, ...rear.members] });
+        yield* s.all([front.defeated(), flank.defeated(), rear.defeated()]);
         s.objective(null);
-        yield* s.reach('bank', 'After the Pushpaka');
+        yield* onward(s, 'bank');
       },
     },
 
@@ -201,10 +229,11 @@ export default play({
           { category: sword, at: along(CHASE_MARKS.farBank[1] + 4, 2.4) },
           { category: spear, at: along(CHASE_MARKS.farBank[1] + 5, -3) },
         ]);
+        watchFoes(s, [guard]);
         s.objective({ text: 'They hold the far bank', targets: guard });
         yield* guard.defeated();
         s.objective(null);
-        yield* s.reach('rise', 'After the Pushpaka');
+        yield* onward(s, 'rise');
       },
     },
 
@@ -218,6 +247,7 @@ export default play({
           { category: archer, at: along(63, -3.4) },
           { category: archer, at: along(64, 3) },
         ]);
+        watchFoes(s, [bowmen]);
         yield* s.until(() => passed(s, wall.z - 9));
         s.objective({ text: 'Cut through the thorns', at: 'thornsC' });
         yield* s.until(() => passed(s, wall.z + 2));
@@ -229,10 +259,11 @@ export default play({
           { category: brute, at: 'lastFoes' },
           { category: sword, at: along(75, -4) },
         ]);
+        watchFoes(s, [last]);
         s.objective({ text: 'The last of them bar the way', targets: last });
         yield* last.defeated();
         s.objective(null);
-        yield* s.reach('ridgeFoot', 'After the Pushpaka');
+        yield* onward(s, 'ridgeFoot');
       },
     },
 
