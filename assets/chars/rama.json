@@ -4780,6 +4780,286 @@
     0.0015
    ],
    "rootDirDeg": -89.92
+  },
+  "draw": {
+   "seconds": 0.4667,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "from the bow at the side: the string hand takes an arrow from the quiver and nocks it as the bow comes up (raise), then push-pull to full draw at pitch 0, the chest turning to 55 degrees; ends on the aim sweep's pitch-0 pose",
+   "frames": 29,
+   "face": "determined",
+   "events": {
+    "raise": 0.0,
+    "pull": 0.1623,
+    "full": 0.4667
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "release": {
+   "seconds": 0.3333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "from full draw at pitch 0: the string snaps forward and the arrow leaves (loose), then the string hand goes back to the quiver and nocks the next arrow as the bow comes in to the chest (nock); ends on draw at 0.16 s, the start of its pull",
+   "frames": 21,
+   "face": "set",
+   "events": {
+    "loose": 0.0,
+    "nock": 0.0588,
+    "release": 0.0
+   },
+   "translatedBones": [
+    "hips",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "quick_draw": {
+   "seconds": 0.5,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a hip shot: the bow snaps up to waist height as the string hand brings an arrow from the quiver and pulls it short (snap), lets go (loose) and nocks the next arrow at the waist (nock); the arrow flies along +z at pitch 0",
+   "frames": 31,
+   "face": "fierce",
+   "events": {
+    "snap": 0.0,
+    "loose": 0.16,
+    "nock": 0.22,
+    "release": 0.16
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "staff": {
+   "seconds": 0.4667,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the bow swung as a staff, a flat backhand: the bow hand cocks across the chest (windup), sweeps it upright through the front and out to the left at shoulder height (active), and lowers it to the side (recover); the bow in the archer's fist from windup to recover",
+   "frames": 29,
+   "face": "fierce",
+   "events": {
+    "windup": 0.0,
+    "active": 0.0993,
+    "recover": 0.2184,
+    "hit": 0.0993
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "staff2": {
+   "seconds": 0.5333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the finisher: both hands take the bow like a staff low on the right (windup), swing it up through the front to overhead (active), and bring it down to the side (recover)",
+   "frames": 33,
+   "face": "shout",
+   "events": {
+    "windup": 0.0,
+    "active": 0.1185,
+    "recover": 0.237,
+    "hit": 0.1185
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.5333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "aim": {
+   "seconds": 0.4,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a pose sweep, not a timed clip: frame k is the full-draw aim at pitch -60 + 5k degrees; the film's archer turned onto a forward pelvis, the chest 55 degrees toward side-on",
+   "frames": 25,
+   "face": "fierce",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "aimPitchDeg": [
+    -60,
+    60
+   ]
   }
  },
  "material": {
@@ -4968,8 +5248,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 2543352,
-  "unpackedBytes": 6530208,
+  "glbBytes": 2635916,
+  "unpackedBytes": 6789936,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555874,
   "grid": [
