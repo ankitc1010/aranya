@@ -212,7 +212,9 @@ async function drive(L, gpu) {
   await stickOff();
   await sleep(500);
 
-  // 3. sprint lock
+  // 3. sprint lock, south, away from the ruin
+  await goto(0, -3, 1, false);
+  await stickOff();
   await push(0, 1.3);
   await sleep(1100);
   s = await state();
