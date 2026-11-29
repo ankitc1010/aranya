@@ -2,7 +2,7 @@ import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { MoveTuning } from '../move';
 import type { MotionNeed, MotionRequest } from '../anim/motion';
 import type { ActorId, Body, HurtboxDef, Intent, Senses, Vitals, VitalsDef } from './actor';
-import type { ProjectileSpec } from './resolve';
+import type { Hit, ProjectileSpec } from './resolve';
 import type { TokenKind } from './squad';
 
 /**
@@ -180,6 +180,10 @@ export interface ActCtx<M extends string> {
   readonly time: Seconds;
   /** Real ticks, for the input buffer. */
   readonly tick: number;
+  /** The body of `intent.target`, for tracking through a windup and a lunge toward it; null without a target. */
+  readonly target: { readonly pos: Vec3; readonly vel: Vec3 } | null;
+  /** The hits this actor landed last tick: the act step adds their victims to `Running.struck`, and resolve skips a victim already struck by that instance. */
+  readonly landed: readonly Hit[];
 }
 
 /**
