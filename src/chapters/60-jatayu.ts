@@ -1,4 +1,4 @@
-import { play, type Hero, type PlayCtx, type Vec3 } from '../story/api';
+import { play, type Hero, type PlayCtx, type Script, type Vec2, type Vec3 } from '../story/api';
 import clearing, { JATAYU_MARKS, PYRE, type JatayuMark } from '../world/jatayu/stage';
 import { WEATHER } from '../world/vow/rain';
 
@@ -8,10 +8,23 @@ const CAST = {
 
 type S = PlayCtx<JatayuMark, typeof CAST>;
 
+/** He lies where he fell (or on the pyre), breathing, from a tick after the beat begins. */
+function lie(s: S, on: Vec2 = JATAYU_MARKS.jatayu, height = 0): Script {
+  return (function* () {
+    yield* s.tick();
+    // The runtime stands a walking actor on the ground and lifts his model by its floor: the film's lying Jatayu
+    // has his floor FLOOR metres below him, so he is set down that far, held there as fliers are, in his lying loop.
+    s.cast.jatayu.place(on, 'wing');
+    yield* s.cast.jatayu.fly([[on[0], height + FLOOR, on[1]]], 0.1, { clip: 'lying', bank: false });
+  })();
+}
+
 const brothers = (s: S): { readonly ram: Hero<JatayuMark>; readonly laxman: Hero<JatayuMark> } =>
   s.hero.id === 'rama' ? { ram: s.hero, laxman: s.brother! } : { ram: s.brother!, laxman: s.hero };
 
 const [JX, JZ] = JATAYU_MARKS.jatayu;
+/** public/assets/cast/jatayu.json's floorM. */
+const FLOOR = -1.2;
 /** The top of the stacked wood, where he is laid. */
 const PYRE_TOP = 1.05;
 /** His head, about a metre off the ground at the north end of him, where close shots look. */
@@ -33,7 +46,7 @@ export default play({
       *run(s) {
         PYRE.state = 'none';
         WEATHER.rain = 0;
-        yield* s.cast.jatayu.act('lying', { loop: true });
+        yield* lie(s);
         const { ram, laxman } = brothers(s);
         yield* s.scene(function* () {
           s.sound('crickets');
@@ -61,19 +74,19 @@ export default play({
         WEATHER.rain = 0;
         const { ram, laxman } = brothers(s);
         const { jatayu } = s.cast;
-        yield* jatayu.act('lying', { loop: true });
+        yield* lie(s);
         yield* s.scene(function* () {
           // Something huge in the ash ahead, its wing spread on the ground. Ram comes on with the bow up.
           s.camera.cut({ eye: [JX + 5, 1.2, JZ + 5], at: [JATAYU_MARKS.wing[0], 1.2, JATAYU_MARKS.wing[1]], fov: 38 });
           s.music(null, { fade: 1 });
           s.sound('wings');
           yield* s.all([ram.walkTo('near', { face: 'jatayu' }), laxman.walkTo('nearL', { face: 'jatayu' })]);
-          s.camera.overShoulder(ram, HEAD, { side: 1, seconds: 1.2 });
+          s.camera.overShoulder(ram, jatayu, { side: 1, seconds: 1.2 });
           yield* ram.act('bow_draw');
           yield* ram.act('bow_aim', { hold: true });
           yield* s.say('rama.resolve', 'A rakshasa in a vulture’s shape, with blood on him. If he has fed on her, he dies here.');
           // His head comes up off the ground.
-          s.camera.dolly({ eye: [JX - 2.4, 0.7, JZ - 3.2], at: HEAD, fov: 34 }, 2.2);
+          s.camera.dolly({ eye: [JX - 4.2, 1.2, JZ - 4.6], at: HEAD, fov: 36 }, 2.2);
           yield* s.say('jatayu.speak', 'Do not kill me, child. Ravana has done it already.');
           s.camera.closeUp(ram, { side: 20, distance: 1.5, seconds: 0.01 });
           yield* ram.act('idle');
@@ -93,7 +106,7 @@ export default play({
           other.lookAt(HEAD);
           yield* kneeler.act('kneel', { hold: true });
           yield* s.wait(0.6);
-          s.camera.closeUp(jatayu, { side: 25, distance: 2.4, seconds: 1.5 });
+          s.camera.closeUp(jatayu, { side: 25, distance: 5, seconds: 1.5 });
           yield* s.say('jatayu.speak', 'Ravana took her. I flew at him, and he cut my wing. South, child of Raghu. South.');
           yield* s.film('jatayu', {
             // The second comes up over the shot's last second: her hand, and the watchers on the hill.
@@ -102,7 +115,7 @@ export default play({
           s.camera.twoShot(kneeler, jatayu, { side: -1, distance: 4.5, height: 1.1, seconds: 0.01 });
           yield* s.wait(0.8);
           yield* s.say('rama.grief', 'Where has he taken her, Jatayu? Where does he live?');
-          s.camera.dolly({ eye: [HEAD[0] - 1.2, 0.5, HEAD[2] - 1.6], at: HEAD, fov: 30 }, 6);
+          s.camera.dolly({ eye: [JX - 3.4, 0.9, JZ - 3.6], at: HEAD, fov: 32 }, 6);
           yield* s.say('jatayu.dying', 'He took her in the hour called Vinda. What is taken in that hour comes back to its owner. He did not know it.');
           yield* s.say('jatayu.dying', 'He is the son of Vishravas… brother to Kubera…');
           s.light('dusk', 8);
@@ -131,8 +144,7 @@ export default play({
         WEATHER.rain = 0;
         // He lies on the pyre now; they built it while the light went.
         PYRE.state = 'built';
-        s.cast.jatayu.place([JATAYU_MARKS.pyre[0], PYRE_TOP, JATAYU_MARKS.pyre[1]], 'byPyre');
-        yield* s.cast.jatayu.act('lying', { loop: true });
+        yield* lie(s, JATAYU_MARKS.pyre, PYRE_TOP);
         s.light('dusk', 2);
         s.objective({ text: 'Light the pyre', at: 'byPyre' });
         yield* s.reach('byPyre', 'Light the pyre', { within: 3.5 });

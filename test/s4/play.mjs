@@ -80,7 +80,7 @@ page.on((method, p) => {
     const where = (p.stackTrace?.callFrames ?? []).slice(0, 6).map((f) => `${f.functionName}@${f.url.split('/').pop()}:${f.lineNumber}`).join(' < ');
     problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description).join(' ')} [${where}]`);
   }
-  if (method === 'Runtime.consoleAPICalled' && p.type === 'log' && String(p.args[0]?.value ?? '').startsWith('[story]')) console.log(' ', p.args[0].value);
+  if (method === 'Runtime.consoleAPICalled' && p.type === 'log' && /^\[(story|s4)\]/.test(String(p.args[0]?.value ?? ''))) console.log(' ', p.args.map((a) => a.value ?? a.description).join(' '));
   if (method === 'Network.loadingFailed' && !p.canceled) problems.push(`request failed: ${p.errorText}`);
 });
 await page.send('Runtime.enable');
@@ -170,7 +170,9 @@ for (const chapter of chapters) {
     const a = p.route[near], b = p.route[Math.min(near + 1, p.route.length - 1)];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const t = Math.min(1, Math.max(0, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (len * len)) + 6 / len);
-    target = t >= 1 && near + 2 < p.route.length ? p.route[near + 2] : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    // A long lane is followed a few metres ahead along it; short legs (a clearing's places) are walked to one by one.
+    if (len < 8) target = Math.hypot(b[0] - x, b[1] - z) > 1.5 ? b : p.route[Math.min(near + 2, p.route.length - 1)];
+    else target = t >= 1 && near + 2 < p.route.length ? p.route[near + 2] : [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     // A fight: to the nearest demon, close enough for the lead's weapon, then face him and strike.
     const foes = (p.foes ?? []).filter((f) => Math.hypot(f[0] - x, f[2] - z) < 40);
     const foe = foes.sort((u, v) => Math.hypot(u[0] - x, u[2] - z) - Math.hypot(v[0] - x, v[2] - z))[0];
