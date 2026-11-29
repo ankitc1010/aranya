@@ -94,7 +94,7 @@ async function drive(L, gpu) {
   const metrics = () => page.js('__aranya.metrics()');
   const [sx, sy] = mid(L.hit.stick);
   const R = L.controls.stick.w / 2;
-  const look = L.look[0];
+  const [lookX, lookY] = [L.lookZone.x + 0.25 * L.lookZone.w, L.lookZone.y + 0.4 * L.lookZone.h];
   const checks = [];
   const numbers = {};
   const num = (name, value, gate = null) => {
@@ -128,8 +128,8 @@ async function drive(L, gpu) {
   const aimUp = () => f.release(3);
   const drag = async (frac, ms = 90) => {
     const dx = frac * H;
-    let x0 = look.x + look.w / 2 - dx / 2;
-    const y0 = look.y + look.h / 2;
+    const x0 = lookX - dx / 2;
+    const y0 = lookY;
     await f.press(2, x0, y0);
     const n = 6;
     for (let i = 1; i <= n; i += 1) { await f.move(2, x0 + (dx * i) / n, y0); await sleep(ms / n); }
@@ -202,7 +202,7 @@ async function drive(L, gpu) {
     return goto(x, z, last.tol ?? 0.7, last.stop ?? true);
   };
   const flick = async (frac) => {
-    const y0 = look.y + look.h / 2, x0 = look.x + look.w / 2 - (frac * H) / 2;
+    const y0 = lookY, x0 = lookX - (frac * H) / 2;
     await f.press(2, x0, y0);
     await f.move(2, x0 + frac * H, y0);
     await f.release(2);

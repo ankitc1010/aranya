@@ -160,7 +160,7 @@ describe('the camera', () => {
     expect(Math.abs(wrapAngle(yawAt(149) + Math.PI / 2))).toBeLessThan(deg(15));
   });
 
-  it('the shoulder lens sits the eye 0.45 m to the right on a 2.2 m arm, looking along the aim with no lag', () => {
+  it('the shoulder lens sits the eye its LENS shoulder to the right on its arm, looking along the aim with no lag', () => {
     const s = LENS.modes.shoulder;
     const aim = { yaw: deg(30), pitch: deg(-5) };
     const k = follow(30, () => ({ vel: [0, 0, 0], facing: 0 }), () => ({ look: aim }), open, [0, 0, 0], 0, s).at(-1)!;
@@ -180,5 +180,13 @@ describe('the camera', () => {
     const right = norm(cross(f, [0, 1, 0]));
     const d = sub(shoulder(k.hero), k.view.eye);
     expect(dot(d, right) / dot(d, f)).toBeLessThan(-0.08);
+  });
+
+  it.each([['follow', LENS.modes.follow], ['shoulder', LENS.modes.shoulder]] as const)('the %s lens puts his right shoulder left of the view’s centre line, clear of the crosshair', (_, shape) => {
+    const k = follow(60, () => ({ vel: [0, 0, 0], facing: 0 }), () => ({ look: { yaw: 0, pitch: CAMERA.pitch } }), open, [0, 0, 0], 0, shape).at(-1)!;
+    const f = norm(sub(k.view.target, k.view.eye));
+    const right = norm(cross(f, [0, 1, 0]));
+    const d = sub([0.25 * right[0] + k.hero.pos[0], k.hero.pos[1] + CAMERA.pivot * HEIGHT, 0.25 * right[2] + k.hero.pos[2]], k.view.eye);
+    expect(dot(d, right) / dot(d, f)).toBeLessThan(-0.05);
   });
 });
