@@ -1,6 +1,7 @@
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { InputFrame } from '../input';
 import type { Stance } from '../anim/motion';
+import type { AimTarget } from './aim';
 import type { Kit, MoveRef } from './moves';
 import type { ControlSettings } from './controls';
 import type { CoverId } from './cover';
@@ -144,6 +145,8 @@ export interface HeroBrainCtx extends BrainCtx {
   readonly input: InputFrame;
   readonly settings: ControlSettings;
   readonly view: { readonly yaw: Radians; readonly pitch: Radians; readonly eye: Vec3 };
+  /** The hostiles the crosshair can pull toward, from `aimTargets`. */
+  readonly targets: readonly AimTarget[];
 }
 
 export type Brain<M extends string = string> =

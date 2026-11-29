@@ -8,7 +8,7 @@ import type { CombatSpace } from './space';
 /**
  * Perception: the only writer of percepts. Each actor sees hostiles inside its cone and range with a clear ray from
  * eye to chest, hears shots and impacts inside its hearing radius, and remembers a lost hostile's last known place for
- * `memory` seconds. The hero perceives too, with a wide cone: his percept is the list aim assist and the lock-on read.
+ * `memory` seconds. It runs for demons only: the hero's percept is empty and his targets come from `aimTargets` (aim.ts), P1's.
  *
  * It reads last tick's bodies and this tick's nothing else, so it can run first and every brain sees one consistent
  * world. Rays are capped per tick (RAYS_PER_TICK), round-robin over pairs, because eight demons times one hero is

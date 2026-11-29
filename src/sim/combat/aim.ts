@@ -1,6 +1,8 @@
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
-import type { ActorId, HurtZone } from './actor';
+import type { ActorId, Faction, HurtZone } from './actor';
 import type { ControlSettings, LookInput } from './controls';
+import type { PlacedHurtbox } from './resolve';
+import type { CombatSpace } from './space';
 
 /**
  * Aim. The camera's yaw and pitch are the aim: the look drag turns them, aim assist bends the turn, and the hero's
@@ -21,7 +23,7 @@ export interface AimView {
   readonly fovY: Radians;
 }
 
-/** A hostile the hero perceives, reduced to what assist needs: its angular offset from the crosshair. */
+/** A hostile the crosshair can pull toward, reduced to what assist needs: its angular offset from the crosshair. */
 export interface AimTarget {
   readonly id: ActorId;
   /** Yaw and pitch from the crosshair to the target's centre (chest), radians, positive left and up. */
@@ -67,6 +69,15 @@ export function assistAim(delta: Vec2, targets: readonly AimTarget[], t: AssistT
   void targets;
   void t;
   void o;
+  throw new Error('not implemented: P1');
+}
+
+/** The hostiles the crosshair can pull toward: each placed torso and head hurtbox with a clear ray from the eye, as offsets from the crosshair. P1 computes it in the hero brain; perception is the demons' only. */
+export function aimTargets(view: AimView, hurtboxes: readonly PlacedHurtbox[], hero: Faction, space: CombatSpace): readonly AimTarget[] {
+  void view;
+  void hurtboxes;
+  void hero;
+  void space;
   throw new Error('not implemented: P1');
 }
 
