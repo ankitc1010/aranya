@@ -463,6 +463,11 @@ export function markTime(phases: readonly Phase[], m: Mark): Seconds {
   return startOf(phases, m[0]) + (p?.dur ?? 0) * m[1];
 }
 
+/** A window's start and end in move time. */
+export function windowSpan(phases: readonly Phase[], w: Window): readonly [Seconds, Seconds] {
+  return windowTimes(phases, w);
+}
+
 function windowTimes(phases: readonly Phase[], w: Window): readonly [Seconds, Seconds] {
   if (w === 'any') return [0, total(phases)];
   return [markTime(phases, w[0]), w[1] === 'end' ? total(phases) : markTime(phases, w[1])];

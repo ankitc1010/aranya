@@ -9,6 +9,7 @@ import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
 import { loadHero } from './hero';
+import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
 import { createSky, updateSky } from './sky';
@@ -125,6 +126,7 @@ export async function createRenderer(
   stage: StageDef,
   world: { readonly ground: Heightfield; readonly placements: readonly Placement[] },
   hero: { readonly glb: ArrayBuffer; readonly character: Character },
+  demons: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }> = new Map(),
 ): Promise<Renderer> {
   const light = parseFilmLight(lights, stage.light);
   const shared = toonShared(light);
@@ -174,6 +176,8 @@ export async function createRenderer(
   scene.add(flash);
 
   const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
+  // The demons, their projectiles and the arena's blocks, under the hero's film light: F1's view, on encounter stages.
+  const encounter = stage.encounter === undefined ? null : await createEncounterView(scene, demons, stage.arena ?? null, light);
   scene.add(heroView.root);
   for (const t of heroView.textures) extraTextures.add(t);
   const pose = createPose(hero.character.rig.names.length);
@@ -236,6 +240,7 @@ export async function createRenderer(
       heroView.root.updateMatrixWorld(true);
 
       poseProps(frames, alpha);
+      encounter?.draw(prev, cur, alpha);
 
       lerpVec3(prev.camera.eye, cur.camera.eye, alpha, eye);
       lerpVec3(prev.camera.target, cur.camera.target, alpha, target);

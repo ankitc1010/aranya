@@ -3,12 +3,13 @@ import type { InputFrame } from '../input';
 import { copyPose, createPose, forward, rotateVec, type Pose } from '../pose';
 import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic';
 import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals } from './actor';
-import { checkKit, initAct, stepAct, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
+import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
 import { buildCover, type CoverId, type CoverMap } from './cover';
 import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
-import { initEncounter, type EncounterDef, type EncounterState } from './encounter';
+import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
+import { stepFoes } from './foe-systems';
 import { projectileStep, resolve, type Hit, type PlacedHurtbox, type Projectile } from './resolve';
 import { initFocus, stepFocus, type FocusEvent, type FocusState } from './time';
 import type { LensState } from './lens';
@@ -202,7 +203,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
   const hero = setup.hero;
   const spawnAt: Vec3 = [setup.spawn.at[0], onGround(setup.spawn.at[0], setup.spawn.at[2]), setup.spawn.at[2]];
-  const heroLive = join(hero, spawnAt, setup.spawn.yaw);
+  let heroLive = join(hero, spawnAt, setup.spawn.yaw);
   const heroBody: Body = { pos: spawnAt, vel: [0, 0, 0], facing: setup.spawn.yaw, facingVel: 0, grounded: true, cover: null };
 
   // Mechanics' actors join after the hero, in stage order, with ids from 2.
@@ -223,6 +224,58 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   let strikes: Strike[] = [];
   let look: Vec3 | null = null;
   let lookOffers: readonly { at: Vec3; radius: number }[] = [];
+  let started: MoveRef[] = [];
+  let telegraphCues: CombatCue[] = [];
+  let lastDemon: ActorId | null = null;
+
+  /** The hero back at the encounter's checkpoint, or the spawn, at full health with the meter as it was. */
+  const respawn = (s: WorldState): WorldState => {
+    const cp = s.encounter?.checkpoint ?? null;
+    const at: Vec3 = cp === null ? spawnAt : [cp.at[0], onGround(cp.at[0], cp.at[1]), cp.at[1]];
+    const yaw = cp === null ? setup.spawn.yaw : cp.yaw;
+    physics.removeActor(hero.id);
+    live.delete(hero.id);
+    const a = join(hero, at, yaw);
+    heroLive = a;
+    const body: Body = { pos: at, vel: [0, 0, 0], facing: yaw, facingVel: 0, grounded: true, cover: null };
+    return {
+      ...s,
+      bodies: new Map([...s.bodies, [hero.id, body]]),
+      vitals: new Map([...s.vitals, [hero.id, fullVitals(hero.kit)]]),
+      acts: new Map([...s.acts, [hero.id, { ...initAct<string>(), nextInstance: s.acts.get(hero.id)!.nextInstance }]]),
+      incoming: new Map([...s.incoming].filter(([id]) => id !== hero.id)),
+      lens: initLens(body, a.ch.height),
+    };
+  };
+
+  /** Spawned actors join every table on this tick; despawned ones leave physics and every table. */
+  const admit = (s: WorldState, spawn: readonly Spawn[], despawn: readonly ActorId[]): WorldState => {
+    if (spawn.length === 0 && despawn.length === 0) return s;
+    const gone = new Set(despawn);
+    for (const id of gone) {
+      physics.removeActor(id);
+      live.delete(id);
+    }
+    const keep = <V>(m: ReadonlyMap<ActorId, V>) => new Map([...m].filter(([id]) => !gone.has(id)));
+    const roster = keep(s.roster), bodies = keep(s.bodies), vitals = keep(s.vitals), acts = keep(s.acts), percepts = keep(s.percepts), orders = keep(s.orders), intents = keep(s.intents), incoming = keep(s.incoming);
+    for (const sp of spawn) {
+      const at: Vec3 = [sp.at[0], onGround(sp.at[0], sp.at[1]), sp.at[1]];
+      const a = join(sp.spec, at, sp.yaw);
+      roster.set(sp.spec.id, sp.spec);
+      bodies.set(sp.spec.id, bodyAt(a));
+      vitals.set(sp.spec.id, fullVitals(sp.spec.kit));
+      acts.set(sp.spec.id, { ...initAct<string>(), nextInstance: instanceBase(sp.spec.id) });
+      percepts.set(sp.spec.id, NO_PERCEPT);
+      orders.set(sp.spec.id, sp.role === null ? NO_ORDERS : { ...NO_ORDERS, role: sp.role });
+    }
+    return { ...s, roster, bodies, vitals, acts, percepts, orders, intents, incoming, projectiles: s.projectiles.filter((p) => !gone.has(p.owner)) };
+  };
+
+  /** Without an encounter, the kill cam watches the last hostile standing, as a gym's last training target. */
+  const lastStanding = (s: WorldState): ActorId | null => {
+    const up = [...s.roster.values()].filter((spec) => spec.faction !== hero.faction && s.vitals.get(spec.id)?.state.kind !== 'dead');
+    return up.length === 1 ? up[0]!.id : null;
+  };
   let landed: Hit[] = [];
 
   const everyone: [ActorSpec, Body][] = [[hero, heroBody], ...placed.map(([spec, a]): [ActorSpec, Body] => [spec, bodyAt(a)])];
@@ -267,10 +320,28 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const tick = n++;
       const realDt = DT;
       const events: WorldEvent[] = [];
-      const prior = state;
-
-      // 0-2 encounter, perceive, direct: demon code, only with an encounter.
-      const foes = [...prior.roster.keys()].filter((id) => id !== hero.id);
+      // 0-2 encounter, perceive, direct: demon code, only with an encounter (F1's stepFoes). Before them, a hero dead
+      // for RESPAWN comes back at the checkpoint, or the spawn, and the encounter rewinds to it.
+      const heroV = state.vitals.get(hero.id)!;
+      const heroDied = heroV.state.kind === 'dead' && time - heroV.state.at >= RESPAWN;
+      let prior = heroDied ? respawn(state) : state;
+      if (setup.encounter !== null && prior.encounter !== null) {
+        const fo = stepFoes({
+          time, tick, hero: hero.id,
+          actors: [...prior.roster.values()].map((spec) => {
+            const stance = prior.intents.get(spec.id)?.move.stance ?? 'stand';
+            return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height * (stance === 'crouch' ? CROUCH_HEIGHT : 1), stance };
+          }),
+          projectiles: prior.projectiles, started, cover, space: physics, percepts: prior.percepts, squad: prior.squad,
+          encounter: { def: setup.encounter, state: prior.encounter }, heroDied,
+        });
+        events.push(...fo.events);
+        prior = { ...prior, percepts: fo.percepts, orders: new Map([...prior.orders, ...fo.orders]), squad: fo.squad, encounter: fo.encounter?.state ?? prior.encounter };
+        if (fo.encounter !== null) {
+          lastDemon = fo.encounter.last;
+          prior = admit(prior, fo.encounter.spawn, fo.encounter.despawn);
+        }
+      } else lastDemon = lastStanding(prior);
       const percepts = prior.percepts;
       const orders = prior.orders;
 
@@ -355,10 +426,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       }
 
       // 8 resolve, then the mechanics.
-      const vitalsNow = state.vitals;
+      const vitalsNow = prior.vitals;
       const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: spec.kit, intent: intents.get(spec.id)! }));
       const r = resolve({
-        time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: null,
+        time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: lastDemon,
         bone: (id, role, local, when) => {
           const a = live.get(id)!;
           return place(a, a.ch.rig.roles[role]!, local, when === 'now' ? a.model : a.lastModel, when === 'now' ? a.root : a.lastRoot);
@@ -372,12 +443,23 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         incoming.set(h.to, list);
         events.push({ kind: 'hit', hit: h });
         const v = r.vitals.get(h.to)!;
-        if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: false });
+        if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: h.to === lastDemon });
         if (v.state.kind === 'lastStand' && prior.vitals.get(h.to)!.state.kind === 'up') events.push({ kind: 'heroDown', by: h.by.actor });
       }
       for (const d of r.dodges) events.push({ kind: 'perfectDodge', actor: d.to });
+      started = [];
       for (const [id, out] of acts) {
-        for (const e of out.events) if (e.kind === 'started' && (state.roster.get(id)!.kit.moves[e.ref.move]?.hits?.length ?? 0) > 0) events.push({ kind: 'attack', actor: id, move: e.ref.move, instance: e.ref.instance });
+        const kit = prior.roster.get(id)!.kit;
+        for (const e of out.events) {
+          if (e.kind !== 'started' || (kit.moves[e.ref.move]?.hits?.length ?? 0) === 0) continue;
+          events.push({ kind: 'attack', actor: id, move: e.ref.move, instance: e.ref.instance });
+          started.push(e.ref);
+        }
+        for (const t of telegraphs(kit, prior.acts.get(id)!, out.state)) {
+          events.push({ kind: 'telegraph', actor: id, move: t.move, cue: t.cue });
+          const b = bodies.get(id)!;
+          telegraphCues.push({ kind: 'telegraph', actor: id, cue: t.cue, at: [b.pos[0], b.pos[1] + live.get(id)!.ch.height, b.pos[2]] });
+        }
       }
 
       const heroBodyNow = bodies.get(hero.id)!, heroOut = acts.get(hero.id)!;
@@ -393,7 +475,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         const at: Vec3 = [heroBodyNow.pos[0], heroBodyNow.pos[1] + 1, heroBodyNow.pos[2]];
         struckProps.push(...physics.propsInArc(at, heroBodyNow.facing, l.hit.shape.radius, l.hit.shape.angle));
       }
-      const cues: (Cue | CombatCue)[] = [];
+      const cues: (Cue | CombatCue)[] = [...telegraphCues];
+      telegraphCues = [];
       for (const e of heroOut.events) cues.push(...heroCues(e, hero.kit));
       if (incoming.has(hero.id) || (incomingOf(hero.id).length > 0 && heroOut.state.body?.move !== prior.acts.get(hero.id)!.body?.move && !heroOut.invulnerable)) cues.push(...HURT);
       const aimed: Strike[] = [];
@@ -442,11 +525,35 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const a = heroLive.anim.sample;
       const lastVel = prior.bodies.get(hero.id)!.vel;
       probe.record({ input, wish: intents.get(hero.id)!.move.dir, ...probeFacts(heroOut, prior.acts.get(hero.id)!, hero.kit, intents.get(hero.id)!), vel: heroBodyNow.vel, lastVel, anim: a });
-      void foes;
       void lastActs;
     },
   };
   return world;
+}
+
+/** World seconds a dead hero lies before he comes back at the checkpoint. */
+const RESPAWN: Seconds = 2.5;
+/** A crouched capsule's height, as a share of the standing one, for sight. */
+const CROUCH_HEIGHT = 0.65;
+
+/**
+ * The telegraphs whose moment this tick crossed: each fires `lead` seconds before its move's first hit goes live, so
+ * the cue shows as the windup reads, on the tick that moment falls in at any time scale.
+ */
+function telegraphs(kit: ActorSpec['kit'], before: ActState<string>, after: ActState<string>): { move: string; cue: TelegraphCue }[] {
+  const out: { move: string; cue: TelegraphCue }[] = [];
+  for (const track of ['body', 'upper'] as const) {
+    const r = after[track];
+    if (r === null) continue;
+    const d = kit.moves[r.move];
+    if (d?.telegraph === undefined) continue;
+    const first = Math.min(...(d.hits ?? []).map((h) => windowSpan(d.phases, h.live)[0]));
+    const at = Math.max(0, (Number.isFinite(first) ? first : 0) - d.telegraph.lead);
+    const was = before[track];
+    const t0 = was !== null && was.instance === r.instance ? was.t : -Infinity;
+    if (at > t0 + 1e-9 && at <= r.t + 1e-9) out.push({ move: r.move, cue: d.telegraph.cue });
+  }
+  return out;
 }
 
 /** The capsule's radius as a share of the character's height: 0.30 m for Ram's 1.82 m. */
