@@ -160,8 +160,8 @@ async function drive(L, gpu) {
   // A hero at rest turns nowhere, so every heading is set by running into it: approach along the line you want to face.
   const goto = async (x, z, tol = 0.8, stop = true, ms = 20000) => {
     const t0 = Date.now();
-    await push(0, 0.8);
-    let slow = false, watch = null;
+    await push(0, 0.3);
+    let slow = false, watch = null, turning = true;
     for (;;) {
       const s = await state();
       const dx = x - s.pos[0], dz = z - s.pos[2];
@@ -176,8 +176,9 @@ async function drive(L, gpu) {
       if (!watch || Math.hypot(s.pos[0] - watch.x, s.pos[2] - watch.z) > 0.4) watch = { x: s.pos[0], z: s.pos[2], at: Date.now() };
       else if (Date.now() - watch.at > 1500) { await push(180, 0.8); await sleep(700); await push(0, 0.8); watch = null; continue; }
       if (s.action === 'cover' || s.action === 'coverEnter') { await push(180, 0.8); await sleep(600); await push(0, 0.8); continue; }
-      if (stop && !slow && d < 2.5) { slow = true; await push(0, 0.35); }
+      if (stop && !slow && !turning && d < 2.5) { slow = true; await push(0, 0.35); }
       const err = wrap(Math.atan2(dx, dz) - s.yaw);
+      if (turning && Math.abs(err) < 0.3) { turning = false; await push(0, 0.8); }
       if (Math.abs(err) > 0.12) { await drag(clamp((-err / HIP_RAD_PER_H) * 0.9, -0.3, 0.3), 50); await sleep(120); }
       else await sleep(40);
     }
