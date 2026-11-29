@@ -96,10 +96,10 @@ export default defineCategory({
   ],
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.17 }], motion: need('flinch', 'upper body only: chest and head snap away from the blow behind the shield') },
-    stagger: { phases: [{ name: 'hit', dur: 0.24 }, { name: 'recover', dur: 0.45 }], motion: need('stagger', 'directional stagger, a step back toward K_FALL by a third, the shield thrown wide', 'flinch') },
-    knockdown: { phases: [{ name: 'fall', dur: 0.55 }, { name: 'ground', dur: 0.9 }, { name: 'rise', dur: 0.7 }], motion: need('knockdown', 'falls away from the blow through K_FALL into K_DOWN and rises on the spear') },
-    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 0.9 }, { name: 'rise', dur: 0.7 }], motion: need('launch', 'thrown off his feet in K_FALL, lands in K_DOWN, rises on the spear', 'knockdown') },
-    grab: { phases: [{ name: 'held', dur: 0.55 }], motion: need('grabbed', 'seized: shoves free with the shield', 'stagger') },
+    stagger: { phases: [{ name: 'hit', dur: 0.24 }, { name: 'recover', dur: 0.45 }], motion: need('stagger', 'directional stagger, a step back toward K_FALL by a third, the shield thrown wide', 'hurt') },
+    knockdown: { phases: [{ name: 'fall', dur: 0.55 }, { name: 'ground', dur: 0.9 }, { name: 'rise', dur: 0.7 }], motion: need('knockdown', 'falls away from the blow through K_FALL into K_DOWN and rises on the spear', 'fall') },
+    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 0.9 }, { name: 'rise', dur: 0.7 }], motion: need('launch', 'thrown off his feet in K_FALL, lands in K_DOWN, rises on the spear', 'fall') },
+    grab: { phases: [{ name: 'held', dur: 0.55 }], motion: need('grabbed', 'seized: shoves free with the shield', 'hurt') },
   },
-  death: { phases: [{ name: 'fall', dur: 1.3 }, { name: 'dead', dur: 0 }], motion: need('death', 'sags onto the spear, then topples sideways into K_DOWN', 'knockdown') },
+  death: { phases: [{ name: 'fall', dur: 1.3 }, { name: 'dead', dur: 0 }], motion: need('death', 'sags onto the spear, then topples sideways into K_DOWN', 'fall') },
 });
