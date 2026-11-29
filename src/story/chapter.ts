@@ -17,7 +17,7 @@ import type {
 import { createActor, finish, poseOf, startAct, startFly, startMove, stepActor, taskDone, yawTo, RUN, WALK, type ClipTable, type StoryActor } from './actors';
 import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, ease, type Director, type View } from './director';
 import { storyKit, NAMES, lineSeconds } from './kit';
-import { adjust, clear, NO_ADJUST, occludersOf, unblock, type Adjust, type Occluder } from './occlusion';
+import { ADJUSTS, adjust, blocked, clear, inside, NO_ADJUST, occludersOf, segmentHits, standClear, unblock, type Adjust, type Occluder } from './occlusion';
 import { createScheduler, type Script, type Step } from './script';
 import type { StoryAudio, StoryUi } from './ui';
 import type { CastPose, FxBurst } from '../render/story-cast';
@@ -159,7 +159,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         return Math.hypot(p[0] - a.pos[0], p[2] - a.pos[2]) <= within;
       },
       place(at, face) {
-        const p = where(at);
+        const p = Array.isArray(at) && at.length === 3 ? where(at) : standable(where(at));
         a.pos = p;
         a.task = null;
         a.airborne = false;
@@ -193,9 +193,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   }
   const lookTargets = new Map<StoryActor, Place | null>();
 
+  /** A place a figure is sent to, moved out of any trunk, hut or boulder it falls in. */
+  const standable = (p: Vec3): Vec3 => {
+    const [x, z] = standClear(occ, p[0], p[2]);
+    return x === p[0] && z === p[2] ? p : [x, ground(x, z), z];
+  };
+
   function moveStep(a: StoryActor, points: readonly Place[], o: MoveOpts<string> | undefined, run: boolean): Step<void> {
     const go = run || o?.run === true;
-    startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
+    startMove(a, points.map((p) => standable(where(p))), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
     const task = a.task;
     return started(() => a.task !== task || taskDone(a));
   }
@@ -350,9 +356,8 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
    */
   let occ: Occluder[] = [];
   let current: { framer: (t: number) => View; subjects: () => readonly Vec3[]; adj: Adjust; t: number; checked: number } | null = null;
-  const LAST_RESORT: Adjust = { swing: 0, rise: 5, pull: 0.7 };
   function solve(v: View, subjects: readonly Vec3[]): Adjust {
-    return unblock(occ, v, subjects) ?? LAST_RESORT;
+    return unblock(occ, v, subjects, ground);
   }
   function take(framer: (t: number) => View, seconds: number, e: import('./api').Ease | undefined, subjects?: () => readonly Vec3[]): void {
     if (!director) return;
@@ -429,7 +434,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     },
     twoShot(a, b, o) {
       const fov = o?.fov ?? DEFAULT_FOV;
-      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease, () => [actorOf(a).head(), actorOf(b).head()]);
+      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease, () => [actorOf(a).head(), actorOf(b).head(), chestOf(actorOf(a).head()), chestOf(actorOf(b).head())]);
     },
     overShoulder(over, at, o) {
       order(() => ({ ...overShoulder(actorOf(over).head(), headOrPoint(at), o?.side ?? 1), fov: o?.fov ?? 38 }), o?.seconds, o?.ease, () => [headOrPoint(at)]);
@@ -988,6 +993,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       else s.light(cmd);
     },
     debug: () => ({
+      shot: current && lastView ? {
+        adj: current.adj, subjects: current.subjects().map((v) => v.map((x) => +x.toFixed(2))), blocked: blocked(occ, lastView.eye, current.subjects()), inside: inside(occ, lastView.eye), occluders: occ.length,
+        clearAlternatives: ADJUSTS.filter((a) => blocked(occ, adjust(current!.framer(current!.t), a).eye, current!.subjects()) === 0 && !inside(occ, adjust(current!.framer(current!.t), a).eye)).length,
+        hits: (() => {
+          const out: string[] = [];
+          for (const p of current.subjects()) for (const o of occ) if (segmentHits(o, lastView!.eye, p)) out.push(JSON.stringify(o).slice(0, 90));
+          return out.slice(0, 4);
+        })(),
+      } : null,
       beat: beats[beatIndex]?.name,
       state,
       inScene,
@@ -1021,7 +1035,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       act();
       for (const a of actors.values()) {
         stepActor(a, dt, ground);
-        if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
+        if (a.airborne || a.task?.kind === 'fly') continue;
+        const [x, z] = a.visible && a.task?.kind === 'move' && !a.task.done ? standClear(occ, a.pos[0], a.pos[2], 0.3) : [a.pos[0], a.pos[2]];
+        a.pos = [x, ground(x, z), z];
       }
       if (director) {
         recheck();

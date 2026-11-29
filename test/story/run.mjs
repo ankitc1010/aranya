@@ -246,6 +246,8 @@ if (arg.chapter) {
     n += 1;
     if (arg.watch) {
       await still(`watch-${arg.chapter}${arg.tag}-${String(n).padStart(3, '0')}`);
+      const d = await page.js('window.__story.session?.debug()').catch(() => null);
+      if (d) console.log(n, JSON.stringify({ shot: d.shot, view: d.view, actors: d.actors.filter((a) => a.visible).map((a) => [a.name, a.head]) }));
       continue;
     }
     if (await page.js(visible('.st-skip')).catch(() => false)) await click('.st-skip');

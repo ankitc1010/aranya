@@ -110,8 +110,9 @@ export function segmentHits(o: Occluder, a: Vec3, b: Vec3): boolean {
   return true;
 }
 
-/** True when nothing stands between the eye and any of the points. The last 0.3 m before a point is never tested. */
-export function clear(occ: readonly Occluder[], eye: Vec3, points: readonly Vec3[]): boolean {
+/** How many of the points something stands in front of, seen from the eye. The last 0.3 m before a point is never tested. */
+export function blocked(occ: readonly Occluder[], eye: Vec3, points: readonly Vec3[]): number {
+  let n = 0;
   for (const p of points) {
     const d = Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]);
     if (d < 1e-3) continue;
@@ -121,10 +122,33 @@ export function clear(occ: readonly Occluder[], eye: Vec3, points: readonly Vec3
     for (const o of occ) {
       const [ox, oz, r] = o.kind === 'cylinder' ? [o.x, o.z, o.r] : o.kind === 'sphere' ? [o.c[0], o.c[2], o.r] : [o.c[0], o.c[2], Math.hypot(o.half[0], o.half[2])];
       if (ox + r < minX || ox - r > maxX || oz + r < minZ || oz - r > maxZ) continue;
-      if (segmentHits(o, eye, end)) return false;
+      // A subject standing in a prop (a puppet walks through a stump) cannot be shown clear of it from anywhere.
+      if (holds(o, p)) continue;
+      if (segmentHits(o, eye, end)) {
+        n += 1;
+        break;
+      }
     }
   }
-  return true;
+  return n;
+}
+
+/** Whether the point is in the occluder, or within a hand's breadth of its surface. */
+function holds(o: Occluder, p: Vec3): boolean {
+  const m = 0.25;
+  if (o.kind === 'sphere') return Math.hypot(p[0] - o.c[0], p[1] - o.c[1], p[2] - o.c[2]) < o.r + m;
+  if (o.kind === 'cylinder') return Math.hypot(p[0] - o.x, p[2] - o.z) < o.r + m && p[1] > o.y0 - m && p[1] < o.y1 + m;
+  const x = p[0] - o.c[0], z = p[2] - o.c[2], cs = Math.cos(o.yaw), sn = Math.sin(o.yaw);
+  return Math.abs(x * cs - z * sn) < o.half[0] + m && Math.abs(p[1] - o.c[1]) < o.half[1] + m && Math.abs(x * sn + z * cs) < o.half[2] + m;
+}
+
+export function clear(occ: readonly Occluder[], eye: Vec3, points: readonly Vec3[]): boolean {
+  return blocked(occ, eye, points) === 0;
+}
+
+/** Whether the eye itself is inside a trunk, a crown, a hut or a block. */
+export function inside(occ: readonly Occluder[], eye: Vec3): boolean {
+  return occ.some((o) => segmentHits(o, eye, eye));
 }
 
 /** One way to move a blocked shot: swing the eye round the look point, raise it, and bring it in. */
@@ -136,23 +160,18 @@ export interface Adjust {
 
 export const NO_ADJUST: Adjust = { swing: 0, rise: 0, pull: 1 };
 
-/** In the order the director tries them: the smallest change that clears the shot wins. */
-export const ADJUSTS: readonly Adjust[] = [
-  NO_ADJUST,
-  { swing: 30, rise: 0, pull: 1 },
-  { swing: -30, rise: 0, pull: 1 },
-  { swing: 60, rise: 0, pull: 1 },
-  { swing: -60, rise: 0, pull: 1 },
-  { swing: 0, rise: 1.2, pull: 1 },
-  { swing: 0, rise: 0, pull: 0.6 },
-  { swing: 30, rise: 0, pull: 0.6 },
-  { swing: -30, rise: 0, pull: 0.6 },
-  { swing: 0, rise: 2.5, pull: 0.8 },
-  { swing: 90, rise: 0.6, pull: 0.8 },
-  { swing: -90, rise: 0.6, pull: 0.8 },
-  { swing: 180, rise: 0.4, pull: 0.8 },
-  { swing: 0, rise: 0.8, pull: 0.4 },
-];
+/**
+ * In the order the director tries them, smallest change first: every swing round the look point in 15 degree steps,
+ * the eye at its height, a little lower or higher, and brought in. In a dense wood the way through is often low and
+ * close, so those come before a wide swing.
+ */
+export const ADJUSTS: readonly Adjust[] = (() => {
+  const out: Adjust[] = [];
+  for (let swing = -180; swing < 180; swing += 15) for (const pull of [1, 0.75, 0.5, 0.35]) for (const rise of [0, -0.8, 0.9, 2]) out.push({ swing, rise, pull });
+  const cost = (a: Adjust) => Math.abs(a.swing) / 30 + (1 - a.pull) * 2.5 + Math.abs(a.rise) * (a.rise > 0 ? 1.2 : 0.8);
+  out.sort((a, b) => cost(a) - cost(b));
+  return [NO_ADJUST, ...out.filter((a) => a.swing !== 0 || a.rise !== 0 || a.pull !== 1)];
+})();
 
 export function adjust(v: View, a: Adjust): View {
   if (a === NO_ADJUST) return v;
@@ -162,8 +181,41 @@ export function adjust(v: View, a: Adjust): View {
   return { eye: [v.at[0] + x, v.at[1] + (v.eye[1] - v.at[1]) * a.pull + a.rise, v.at[2] + z], at: v.at, fov: v.fov };
 }
 
-/** The first adjustment, in order, that leaves every subject in plain sight; null when none does. */
-export function unblock(occ: readonly Occluder[], v: View, subjects: readonly Vec3[]): Adjust | null {
-  for (const a of ADJUSTS) if (clear(occ, adjust(v, a).eye, subjects)) return a;
-  return null;
+/**
+ * The first adjustment, in order, that leaves every subject in plain sight. When none does, the one that hides the
+ * fewest, never one that puts the eye inside a prop while another does not. The eye is kept 0.6 m above the ground.
+ */
+export function unblock(occ: readonly Occluder[], v: View, subjects: readonly Vec3[], ground: (x: number, z: number) => number = () => -Infinity): Adjust {
+  let best: Adjust = NO_ADJUST;
+  let score = Infinity;
+  for (const a of ADJUSTS) {
+    const eye = adjust(v, a).eye;
+    const low = eye[1] < ground(eye[0], eye[2]) + 0.6;
+    const s = (inside(occ, eye) || low ? 100 : 0) + blocked(occ, eye, subjects);
+    if (s === 0) return a;
+    if (s < score) [best, score] = [a, s];
+  }
+  return best;
+}
+
+/**
+ * Where a standing figure ends up if it is put inside a trunk, a hut or a boulder: pushed straight out to stand beside
+ * it. Story actors walk where they are told and have no capsule, so a mark laid in a prop would leave one inside it.
+ */
+export function standClear(occ: readonly Occluder[], x: number, z: number, room = 0.35): readonly [number, number] {
+  let px = x, pz = z;
+  for (let pass = 0; pass < 3; pass += 1) {
+    let moved = false;
+    for (const o of occ) {
+      if (o.kind !== 'cylinder' || o.r < 0.12) continue;
+      const dx = px - o.x, dz = pz - o.z, d = Math.hypot(dx, dz), need = o.r + room;
+      if (d >= need) continue;
+      const [ux, uz] = d < 1e-6 ? [1, 0] : [dx / d, dz / d];
+      px = o.x + ux * need;
+      pz = o.z + uz * need;
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return [px, pz];
 }
