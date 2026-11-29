@@ -256,3 +256,51 @@ Each figure's stills are `docs/motion/<id>_attacks.jpg`. Some need another pass:
 - His `kick` leans back hard.
 - The spear's vault-strike pole angle is a reading of F1's words.
 - The volley's active phase starts at 1.02 s, against F1's 1.10, because its 0.7 s generated draw rounds to the model's steps.
+
+## Gates
+
+FRAME_COMBAT item 1's gates were measured by a Node harness, `test/m1/gates.test.ts` (run with `npx vitest run test/m1/gates.test.ts --silent=false`). It plays the real `public/chars/rama.glb` through `createAnimator(ch, clipSource(ch, needs))` with a `PoseDrive`, and the slice's probe takes the numbers. The harness stands in for P1's capsule and drives: strafing is capped at the loops' own speeds, and the slide uses D1's friction law.
+
+| Gate | Result |
+| --- | --- |
+| Feet slide at most 2 cm while planted | Pass in every group. Strafing 8 directions: walk 0.05, run 0.00, crouch 0.08 cm. Stick circles: 0.28, 1.46 and 0.98 cm. Reversals: walk 1.38, run 1.05, crouch 0.58 cm. Starts from idle: 1.23, 0.57 and 0.06 cm. At 5.6 m/s: 0.23 cm. |
+| The slice's pose-jump gate (worst ratio 1.5) | 32 of 35 scenarios pass (see below). |
+| Torso settles on a new aim within 3° inside 150 ms, legs running any way | Pass. The slowest is 133 ms (+40 to -40° while walking). The held error is at most 0.29°. |
+| Input to motion at most one tick | Pass. The capsule and the shown pose answer in 0 ticks in all 15 rows. The source answers in 0 ticks on 9 of 10 held-facing steps, and in 1 tick on the tenth. |
+| Slide distance grows with entry speed | Pass. Entries of 4.5, 5.5 and 6.5 m/s cover 1.72, 2.57 and 3.57 m, with pose-jump ratios of 0.55, 0.71 and 0.54. |
+| Cost per character per tick (`node test/m1/bench.mjs`, headless Chrome 844x390) | The source costs 17.5 µs and the whole animator 36.7 µs, mean unthrottled. The animator costs 145 µs at 4x. |
+
+**Three pose-jump scenarios are still over 1.5.** They are the facing-follows stop (the film's `run_stop` into the cycle, 1.90), `roll_r` (1.74) and cover enter, shuffle and leave (2.33). They share one measured mechanism:
+
+- A foot lock is released 15 to 27 cm from the clip's foot.
+- The fixed fade that closes that gap (0.12 s on a lift, 0.3 s on a step) stacks on the clip's own swing while the hips sit low.
+- IK then turns it into about twice the clip's shin speed.
+
+Gaps of 10 to 23 cm appear in every scenario, the passing ones included. So the next step is to compare the baked contact windows with the ankle paths before touching the fades.
+
+The still stance change was the fourth failure, at 2.52. It went green (1.09) once MotionBricks transitions (`crouch_in`, `crouch_out`) replaced the blend between two near-still idles.
+
+**The slice's own gates hold on the new file.** These come from `test/browser/drive.mjs`, unmodified, in headless Chrome at 844x390, pressing only the on-screen controls on the production build. The slice still plays through its own animator path, which shares the feet layer with the clip source. Two runs gave identical numbers:
+
+| Measure | DESIGN_RUNTIME final | Now |
+| --- | --- | --- |
+| Planted slide, walk and run, max / p95 | 1.57 / 1.56 cm over 36 | 1.57 / 1.56 cm over 32 |
+| Dash contacts | 1.3 to 1.5 cm | 0.29 cm |
+| Attack contacts (open) | 33 to 35 cm | 28.5 cm |
+| Pose jump, worst ratio | 0.92 to 1.08 | 1.02 |
+| Input to motion | 0 ticks | 0 ticks over 8 inputs |
+| Lean RMS / lag | 1.8 to 2.7° / 3 ticks | 1.85° / 3 ticks |
+| Frame interval at 4x, median / p95 | 16.7 / 16.7 to 16.8 ms | 16.7 / 16.7 ms |
+| Our work a frame at 4x, median / p95 | 2.4 / 3.2 to 3.3 ms | 2.9 to 3.0 / 4.0 to 4.1 ms |
+| Download for first play | 3.55 MB | 4.58 MB (budget 6 MB; Ram's glb 2.67 MB of a 4 MB cap) |
+
+Draw calls (18), triangles (180k) and GPU memory (56.6 MB) are unchanged.
+
+## What is unproven
+
+- P1's own act step and drives were not run under the clip source. The harness stands in for them: move phases, the slide law, the capsule height on a jump or vault. P1's aim layer was not run on top of the source either.
+- Nothing has been measured on a phone.
+- `grabbed` has no clip and plays the knockdown.
+- Three demon attacks drift from F1's final seconds: volley (-0.08 s), pin_shot (-0.10 s) and vault_strike (recover 0.1 s short). The source warps each phase between the sidecar's events, so it reads the clip's own times.
+- Some demon poses read weakly from the side. The list is in the attack section.
+- The strafes' arms hang lower than the film's run carries them. This shows only when Ram strafes without aiming.
