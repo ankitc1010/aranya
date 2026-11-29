@@ -227,8 +227,11 @@ S1_FOLLOW = STANCE.set(pel=(.1, 7.4, .8), pelr=(20, 16, 0), cher=(22, 16, 0), he
                        **blade((.7, -.5, .3)), lh=(3.6, 10.0, -.8))
 
 S2_PUSH = S1_FOLLOW.set(pel=(0, 7.0, .6), pelr=(15, 18, 0), cher=(15, 16, 0), lh=(2.0, 10.5, 4.5), **blade((.8, -.3, .4), (0, .3, 1)))
+# The sword hand's fingers run along its forearm, so the wrist turns over with the arm as the blade comes up rather than against it, and
+# the left hand pulls back to his waist with the elbow behind him: pulled to the armpit, its forearm folded far enough that a turn of
+# the arm spun it half round in a frame.
 S2_BLOW = STANCE.set(pel=(0, 6.9, 1.4), pelr=(-8, 22, 0), cher=(-15, 10, 0), hedr=(18, -16, 0), rh=(-2.5, 12.0, 6.0), rel=(-1, -.2, -.3),
-                     **blade((-.8, .5, .4)), lh=(2.8, 10.0, 1.6))
+                     **blade((-.8, .5, .4), (.6, .35, .7)), lh=(3.2, 8.8, 2.6), lel=(.3, -.3, -1))
 S2_HIGH = STANCE.set(pel=(0, 7.5, .6), pelr=(-20, 14, 0), cher=(-25, 8, 0), hedr=(40, -12, 0), rh=(-4.0, 13.5, 2.0), rel=(-1, .3, -.3),
                      **blade((-.4, .9, -.2)), lh=(2.4, 10.4, 2.6))
 
