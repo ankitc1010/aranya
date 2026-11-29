@@ -157,13 +157,25 @@ The pattern: **anything faster than 0.6 s is authored on the film's rig, and Mot
 The sidecar keeps C1's shape and adds four keys per clip, all optional:
 
 - `rootDirDeg`: the direction the clip travels, in degrees from forward toward Ram's left (left is 90, back is 180). `rootSpeed` and `rootSpeedCurve` are speeds along it, and its planted feet move back along it.
-- `rootRiseCurve`: metres per 60 Hz frame that the hips would have risen. A jump or vault keeps its hips level and its capsule carries the height.
+- `rootRiseCurve`: the height in metres that the hips would have risen above the first frame, one value per 60 Hz frame. A jump or vault keeps its hips level and its capsule carries the height.
 - `events`: in seconds, naming the start of each of the move's phases in D1's kit (`go`, `roll`, `rise` for the roll). A clip source maps a phase and its progress `u` to a time span. `hit`, `release` and `loose` mark gameplay instants.
 - `aimPitchDeg`: on the `aim` pose sweep, the pitch range its frames cover.
 
 Clip names are the move's tag in snake case, with `_<d>` for directional variants (`ram.coverEnter` is `cover_enter`, and `ram.roll` toward the left is `roll_l`). Locomotion sets go by prefix: `strafe_walk_`, `strafe_run_`, `crouch_`.
 
-Layers 1 and 2 of D1's pose stack come from `createClipSource` in `src/sim/anim/clips.ts`, which implements D1's `MotionSource` (`src/sim/anim/motion.ts`, copied verbatim from `combat-seam`). The section below is filled from the runtime build.
+- **Travel.** A planted clip carries a speed curve, and its feet are planted on it. An unplanted clip (a fall, the slide, a dive, a roll) has its speed measured from its touching feet, as the film's own falls do. Every one-shot's hips end where they start: the root path runs from the hips' first ground point to their last.
+
+Layers 1 and 2 of D1's pose stack come from `clipSource` in `src/sim/anim/source-clips.ts`, which implements D1's `MotionSource`. Code outside `sim/anim` builds the body as `createAnimator(ch, clipSource(ch, needs))`, because `animator.ts` re-exports the factory and the layering test allows only that door. The factory works per layer:
+
+- **Loco.** Each stance has a blend space over the capsule's velocity against his facing: the two nearest of eight spokes, and on each the two speed tiers either side, with idle at 0.
+  - Standing, the forward spoke is the film's walk, run and sprint, with the slice's start, stop and turn. The other seven are the MotionBricks strafes.
+  - Crouched, it is `crouch_<d>`. In cover, it is `crouch_l` and `crouch_r` along the wall.
+  - Every gait clip is sampled at one phase advanced by distance, offset by its own first left landing.
+- **Move.** `<who>.<move>` plays the clip named in snake case, or the `<move>_<d>` nearest the move's direction. Each phase spans its clip between events. The source never steers the capsule.
+- **Upper.** The upper clip's rotations go over the arms, hands, fingers and gear, plus a share of the spine and chest, by weight. A held draw shows the aim sweep at the asked pitch, on a critically damped spring. The chest then takes the smallest turn that puts the string-hand-to-bow-hand line where the aim clip alone puts it, so the running legs cannot bend a held aim.
+- **Keys.** A new source key on any discontinuity, or on a clip weight moving more than 0.15 in a tick, hands the change to the inertializer.
+
+`auditGait` judges every clip, measuring each one's sole motion along its own travel direction.
 
 ### The upper-body set
 

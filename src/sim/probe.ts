@@ -1,6 +1,5 @@
 import { wrapAngle, type Vec2, type Vec3 } from './math';
-import { hasVerb, type InputFrame } from './input';
-import type { Action, HeroStep } from './hero';
+import type { InputFrame } from './input';
 import type { AnimSample } from './anim/animator';
 
 /**
@@ -30,10 +29,10 @@ import type { AnimSample } from './anim/animator';
  *                  its tick, its source and the one before it, its joint, and whether a blend was running.
  *   input to motion  Ticks from an input to the first tick the hero's motion answers it, 0 when it answers on its own
  *                  tick.
- *                    an input:  A or B pressed; or, while he is free to move, the stick leaving the deadzone or
- *                               swinging more than 45° from the last stick input. A stick held during a dash, a shot or
- *                               a hit waits by design.
- *                    answered:  the action changed (a new dash, shot or hit), for A and B. For the stick: the velocity
+ *                    an input:  a press that asks for a move; or, while he is free to move (no body move), the stick
+ *                               leaving the deadzone or swinging more than 45° from the last stick input. A stick held
+ *                               during a roll, a dive or a hit waits by design.
+ *                    answered:  the action changed (a new move on either track), for a press. For the stick: the velocity
  *                               changed by more than 0.05 m/s along the way it points, or his heading turned toward it
  *                               by more than half a degree, or he already runs within 3 degrees of it. A swing is
  *                               measured from the last registered stick input, so in a slow sweep he has often been
@@ -103,9 +102,18 @@ export interface Slide {
 
 export interface TickRecord {
   readonly input: InputFrame;
-  /** The direction the stick asks for in world space, unit length, or zero when centred (HeroStep.intent.dir). */
+  /** The direction the stick asks for in world space, unit length, or zero when centred (Intent.move.dir). */
   readonly wish: Vec2;
-  readonly hero: HeroStep;
+  /** What he is doing on both tracks, each move with its instance: a change answers a press. */
+  readonly action: string;
+  /** The group a foot contact touching this tick belongs to. */
+  readonly doing: SlideGroup;
+  /** Presses that asked for a move this tick. */
+  readonly asked: number;
+  /** A press was buffered and nothing started: its wait is the buffer's design. */
+  readonly buffered: boolean;
+  /** No body move runs: the stick is his to answer. */
+  readonly free: boolean;
   /** The capsule's actual velocity this tick and last. */
   readonly vel: Vec3;
   readonly lastVel: Vec3;
@@ -175,25 +183,22 @@ export function createProbe(): Probe {
   let lastAction: string | null = null;
   let lastStick: number | null = null;
 
-  const actionKey = (a: Action) => (a.kind === 'move' ? 'move' : `${a.kind}:${a.id}`);
-
   return {
     record(r) {
       ticks += 1;
-      const key = actionKey(r.hero.state.action);
+      const key = r.action;
       const changed = lastAction !== null && key !== lastAction;
       lastAction = key;
 
-      for (const verb of ['attack', 'dash'] as const) {
-        if (!hasVerb(r.input.pressed, verb)) continue;
-        if (r.hero.events.includes('buffered') && !changed) continue;
+      for (let k = 0; k < r.asked; k += 1) {
+        if (r.buffered && !changed) continue;
         pending.push({ at: ticks, by: 'press', wish: [0, 0] });
       }
       const push = Math.hypot(r.input.stick[0], r.input.stick[1]);
       if (push > STICK_OUT) {
         const angle = Math.atan2(r.input.stick[0], r.input.stick[1]);
         if (lastStick === null || Math.abs(wrapAngle(angle - lastStick)) > SWING) {
-          if (r.hero.state.action.kind === 'move') pending.push({ at: ticks, by: 'stick', wish: r.wish });
+          if (r.free) pending.push({ at: ticks, by: 'stick', wish: r.wish });
           lastStick = angle;
         }
       } else lastStick = null;
@@ -209,7 +214,7 @@ export function createProbe(): Probe {
         return !answered && ticks - p.at < GIVE_UP;
       });
 
-      const kind = r.hero.state.action.kind, doing: SlideGroup = kind === 'move' ? 'loco' : kind;
+      const doing = r.doing;
       for (const side of ['l', 'r'] as const) {
         const s = r.anim.feet[side], f = feet[side];
         if (s.planted && !f.planted) Object.assign(f, foot(), { planted: true, from: [s.at[0], s.at[2]] });

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { auditGait, CORE_CLIPS, measureGait, parseCharacter, planted, type Character, type Clip, type ClipNeed, type SeamWarning } from '../src/sim/character';
 import { createPose, forward } from '../src/sim/pose';
 import ram from '../src/heroes/ram';
+import { FOE_CLIPS } from '../src/sim/combat/foe';
 import { BONES, runFoot, synthetic } from './seam.fixture';
 
 const hero = ram.clips;
@@ -232,12 +233,13 @@ describe('seam: every character in public/chars, as the game will load it', () =
 
   it.each(SHIPPED)('%s parses with the warnings its clip list implies, and its sidecar agrees with its motion', async (id) => {
     const f = files(PUBLIC, id)!;
+    const needs = id.startsWith('rk_') ? FOE_CLIPS : hero;
     const t0 = performance.now();
-    const r = await load(f.glb, f.sidecar);
+    const r = await load(f.glb, f.sidecar, needs);
     const ms = performance.now() - t0;
     if (!r.ok) throw new Error(`${id} does not load: ${JSON.stringify(r.errors, null, 1)}`);
     const names = Object.keys((f.sidecar as { clips: object }).clips);
-    expect(r.warnings.filter((w) => w.kind === 'fallback' || w.kind === 'optionalMissing' || w.kind === 'extraClip')).toEqual(impliedWarnings(names, hero));
+    expect(r.warnings.filter((w) => w.kind === 'fallback' || w.kind === 'optionalMissing' || w.kind === 'extraClip')).toEqual(impliedWarnings(names, needs));
     console.log(`${id}: ${f.bytes} bytes, ${triangles(f.glb)} triangles, ${r.value.rig.names.length} joints, ${names.length} clips, parsed in ${ms.toFixed(1)} ms\n${table(r.value)}`);
     expect(r.warnings.filter((w) => w.kind === 'gaitDisagrees')).toEqual([]);
   });

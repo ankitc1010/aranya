@@ -1,11 +1,9 @@
 import { defineHero } from '../sim/hero';
+import kit from './ram-combat';
 
 /**
- * Ram. Until C1 delivers, public/chars/rama.glb and rama.json are the placeholder, baked by tools/placeholder to the
- * sidecar shape C1's bake writes (C1 names Ram `rama`). Swapping Ram in is copying C1's two files over them; this
- * file does not change.
- *
- * A tap of A draws and looses. A dash cuts the draw anywhere and the release once the arrow has gone.
+ * Ram: C1's model of the film's Ram in public/chars/rama.glb and rama.json, and his combat kit. Until M1's motion
+ * source lands, the world shows his moves with the core clips and the bow below (combat/hero-clips.ts).
  */
 export default defineHero({
   file: 'rama',
@@ -13,15 +11,5 @@ export default defineHero({
     bow_draw: { need: 'required' },
     bow_release: { need: 'required' },
   },
-  dash: { distance: 4.2, duration: 0.3, iframes: [0.02, 0.22], cooldown: 0.12 },
-  attack: [
-    { clip: 'bow_draw', active: null, dashCancel: [0, 'end'], moveCancel: 'end', next: { on: 'auto' } },
-    {
-      clip: 'bow_release',
-      active: { event: 'release' },
-      reach: { kind: 'ray', range: 30 },
-      dashCancel: [{ event: 'release' }, 'end'],
-      moveCancel: { event: 'release', plus: 0.15 },
-    },
-  ],
+  kit,
 });

@@ -89,7 +89,7 @@ try {
       await thumb(0, -0.9);
       await tap('b');
       await sleep(90);
-      await expect('dash', (s) => s.action === 'dash');
+      await expect('roll', (s) => s.action === 'roll');
       await shot('dash');
       await sleep(900);
       await thumb(0, 0.9);
@@ -100,12 +100,12 @@ try {
       await expect('stop', (s) => s.speed < 0.3);
       await tap('a');
       await sleep(120);
-      await expect('attack', (s) => s.action === 'attack');
+      await expect('quick-draw', (s) => s.upper === 'quickDraw');
       await shot('attack');
       await sleep(60);
       await tap('b');
       await sleep(60);
-      await expect('dash cancels attack', (s) => s.action === 'dash');
+      await expect('roll cuts the quick-draw', (s) => s.action === 'roll' && s.upper === null);
       await sleep(600);
       const p = mid(c.r);
       await f.press(3, p.x, p.y);
@@ -129,6 +129,7 @@ try {
       await f.release(1);
       await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
+      if (arg.out) writeFileSync(resolve(arg.out.replace(/\.json$/, '-inputs.json')), JSON.stringify(await page.js('__aranya.inputs()')));
       const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, scripted: anim, throttled: perf, checks: seen, warnings: (await state()).warnings };
       if (arg.out) { mkdirSync(dirname(resolve(arg.out)), { recursive: true }); writeFileSync(resolve(arg.out), JSON.stringify(report, null, 2)); log('wrote', resolve(arg.out)); }
       log('frame ms (4x throttle)', JSON.stringify(perf.frameMs), 'work ms', JSON.stringify(perf.workMs), 'render', JSON.stringify(perf.render));

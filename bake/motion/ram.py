@@ -145,6 +145,8 @@ def oneshots(body):
     S('cover_enter', (run_at, .1, lambda s: RUN_V), [(CROUCH, (0., 1.1), .6)], {'in': 0.}, trim=.1, note='from a run into the low-cover crouch, MotionBricks')
     S('cover_leave', (lambda s: CROUCH, 0.), [(run_at(.1), (0., 1.4), .6)], dict(out=0.), note='from the cover crouch pushing off into a run, MotionBricks')
     S('cover_rise', (lambda s: CROUCH, 0.), [(IDLE, (0., .1), .6)], dict(rise=0., up=('step', 0)), note='from the cover crouch up to stand and shoot over: the peek over cover')
+    S('crouch_in', (lambda s: IDLE, 0.), [(CROUCH, (0., 0.), .6)], {}, note='standing still to the crouch, MotionBricks: the stance change while he is not moving')
+    S('crouch_out', (lambda s: CROUCH, 0.), [(IDLE, (0., 0.), .6)], {}, note='crouched still to standing, MotionBricks')
     for d in 'blr':
         R = RT.eul(dict(b=0, l=-90, r=90)[d], 0, 0); air = RT.turned(DIVE_AIR_B, R, np.zeros(3)); down = RT.turned(DOWN, R, np.zeros(3))
         rest = LAND.mix(air, .25); deg = DIRS[d]
