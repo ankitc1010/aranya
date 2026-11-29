@@ -166,7 +166,7 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
       const leg = ch.rig.legs[k], sole = leg.sole!, j = leg.foot;
       for (let i = 0; i < sole.length && !feet[k].locked; i += 3) {
         rotateVec(model.rot, j * 4, sole[i]!, sole[i + 1]!, sole[i + 2]!, v, 0);
-        cm = Math.max(cm, -(model.pos[j * 3 + 1]! + v[1]!) * 100);
+        cm = Math.max(cm, -(feet[k].at[1] + v[1]!) * 100);
       }
     }
     return cm;
