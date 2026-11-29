@@ -6,6 +6,7 @@ import type { InputFrame } from '../../src/sim/input';
 import { DT, springAngle, type Radians, type Vec2, type Vec3 } from '../../src/sim/math';
 import { MOVE, coastDistance, moveVelocity } from '../../src/sim/move';
 import type { Ground } from '../../src/sim/physics';
+import { createPose, forward, rotateVec } from '../../src/sim/pose';
 import { createProbe, type Probe, type SlideGroup } from '../../src/sim/probe';
 import kit from '../../src/heroes/ram-combat';
 
@@ -84,6 +85,8 @@ export interface Ran {
   readonly probe: Probe;
   /** World ground distance the capsule covered while each started body move ran, metres, by instance. */
   readonly moveDistance: ReadonlyMap<number, number>;
+  /** How far the lowest sole point went under the ground, cm, over the run: of a foot no lock holds, and of a locked one. */
+  readonly underCm: { readonly free: number; readonly locked: number };
 }
 
 /**
@@ -98,6 +101,8 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
   let move: Running | null = null, upper: Running | null = null;
   let instance = 1;
   const moveDistance = new Map<number, number>();
+  const under = { free: 0, locked: 0 };
+  const model = createPose(ch.rig.names.length), sole = new Float32Array(3);
   const ticks = Math.round(seconds / DT);
   for (let i = 0; i < ticks; i += 1) {
     const cue = script(i * DT, i);
@@ -159,6 +164,18 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
     const v3: Vec3 = [vel[0], 0, vel[1]];
     const req: MotionRequest = { body: bodyMotion, upper: upperMotion, root: { pos, vel: v3, facing, facingVel, grounded: y < 0.01 }, future: [], dt: DT };
     anim.step({ motion: req, look: null, aim: null }, flat, DT);
+    forward(ch.rig, anim.pose, model);
+    for (const k of ['l', 'r'] as const) {
+      const leg = ch.rig.legs[k], at = anim.sample.feet[k].at, points = leg.sole!;
+      const floor = flat.ground(at[0], at[2], at[1] + 1)!.y;
+      let deep = 0;
+      for (let p = 0; p < points.length; p += 3) {
+        rotateVec(model.rot, leg.foot * 4, points[p]!, points[p + 1]!, points[p + 2]!, sole, 0);
+        deep = Math.max(deep, (floor - at[1] - sole[1]!) * 100);
+      }
+      if (anim.sample.feet[k].locked) under.locked = Math.max(under.locked, deep);
+      else under.free = Math.max(under.free, deep);
+    }
     const doing: SlideGroup = bodyMotion.kind === 'loco' ? 'loco' : REACTIONS.has(move!.id) ? 'hurt' : 'dash';
     const input = { tick: i, stick, look: 0, held: 0, pressed: 0, released: 0 } as unknown as InputFrame;
     const action = bodyMotion.kind === 'move' ? `${bodyMotion.tag}#${bodyMotion.instance}` : 'loco';
@@ -166,7 +183,7 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
     opts.onTick?.({ i, req, anim, sample: anim.sample });
     lastVel = v3;
   }
-  return { probe, moveDistance };
+  return { probe, moveDistance, underCm: under };
 }
 
 const REACTIONS: ReadonlySet<MoveId> = new Set(['hurt', 'stagger', 'knockdown', 'getUp', 'grabbed', 'lastStand', 'death']);

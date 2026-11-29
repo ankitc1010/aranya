@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AnimSample, BodySource } from '../../src/sim/anim/animator';
+import type { BodySource } from '../../src/sim/anim/animator';
 import { clipSource, createAnimator } from '../../src/sim/anim/animator';
 import type { Stance } from '../../src/sim/anim/motion';
 import type { Clip } from '../../src/sim/character';
@@ -7,7 +7,7 @@ import { DT } from '../../src/sim/math';
 import { MOVE } from '../../src/sim/move';
 import { copyPose, createPose, forward, maxJointAngle, rotateVec, sampleClip, type Pose } from '../../src/sim/pose';
 import { createProbe } from '../../src/sim/probe';
-import { body, deg, dirAt, NEEDS, quantile, rad, run, seq, type Cue, type MoveId } from './harness';
+import { body, deg, dirAt, NEEDS, rad, run, seq, type Cue, type MoveId, type Ran } from './harness';
 import { loadRam } from './ram';
 
 /*
@@ -22,6 +22,12 @@ const log = (...xs: unknown[]) => console.log('[m1 gates]', ...xs);
 const cm = (x: number) => x.toFixed(2);
 
 const ch = await loadRam();
+/** Every run this file plays, by name, with how deep its soles went: the last describe gates them all. */
+const played: [name: string, underCm: Ran['underCm']][] = [];
+const play = (name: string, r: Ran) => {
+  played.push([name, r.underCm]);
+  return r;
+};
 const clip = (name: string): Clip => {
   const c = ch.clips[name];
   if (!c) throw new Error(`rama has no ${name}`);
@@ -29,10 +35,10 @@ const clip = (name: string): Clip => {
 };
 
 /** Strafes the capsule at `speed` toward `d` with his facing held forward: a lead-in second, then `secs` measured. */
-function strafe(d: (t: number) => number, speed: number, secs: number, stance: Stance = 'stand', lead = 1) {
+function strafe(name: string, d: (t: number) => number, speed: number, secs: number, stance: Stance = 'stand', lead = 1) {
   const anim = body(ch), probe = createProbe();
   let start = { max: 0, p95: 0, contacts: 0, held: 0 };
-  run(ch, anim, (t) => ({ stick: dirAt(rad(d(t))), speed, aim: 0, stance }), lead + secs, {
+  play(name, run(ch, anim, (t) => ({ stick: dirAt(rad(d(t))), speed, aim: 0, stance }), lead + secs, {
     cap: speed, probe,
     onTick: ({ i }) => {
       if (i !== Math.round(lead / DT) - 1) return;
@@ -40,7 +46,7 @@ function strafe(d: (t: number) => number, speed: number, secs: number, stance: S
       start = { max: m.max, p95: m.p95, contacts: m.contacts, held: m.held };
       probe.reset();
     },
-  });
+  }));
   return { steady: probe.read(), start };
 }
 
@@ -59,7 +65,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
     (gait, prefix) => {
       for (const d of DIR_NAMES) {
         const speed = clip(`${prefix}_${d}`).speed;
-        const { steady, start } = strafe(() => DIRS[d], speed, 2, gait === 'crouch' ? 'crouch' : 'stand');
+        const { steady, start } = strafe(`${gait} strafe ${d}`, () => DIRS[d], speed, 2, gait === 'crouch' ? 'crouch' : 'stand');
         const m = steady.footSlideCm.loco;
         add(`${gait} 8 dirs`, m.max, m.p95, m.contacts, m.held, `${d} ${speed.toFixed(2)} m/s`);
         add(`${gait} start from idle`, start.max, start.p95, start.contacts, start.held, `${d} ${speed.toFixed(2)} m/s`);
@@ -72,7 +78,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
     'turning the stick a full circle at 90 degrees a second, %s, facing held',
     (gait, speed, stance) => {
       for (const sense of [1, -1]) {
-        const m = strafe((t) => sense * 90 * t, speed, 4, stance).steady.footSlideCm.loco;
+        const m = strafe(`${gait} circle ${sense > 0 ? 'left' : 'right'}`, (t) => sense * 90 * t, speed, 4, stance).steady.footSlideCm.loco;
         add(`${gait} circle`, m.max, m.p95, m.contacts, m.held, sense > 0 ? 'toward left' : 'toward right');
         expect.soft([gait, sense, m.max <= 2]).toEqual([gait, sense, true]);
       }
@@ -83,7 +89,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
     'reversing the stick, %s, facing held: left to right, forward to back, diagonals',
     (gait, speed, stance) => {
       for (const [a, b] of [[90, -90], [0, 180], [45, -135], [135, -45]] as const) {
-        const m = strafe((t) => (Math.floor(t / 0.8) % 2 === 0 ? a : b), speed, 3.2, stance).steady.footSlideCm.loco;
+        const m = strafe(`${gait} reversal ${a} <-> ${b}`, (t) => (Math.floor(t / 0.8) % 2 === 0 ? a : b), speed, 3.2, stance).steady.footSlideCm.loco;
         add(`${gait} reversals`, m.max, m.p95, m.contacts, m.held, `${a} <-> ${b}`);
         expect.soft([gait, a, b, m.max <= 2]).toEqual([gait, a, b, true]);
       }
@@ -92,7 +98,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
 
   it("at the hero's run speed, 5.6 m/s, in 8 directions (information: the loops are 2.8 m/s)", () => {
     for (const d of DIR_NAMES) {
-      const m = strafe(() => DIRS[d], MOVE.run, 2).steady.footSlideCm.loco;
+      const m = strafe(`5.6 m/s strafe ${d}`, () => DIRS[d], MOVE.run, 2).steady.footSlideCm.loco;
       add('5.6 m/s info', m.max, m.p95, m.contacts, m.held, d);
     }
   });
@@ -156,27 +162,11 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
   const OPEN: Readonly<Record<string, number>> = {
     'cover enter, shuffle, leave': 2.15,
   };
-  // Information beside the gate: how deep a sole of a foot no lock holds goes under the flat ground, so a fix that
-  // smooths the legs by swinging a foot through the floor shows here.
-  const model = createPose(ch.rig.names.length), v = new Float32Array(3);
-  const underfoot = (p: Pose, feet: AnimSample['feet']) => {
-    forward(ch.rig, p, model);
-    let cm = 0;
-    for (const k of ['l', 'r'] as const) {
-      const leg = ch.rig.legs[k], sole = leg.sole!, j = leg.foot;
-      for (let i = 0; i < sole.length && !feet[k].locked; i += 3) {
-        rotateVec(model.rot, j * 4, sole[i]!, sole[i + 1]!, sole[i + 2]!, v, 0);
-        cm = Math.max(cm, -(feet[k].at[1] + v[1]!) * 100);
-      }
-    }
-    return cm;
-  };
   const judge = (group: string, list: typeof MOVES) => {
     for (const [name, s] of list) {
-      let under = 0;
-      const m = run(ch, body(ch), s.script, s.seconds, { onTick: ({ anim, sample }) => { under = Math.max(under, underfoot(anim.pose, sample.feet)); } }).probe.read().poseJumpDeg;
+      const m = play(name, run(ch, body(ch), s.script, s.seconds)).probe.read().poseJumpDeg;
       const w = m.worst!;
-      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg; free sole ${under.toFixed(1)} cm under`);
+      rows.push(`${group.padEnd(10)} ${name.padEnd(58)} ratio ${m.worstRatio.toFixed(2)} (${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}) max ${m.max.toFixed(1)} deg`);
       expect.soft([group, name, m.worstRatio <= (OPEN[name] ?? 1.5) + 0.005]).toEqual([group, name, true]);
     }
   };
@@ -216,10 +206,10 @@ describe('gate: the torso settles on a new aim within 3 degrees inside 150 ms, l
     for (const d of DIR_NAMES) {
       const err: number[] = [];
       const pitch = (t: number) => rad(t < steps[0][0] ? 0 : t < steps[1][0] ? 40 : -40);
-      run(ch, body(ch), (t, i) => ({ ...at(DIRS[d], speed), pitch: pitch(t), ...(i === 0 ? { upper: 'draw' as const } : {}) }), 2.4, {
+      play(`aim ${gait} ${d}`, run(ch, body(ch), (t, i) => ({ ...at(DIRS[d], speed), pitch: pitch(t), ...(i === 0 ? { upper: 'draw' as const } : {}) }), 2.4, {
         cap: speed,
         onTick: ({ i, req, anim }) => { err[i] = Math.abs(elevation(anim.pose, axis) - reference(req.upper!.pitch, axis)); },
-      });
+      }));
       const settle = steps.map(([t0]) => {
         const i0 = Math.round(t0 / DT), i1 = Math.round((t0 + 0.6) / DT);
         let last = i0 - 1;
@@ -257,7 +247,7 @@ describe('gate: input to motion, the body follows the capsule within one tick of
     const { src, poses } = watched(clipSource(ch, NEEDS));
     const anim = createAnimator(ch, src), vel: number[][] = [], shown: Pose[] = [];
     const cue = (d: number): Cue => (aim ? at(d, speed) : { stick: dirAt(rad(d)), speed });
-    run(ch, anim, (_, i) => cue(b !== null && i >= k0 ? b : a), (k0 + 20) * DT, {
+    play(`input ${speed} m/s${aim ? '' : ' facing follows'} ${a} -> ${b ?? 'held'}`, run(ch, anim, (_, i) => cue(b !== null && i >= k0 ? b : a), (k0 + 20) * DT, {
       cap: speed,
       onTick: ({ req }) => {
         vel.push([req.root.vel[0], req.root.vel[2]]);
@@ -265,7 +255,7 @@ describe('gate: input to motion, the body follows the capsule within one tick of
         copyPose(anim.pose, p);
         shown.push(p);
       },
-    });
+    }));
     return { vel, poses, shown };
   }
   // Facing held, the source alone turns the body. Facing following, the root's yaw turns him and the source keeps the
@@ -300,7 +290,7 @@ describe("gate: slide distance grows with entry speed (D1's slide law: friction 
     for (const entry of [4.5, 5.5, 6.5]) {
       const lasts = entry / 6;
       const s = seq([1.2, at(0, entry, { stance: 'sprint' })], [lasts, { ...at(0, entry), start: 'slide' as MoveId, lasts }], [0.8, at(0, MOVE.run)]);
-      const r = run(ch, body(ch), s.script, s.seconds);
+      const r = play(`slide entry ${entry} m/s`, run(ch, body(ch), s.script, s.seconds));
       const distance = [...r.moveDistance.values()][0]!;
       const m = r.probe.read().poseJumpDeg;
       out.push(distance);
@@ -313,3 +303,14 @@ describe("gate: slide distance grows with entry speed (D1's slide law: friction 
   });
 });
 
+/* ---------------------------------------------------------------------------------------------------------------- */
+
+describe('gate: no sole goes more than 1 cm under the ground, in every run above', () => {
+  it('free and locked feet', () => {
+    const rows = played.map(([name, u]) => `${name.padEnd(62)} free ${u.free.toFixed(1)} cm, locked ${u.locked.toFixed(1)} cm under`);
+    log(`\n${rows.join('\n')}`);
+    log(`deepest: free ${Math.max(...played.map(([, u]) => u.free)).toFixed(1)} cm, locked ${Math.max(...played.map(([, u]) => u.locked)).toFixed(1)} cm over ${played.length} runs`);
+    expect(played.length).toBeGreaterThan(100);
+    for (const [name, u] of played) expect.soft([name, u.free <= 1, u.locked <= 1]).toEqual([name, true, true]);
+  });
+});
