@@ -9,6 +9,7 @@ const q = new Float32Array(8);
 const ONE = new Uint16Array(1);
 const DEG = 180 / Math.PI;
 const clamp = (x: number, m: number) => Math.max(-m, Math.min(m, x));
+const smooth = (x: number) => x * x * (3 - 2 * x);
 
 
 export interface LeanTuning {
@@ -58,13 +59,16 @@ export interface LeanSample {
 export const leanJoints = (rig: Rig): readonly Joint[] => [rig.hips, ...rig.spine.slice(0, -1)];
 
 /**
- * Tilts the whole body over its support: the hips turn about a pivot on the ground between the feet, by a roll from
- * lateral acceleration and a pitch from forward acceleration, and the spine takes back `counter` of the roll. The
- * acceleration is his own feet's: the push this tick (AnimDrive.root.push) against the velocity he had last tick, so
- * a collision's jolt is not read as a lean. The feet layer runs later and re-plants the soles. `model` must be
- * current for `pose`; on return only the hips and the lean's spine joints are.
+ * Tilts the whole body over its support: the hips turn about a pivot on the ground under the feet he stands on, by a
+ * roll from lateral acceleration and a pitch from forward acceleration, and the spine takes back `counter` of the
+ * roll. The pivot sits under the planted foot in single support and halfway between the feet in double support or
+ * flight, moving between them as `plant` (each foot's FootLock.plant, last tick's) does: a body tilted about a foot
+ * it is not standing on would carry that foot off the ground or pull the hip out of its reach. The acceleration is
+ * his own feet's: the push this tick (AnimDrive.root.push) against the velocity he had last tick, so a collision's
+ * jolt is not read as a lean. The feet layer runs later and puts a planted foot back at its height before the lean.
+ * `model` must be current for `pose`; on return only the hips and the lean's spine joints are.
  */
-export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: LeanSample[K] }): void {
+export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, plant: readonly [l: number, r: number], model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: LeanSample[K] }): void {
   if (!s.primed) { s.lastVel[0] = d.root.vel[0]; s.lastVel[1] = d.root.vel[2]; s.primed = true; }
   const rx = (d.root.push[0] - s.lastVel[0]!) / dt, rz = (d.root.push[1] - s.lastVel[1]!) / dt;
   s.lastVel[0] = d.root.vel[0]; s.lastVel[1] = d.root.vel[2];
@@ -85,7 +89,8 @@ export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose
   axisAngle(1, 0, 0, s.pitch, q, 4);
   mulQuat(q, 0, q, 4, q, 0);
   const l = rig.legs.l.foot * 3, r = rig.legs.r.foot * 3, h = rig.hips * 3;
-  const ox = (model.pos[l]! + model.pos[r]!) / 2, oz = (model.pos[l + 2]! + model.pos[r + 2]!) / 2;
+  const wl = 0.5 + 0.5 * (smooth(plant[0]) - smooth(plant[1]));
+  const ox = model.pos[l]! * wl + model.pos[r]! * (1 - wl), oz = model.pos[l + 2]! * wl + model.pos[r + 2]! * (1 - wl);
   const hx = model.pos[h]! - ox, hy = model.pos[h + 1]!, hz = model.pos[h + 2]! - oz;
   mulQuat(q, 0, model.rot, rig.hips * 4, q, 4);
   orientJoint(rig, rig.hips, q, 4, pose, model);

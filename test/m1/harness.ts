@@ -91,9 +91,10 @@ export interface Ran {
 
 /**
  * Steps `anim` for `seconds` under `script`. The capsule moves first by P1's law; the body follows it.
- * `cap` limits the capsule's asked speed (aim strafing is capped near 3 m/s in P1's tuning).
+ * `cap` limits the capsule's asked speed (aim strafing is capped near 3 m/s in P1's tuning). The feet stand on `ground`,
+ * flat by default; the capsule and the sole measure stay on the flat ground at y 0.
  */
-export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: number, opts: { cap?: number; onTick?: (t: Tick) => void; probe?: Probe } = {}): Ran {
+export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: number, opts: { cap?: number; onTick?: (t: Tick) => void; probe?: Probe; ground?: Ground } = {}): Ran {
   const probe = opts.probe ?? createProbe();
   let pos: Vec3 = [0, 0, 0];
   let vel: Vec2 = [0, 0], lastVel: Vec3 = [0, 0, 0];
@@ -163,7 +164,7 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
 
     const v3: Vec3 = [vel[0], 0, vel[1]];
     const req: MotionRequest = { body: bodyMotion, upper: upperMotion, root: { pos, vel: v3, facing, facingVel, grounded: y < 0.01 }, future: [], dt: DT };
-    anim.step({ motion: req, look: null, aim: null }, flat, DT);
+    anim.step({ motion: req, look: null, aim: null }, opts.ground ?? flat, DT);
     forward(ch.rig, anim.pose, model);
     for (const k of ['l', 'r'] as const) {
       const leg = ch.rig.legs[k], at = anim.sample.feet[k].at, points = leg.sole!;
