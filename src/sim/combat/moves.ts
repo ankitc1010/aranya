@@ -1,6 +1,6 @@
-import type { Radians, Seconds, Vec2, Vec3 } from '../math';
-import type { MoveTuning } from '../move';
-import type { MotionNeed, MotionRequest } from '../anim/motion';
+import { TICK_HZ, wrapAngle, type Radians, type Seconds, type Vec2, type Vec3 } from '../math';
+import { MOVE, coastDistance, moveVelocity, type MoveTuning } from '../move';
+import type { BodyMotion, MotionNeed, MotionRequest, UpperMotion } from '../anim/motion';
 import type { ActorId, Body, HurtboxDef, Intent, Senses, Vitals, VitalsDef } from './actor';
 import type { TelegraphCue } from './foe';
 import type { Hit, ProjectileSpec } from './resolve';
@@ -193,23 +193,422 @@ export interface ActCtx<M extends string> {
  * One tick of one actor's moves, pure. Order inside: advance clocks, end finished phases, take incoming reactions
  * (they cancel anything, iframes aside), take the buffered want then this tick's want by the cancel table, then
  * drive, facing, live hits and the motion request. Running twice on the same inputs gives the same output.
+ *
+ * Rules the cancel table leaves to the interpreter:
+ *   start    A body move starts from locomotion when `fromLocomotion` allows it and its cooldown is over, or cuts a
+ *            running body move inside that move's window for it. An upper move needs an idle upper track and
+ *            `fromLocomotion`, or a window in the running upper move. While a body move that claims the upper
+ *            track runs, an upper move also needs that body move's window, and cuts it. A body move that claims the
+ *            upper track cuts any upper move when it starts. A body move that frees the upper track lets every upper
+ *            move start beside it, unless its `cancels` name upper moves: then only those, inside their windows, as
+ *            the last stand allows the bow but not the staff. A cancel window is its own gate: cooldowns gate starts
+ *            from locomotion and from an idle upper track only.
+ *   holds    A body move's `holds` phase lasts until something cuts it; an upper move's lasts while the brain holds.
+ *            The last stand's lasts while the vitals say so.
+ *   free     Past `free`, a pushed stick ends the body move.
+ *   forced   Vitals start `death` and `lastStand`, cutting both tracks; incoming reactions cut both tracks unless
+ *            the body move's iframes cover this tick, and never cut a forced move.
+ *   live     A hit is live on the ticks whose stretch of move time, (t - dt, t] or [0, 0] on its first tick, meets
+ *            its window, so a window that is one instant still fires exactly once at any time scale.
  */
 export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOut<M> {
-  throw new Error('not implemented: P1');
+  const kit = ctx.kit;
+  const events: ActEvent[] = [];
+  const ready: { [K in M]?: Seconds } = { ...s.ready };
+  let nextInstance = s.nextInstance;
+  const ground = Math.hypot(ctx.body.vel[0], ctx.body.vel[2]);
+  const def = (m: M) => kit.moves[m];
+  const ref = (r: Running<M>): MoveRef => ({ actor: SELF, move: r.move, instance: r.instance });
+
+  /** The stretch of move time each track covered this tick, for live hits. */
+  const span = { body: null as Span | null, upper: null as Span | null };
+
+  const ended = (r: Running<M>) => {
+    const cd = def(r.move).cooldown;
+    if (cd !== undefined) ready[r.move] = ctx.time + cd;
+  };
+
+  const advance = (r: Running<M> | null, dt: Seconds, holding: boolean): Running<M> | null => {
+    if (r === null) return null;
+    const d = def(r.move);
+    let t = r.t + dt;
+    if (d.holds !== undefined) {
+      const h = startOf(d.phases, d.holds);
+      if (r.t <= h + EPS && t > h && holding) t = h;
+    }
+    return { ...withStruck(r, ctx.landed), t };
+  };
+
+  const forcedHold = (m: M | null) => m !== null && (m === kit.death || (m === kit.lastStand && ctx.vitals.state.kind === 'lastStand'));
+  const holdsBody = (r: Running<M> | null) => r !== null && (def(r.move).holds !== undefined && (r.move !== kit.lastStand || ctx.vitals.state.kind === 'lastStand'));
+
+  // 1 clocks.
+  let body = advance(s.body, ctx.dt.body, holdsBody(s.body));
+  let upper = advance(s.upper, ctx.dt.upper, ctx.intent.holding);
+  if (s.body !== null && body !== null) span.body = [s.body.t, body.t, false];
+  if (s.upper !== null && upper !== null) span.upper = [s.upper.t, upper.t, false];
+  if (body !== null) body = landJump(body, def(body.move), ctx.body.grounded);
+
+  // 2 ends: a finished phase list, then `then`; past `free`, a pushed stick.
+  const start = (m: M, dir: Vec2): Running<M> => {
+    const r: Running<M> = { move: m, t: 0, instance: nextInstance++, dir, struck: [] };
+    events.push({ kind: 'started', ref: ref(r), telegraph: def(m).telegraph ?? null });
+    return r;
+  };
+  if (body !== null && phaseAt(def(body.move).phases, body.t) === null) {
+    ended(body);
+    const then = def(body.move).then;
+    body = then === undefined ? null : start(then, body.dir);
+    if (body !== null) span.body = [0, 0, true];
+  }
+  if (upper !== null && phaseAt(def(upper.move).phases, upper.t) === null) {
+    ended(upper);
+    const then = def(upper.move).then;
+    upper = then === undefined ? null : start(then, upper.dir);
+    if (upper !== null) span.upper = [0, 0, true];
+  }
+  const pushed = Math.hypot(ctx.intent.move.dir[0], ctx.intent.move.dir[1]) > 0;
+  if (body !== null && pushed) {
+    const free = def(body.move).free;
+    if (free !== undefined && body.t >= markTime(def(body.move).phases, free) - EPS) {
+      ended(body);
+      body = null;
+    }
+  }
+
+  const facingDir: Vec2 = [Math.sin(ctx.body.facing), Math.cos(ctx.body.facing)];
+  const stickDir = (): Vec2 => (pushed ? ctx.intent.move.dir : facingDir);
+  const cut = (r: Running<M>, by: string) => {
+    ended(r);
+    events.push({ kind: 'cancelled', ref: ref(r), by });
+  };
+  let push: Vec2 | null = null;
+
+  // 3 forced by vitals, then incoming reactions.
+  const forced = ctx.vitals.state.kind === 'dead' ? kit.death : ctx.vitals.state.kind === 'lastStand' ? kit.lastStand ?? null : null;
+  if (forced !== null && body?.move !== forced) {
+    if (body !== null) cut(body, forced);
+    if (upper !== null && def(forced).upper !== 'free') {
+      cut(upper, forced);
+      upper = null;
+    }
+    body = start(forced, facingDir);
+    span.body = [0, 0, true];
+  }
+  const invulnerable = () => body !== null && def(body.move).iframes !== undefined && inWindow(def(body.move).phases, def(body.move).iframes!, body.t);
+  if (ctx.incoming.length > 0 && !forcedHold(body?.move ?? null)) {
+    if (invulnerable()) events.push({ kind: 'dodged', ref: ref(body!) });
+    else {
+      const worst = ctx.incoming.reduce((a, b) => (RANK[b.reaction] > RANK[a.reaction] ? b : a));
+      const len = Math.hypot(worst.dir[0], worst.dir[2]);
+      const dir: Vec2 = len > 1e-6 ? [worst.dir[0] / len, worst.dir[2] / len] : [-facingDir[0], -facingDir[1]];
+      const m = kit.reactions[worst.reaction];
+      if (body !== null) cut(body, m);
+      if (upper !== null) cut(upper, m);
+      upper = null;
+      body = start(m, dir);
+      span.body = [0, 0, true];
+      push = [dir[0] * worst.push, dir[1] * worst.push];
+    }
+  }
+
+  const namesUpper = (d: MoveDef<M>) => (Object.keys(d.cancels) as M[]).some((k) => def(k).track === 'upper');
+
+  // 4 wants: the buffered one first, then this tick's.
+  const sprinting = ctx.intent.move.stance === 'sprint';
+  const fromLoco = (m: M) => {
+    const f = kit.fromLocomotion[m];
+    return (f === 'any' || (f === 'sprinting' && sprinting)) && (ready[m] ?? -Infinity) <= ctx.time + EPS;
+  };
+  const opens = (r: Running<M>, m: M) => {
+    const w = def(r.move).cancels[m];
+    return w !== undefined && inWindow(def(r.move).phases, w, r.t);
+  };
+  const entryOk = (m: M) => {
+    const d = def(m).drive;
+    return d?.kind !== 'slide' || ground >= d.minEntry - EPS;
+  };
+  const dirFor = (m: M): Vec2 => {
+    const d = def(m).drive;
+    if (d?.kind === 'lunge' && d.dir === 'facing') return facingDir;
+    if (d?.kind === 'lunge' && d.dir === 'target' && ctx.target !== null) {
+      const dx = ctx.target.pos[0] - ctx.body.pos[0], dz = ctx.target.pos[2] - ctx.body.pos[2];
+      const l = Math.hypot(dx, dz);
+      if (l > 1e-6) return [dx / l, dz / l];
+    }
+    if (d?.kind === 'slide') {
+      return ground > 1e-6 ? [ctx.body.vel[0] / ground, ctx.body.vel[2] / ground] : facingDir;
+    }
+    return stickDir();
+  };
+  const tryStart = (m: M): boolean => {
+    const d = def(m);
+    if (!entryOk(m)) return false;
+    if (d.track === 'body') {
+      if (body !== null ? !opens(body, m) : !fromLoco(m)) return false;
+      if (body !== null) cut(body, m);
+      if (upper !== null && d.upper !== 'free') {
+        cut(upper, m);
+        upper = null;
+      }
+      body = start(m, dirFor(m));
+      span.body = [0, 0, true];
+      return true;
+    }
+    if (body !== null && def(body.move).upper === 'free' && namesUpper(def(body.move)) && !opens(body, m)) return false;
+    if (upper !== null) {
+      if (!opens(upper, m)) return false;
+      cut(upper, m);
+    } else {
+      if (!fromLoco(m)) return false;
+      if (body !== null && def(body.move).upper !== 'free') {
+        if (!opens(body, m)) return false;
+        cut(body, m);
+        body = null;
+      }
+    }
+    upper = start(m, dirFor(m));
+    span.upper = [0, 0, true];
+    return true;
+  };
+  const BUFFER_TICKS = Math.round(BUFFER * TICK_HZ);
+  let buffered = s.buffered !== null && ctx.tick <= s.buffered.until ? s.buffered : null;
+  const want = ctx.intent.want;
+  if (buffered !== null && buffered.want !== want && tryStart(buffered.want)) buffered = null;
+  if (want !== null) {
+    if (tryStart(want)) {
+      if (buffered?.want === want) buffered = null;
+    } else {
+      buffered = { want, until: ctx.tick + BUFFER_TICKS };
+      events.push({ kind: 'buffered', want });
+    }
+  }
+
+  // 5 drive and facing.
+  const tuning: MoveTuning = { ...MOVE, ...kit.locomotion };
+  const out = drive(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, push, span.body);
+  const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, out.want, upper !== null);
+
+  // 6 live hits.
+  const live: { ref: MoveRef; hit: HitSpec; first: boolean }[] = [];
+  for (const [r, sp] of [[body, span.body], [upper, span.upper]] as const) {
+    if (r === null || sp === null) continue;
+    for (const hit of def(r.move).hits ?? []) {
+      const [a, b] = windowTimes(def(r.move).phases, hit.live);
+      const [t0, t1, fresh] = sp;
+      const meets = fresh ? a <= t1 + EPS && b >= t1 - EPS : a <= t1 + EPS && b > t0 + EPS;
+      if (!meets) continue;
+      const first = fresh ? a <= t1 + EPS : a > t0 + EPS;
+      live.push({ ref: ref(r), hit, first });
+    }
+  }
+
+  const bodyDef = body === null ? null : def(body.move);
+  const armour = bodyDef?.armour !== undefined && inWindow(bodyDef.phases, bodyDef.armour.window, body!.t) ? bodyDef.armour.scale : 1;
+  const state: ActState<M> = { body, upper, buffered, ready, nextInstance };
+  return {
+    state,
+    want: out.want,
+    facing,
+    invulnerable: invulnerable(),
+    armour,
+    live,
+    motion: motionOf(tuning, body, upper, kit, ctx, out.want, facing.goal),
+    events,
+  };
+}
+
+/** The actor field of a MoveRef. The act step does not know its own id; the world stamps it. */
+const SELF = -1 as ActorId;
+
+/** A reaction that outranks another takes the tick when both arrive at once. */
+const RANK = { flinch: 0, stagger: 1, knockdown: 2, launch: 3, grab: 4 } as const satisfies Record<Reaction, number>;
+
+const EPS = 1e-6;
+
+/** [t0, t1, fresh]: the move time a track covered this tick; fresh is a move's first tick, which covers [0, 0]. */
+type Span = readonly [t0: Seconds, t1: Seconds, fresh: boolean];
+
+function withStruck<M extends string>(r: Running<M>, landed: readonly Hit[]): Running<M> {
+  const add = landed.filter((h) => h.by.instance === r.instance && !r.struck.includes(h.to)).map((h) => h.to);
+  return add.length === 0 ? r : { ...r, struck: [...r.struck, ...add] };
+}
+
+function total(phases: readonly Phase[]): Seconds {
+  return phases.reduce((n, p) => n + p.dur, 0);
+}
+
+function startOf(phases: readonly Phase[], name: PhaseName): Seconds {
+  let acc = 0;
+  for (const p of phases) {
+    if (p.name === name) return acc;
+    acc += p.dur;
+  }
+  return acc;
+}
+
+/** A mark's move time: its phase's start plus its share of the phase. */
+export function markTime(phases: readonly Phase[], m: Mark): Seconds {
+  const p = phases.find((x) => x.name === m[0]);
+  return startOf(phases, m[0]) + (p?.dur ?? 0) * m[1];
+}
+
+function windowTimes(phases: readonly Phase[], w: Window): readonly [Seconds, Seconds] {
+  if (w === 'any') return [0, total(phases)];
+  return [markTime(phases, w[0]), w[1] === 'end' ? total(phases) : markTime(phases, w[1])];
+}
+
+/** A jump's air phases end when the ground comes back after the first; its last phase waits for the ground. */
+function landJump<M extends string>(r: Running<M>, d: MoveDef<M>, grounded: boolean): Running<M> {
+  if (d.drive?.kind !== 'jump' || d.phases.length < 2) return r;
+  const land = startOf(d.phases, d.phases[d.phases.length - 1]!.name);
+  const up = d.phases[0].dur;
+  if (grounded && r.t > up + EPS && r.t < land) return { ...r, t: land };
+  if (!grounded && r.t > land) return { ...r, t: land };
+  return r;
+}
+
+interface DriveOut {
+  readonly want: Vec3;
+}
+
+/** The velocity this tick's body move, or locomotion, asks for. */
+function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, push: Vec2 | null, sp: Span | null): DriveOut {
+  const dt = ctx.dt.body;
+  const v: Vec2 = [ctx.body.vel[0], ctx.body.vel[2]];
+  const aloft = ctx.body.grounded ? 1 : m.airControl;
+  const fall = ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt;
+  const flat = (g: Vec2, y = fall): Vec3 => [g[0], y, g[1]];
+  const brake = () => flat(moveVelocity(m, v, [0, 0], 0, ctx.body.facing, aloft, dt));
+  if (push !== null) return { want: flat(push) };
+  const intent = ctx.intent.move;
+  if (run === null) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
+  const { r, d } = run;
+  const k = d.drive;
+  if (k === undefined || k.kind === 'rooted') return { want: brake() };
+  switch (k.kind) {
+    case 'stick':
+      return { want: flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt)) };
+    case 'lunge': {
+      const last = d.phases[d.phases.length - 1]!;
+      const T = total(d.phases) - last.dur;
+      if (r.t >= T - EPS) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
+      // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asks for, and its mean over T is distance / T.
+      const exit = Math.min(intent.speed, (0.9 * k.distance) / T);
+      const peak = exit + (k.distance / T - exit) / 0.75;
+      // This tick moves the capsule over [t, t + dt] of the lunge, so the ticks sum to `distance` at any time scale.
+      const t0 = r.t, t1 = Math.min(T, r.t + dt);
+      const area = (u: number) => u - u ** 4 / 4;
+      const u0 = Math.min(1, t0 / T), u1 = Math.min(1, t1 / T);
+      const speed = u1 > u0 ? exit + ((peak - exit) * (area(u1) - area(u0))) / (u1 - u0) : exit;
+      return { want: flat([r.dir[0] * speed, r.dir[1] * speed], ctx.body.grounded ? 0 : fall) };
+    }
+    case 'slide': {
+      const along = Math.max(0, v[0] * r.dir[0] + v[1] * r.dir[1]);
+      const fresh = sp !== null && sp[2];
+      const speed = fresh ? along : Math.max(0, along - k.friction * dt);
+      return { want: flat([r.dir[0] * speed, r.dir[1] * speed]) };
+    }
+    case 'vault': {
+      const [plant, over] = [d.phases[0], d.phases[1] ?? d.phases[0]];
+      const across = plant.dur + over.dur;
+      const lift = k.height + VAULT_CLEAR;
+      if (r.t < plant.dur - EPS) return { want: [r.dir[0] * (0.2 * k.over) / plant.dur, lift / plant.dur, r.dir[1] * (0.2 * k.over) / plant.dur] };
+      if (r.t < across - EPS) return { want: [r.dir[0] * (0.8 * k.over) / over.dur, 0, r.dir[1] * (0.8 * k.over) / over.dur] };
+      const exit = Math.max(intent.speed, 0.5 * m.run);
+      return { want: [r.dir[0] * exit, ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt, r.dir[1] * exit] };
+    }
+    case 'jump': {
+      const up = d.phases[0].dur;
+      const g = k.up / up;
+      const fresh = sp !== null && sp[2];
+      const y = fresh ? k.up : ctx.body.grounded && r.t > up ? 0 : ctx.body.vel[1] - g * dt;
+      return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, m.airControl, dt), y) };
+    }
+  }
+}
+
+/** Metres a vault lifts the capsule above the height it clears, so the capsule's base passes over the edge. */
+const VAULT_CLEAR = 0.15;
+/** Below this ground speed he faces where the stick points rather than where he is going. */
+const FACE_STICK_BELOW = 0.3;
+/** Braking out of a reversal, below this ground speed he pivots on his planted feet to face the stick. */
+const PIVOT_BELOW = 0.75;
+/** How fast a body turns to face a lunge or the aim, and how fast tracking's goal is chased. */
+const MOVE_TURN: Seconds = 0.05;
+
+function faceGoal<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, want: Vec3, upperRunning: boolean): ActOut<M>['facing'] {
+  const aim = ctx.intent.aim;
+  const aimYaw = aim === null ? null : Math.atan2(aim[0] - ctx.body.pos[0], aim[2] - ctx.body.pos[2]);
+  const moving = Math.hypot(want[0], want[2]);
+  if (run !== null) {
+    const { r, d } = run;
+    if (d.tracking !== undefined && inWindow(d.phases, d.tracking.window, r.t)) {
+      const goalYaw = ctx.target !== null ? Math.atan2(ctx.target.pos[0] - ctx.body.pos[0], ctx.target.pos[2] - ctx.body.pos[2]) : aimYaw;
+      if (goalYaw === null) return { goal: null, halflife: MOVE_TURN };
+      const step = Math.max(-d.tracking.rate * ctx.dt.body, Math.min(d.tracking.rate * ctx.dt.body, wrapAngle(goalYaw - ctx.body.facing)));
+      return { goal: ctx.body.facing + step, halflife: 0.01 };
+    }
+    const k = d.drive?.kind;
+    if (k === 'stick') return { goal: aimYaw ?? (moving >= FACE_STICK_BELOW ? Math.atan2(want[0], want[2]) : null), halflife: MOVE_TURN };
+    if (d.upper === 'free' && aimYaw !== null && k !== 'slide') return { goal: aimYaw, halflife: MOVE_TURN };
+    if (k === 'lunge' || k === 'slide' || k === 'vault') return { goal: Math.atan2(r.dir[0], r.dir[1]), halflife: MOVE_TURN };
+    return { goal: null, halflife: m.turnHalflife.still };
+  }
+  if (aimYaw !== null && (upperRunning || ctx.intent.holding)) return { goal: aimYaw, halflife: MOVE_TURN };
+  const vel = ctx.body.vel;
+  const intent = ctx.intent.move;
+  const pushed = intent.speed > 0 && Math.hypot(intent.dir[0], intent.dir[1]) > 0;
+  const heading = Math.atan2(intent.dir[0], intent.dir[1]);
+  const pivoting = intent.speed > 0 && moving < PIVOT_BELOW && Math.abs(wrapAngle(heading - Math.atan2(vel[0], vel[2]))) > m.pivotFrom;
+  const goal = moving >= FACE_STICK_BELOW && !pivoting ? Math.atan2(want[0], want[2]) : pushed ? heading : null;
+  return { goal, halflife: m.turnHalflife.still + (m.turnHalflife.run - m.turnHalflife.still) * Math.min(1, moving / m.run) };
+}
+
+function motionOf<M extends string>(m: MoveTuning, body: Running<M> | null, upper: Running<M> | null, kit: Kit<M>, ctx: ActCtx<M>, want: Vec3, goal: Radians | null): ActOut<M>['motion'] {
+  const facing = goal ?? ctx.body.facing;
+  const future = [0.2, 0.4, 0.6].map((tau) => ({ at: [ctx.body.pos[0] + want[0] * tau, ctx.body.pos[2] + want[2] * tau] as Vec2, facing }));
+  let bodyMotion: BodyMotion;
+  if (body === null) {
+    bodyMotion = { kind: 'loco', stance: ctx.intent.move.stance, intent: { dir: ctx.intent.move.dir, speed: ctx.intent.move.speed }, stopDistance: coastDistance(m, Math.hypot(ctx.body.vel[0], ctx.body.vel[2])) };
+  } else {
+    const d = kit.moves[body.move];
+    const at = phaseAt(d.phases, body.t) ?? [d.phases[d.phases.length - 1]!.name, 1];
+    const flight = d.drive?.kind === 'lunge' && d.drive.air !== undefined ? d.drive.air : null;
+    bodyMotion = { kind: 'move', tag: d.motion.tag, instance: body.instance, phase: at[0], u: at[1], t: body.t, dir: body.dir, flight };
+  }
+  let upperMotion: UpperMotion | null = null;
+  if (upper !== null) {
+    const d = kit.moves[upper.move];
+    const at = phaseAt(d.phases, upper.t) ?? [d.phases[d.phases.length - 1]!.name, 1];
+    const aim = ctx.intent.aim;
+    const chest = ctx.body.pos[1] + 1.4;
+    const pitch = aim === null ? 0 : Math.atan2(aim[1] - chest, Math.hypot(aim[0] - ctx.body.pos[0], aim[2] - ctx.body.pos[2]));
+    const draw = d.holds !== undefined ? Math.min(1, upper.t / Math.max(EPS, startOf(d.phases, d.holds))) : 0;
+    upperMotion = { tag: d.motion.tag, instance: upper.instance, phase: at[0], u: at[1], pitch, draw };
+  }
+  return { body: bodyMotion, upper: upperMotion, future };
 }
 
 export function initAct<M extends string>(): ActState<M> {
   return { body: null, upper: null, buffered: null, ready: {}, nextInstance: 1 };
 }
 
-/** The phase and its share at actor time `t`, or null once the last phase is over. */
+/** The phase and its share at actor time `t`, or null once the last phase is over. A zero-length phase holds only its instant. */
 export function phaseAt(phases: readonly Phase[], t: Seconds): Mark | null {
-  throw new Error('not implemented: P1');
+  let acc = 0;
+  for (const p of phases) {
+    if (p.dur > 0 ? t < acc + p.dur - EPS : t <= acc + EPS) return [p.name, p.dur > 0 ? Math.max(0, (t - acc) / p.dur) : 0];
+    acc += p.dur;
+  }
+  return null;
 }
 
-/** Whether `t` lies inside `w` on this move's timeline. */
+/** Whether `t` lies inside `w` on this move's timeline, both ends inclusive. */
 export function inWindow(phases: readonly Phase[], w: Window, t: Seconds): boolean {
-  throw new Error('not implemented: P1');
+  if (w === 'any') return phaseAt(phases, t) !== null;
+  const [a, b] = windowTimes(phases, w);
+  return t >= a - EPS && t <= b + EPS;
 }
 
 /** Input presses wait this long, real time, for the move they ask for to become legal. */
@@ -221,7 +620,28 @@ export type KitError =
 
 /** A window, `holds` or `free` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
 export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
-  throw new Error('not implemented: P1');
+  void file;
+  const errors: KitError[] = [];
+  for (const [move, d] of Object.entries(kit.moves) as [string, MoveDef<string>][]) {
+    const names = new Set(d.phases.map((p) => p.name));
+    const need = (phase: string) => {
+      if (!names.has(phase)) errors.push({ kind: 'unknownPhase', move, phase });
+    };
+    const window = (w: Window | undefined) => {
+      if (w === undefined || w === 'any') return;
+      need(w[0][0]);
+      if (w[1] !== 'end') need(w[1][0]);
+    };
+    for (const w of Object.values(d.cancels) as Window[]) window(w);
+    window(d.iframes);
+    window(d.armour?.window);
+    window(d.tracking?.window);
+    for (const h of d.hits ?? []) window(h.live);
+    if (d.holds !== undefined) need(d.holds);
+    if (d.free !== undefined) need(d.free[0]);
+    for (const p of d.phases) if (p.dur < 0 || (p.dur === 0 && p.name !== d.holds)) errors.push({ kind: 'badDuration', move, phase: p.name });
+  }
+  return errors;
 }
 
 export function defineKit<M extends string>(kit: Kit<M>): Kit<M> {

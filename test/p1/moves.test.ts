@@ -1,0 +1,222 @@
+import { describe, expect, it } from 'vitest';
+import ram from '../../src/heroes/ram-combat';
+import { initAct, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
+import type { Body, Intent, Vitals } from '../../src/sim/combat/actor';
+import type { Vec2, Vec3 } from '../../src/sim/math';
+
+type Move = keyof typeof ram.moves;
+const DT = 1 / 60;
+const UP: Vitals = { health: 100, poise: 60, lastHit: -Infinity, state: { kind: 'up' } };
+
+interface Tick {
+  readonly want?: Move | null;
+  readonly stick?: Vec2;
+  readonly speed?: number;
+  readonly holding?: boolean;
+  readonly sprint?: boolean;
+  readonly incoming?: readonly Incoming[];
+  readonly vitals?: Vitals;
+  readonly grounded?: boolean;
+}
+
+/** Steps the act system with a bare integrator standing in for physics: the capsule goes where `want` asks. */
+function actor(start: Partial<Body> = {}, scale = 1) {
+  let s: ActState<Move> = initAct<Move>();
+  let body: Body = { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, cover: null, ...start };
+  let tick = 0, time = 0;
+  const outs: ActOut<Move>[] = [];
+  return {
+    get state() { return s; },
+    get body() { return body; },
+    outs,
+    step(x: Tick = {}): ActOut<Move> {
+      const stick = x.stick ?? [0, 0];
+      const intent: Intent<Move> = {
+        move: { dir: stick, speed: x.speed ?? (Math.hypot(stick[0], stick[1]) > 0 ? 5.6 : 0), stance: x.sprint ? 'sprint' : 'stand' },
+        aim: null, want: x.want ?? null, holding: x.holding ?? false, target: null,
+      };
+      const ctx: ActCtx<Move> = { kit: ram, intent, incoming: x.incoming ?? [], vitals: x.vitals ?? UP, body, dt: { body: DT * scale, upper: DT * scale }, time, tick, target: null, landed: [] };
+      const out = stepAct(s, ctx);
+      const dt = DT * scale;
+      const grounded = x.grounded ?? true;
+      const vel: Vec3 = [out.want[0], grounded ? 0 : out.want[1], out.want[2]];
+      body = { ...body, pos: [body.pos[0] + vel[0] * dt, body.pos[1] + vel[1] * dt, body.pos[2] + vel[2] * dt], vel, grounded };
+      s = out.state;
+      tick += 1;
+      time += dt;
+      outs.push(out);
+      return out;
+    },
+  };
+}
+
+const started = (o: ActOut<Move>, m: Move) => o.events.some((e) => e.kind === 'started' && e.ref.move === m);
+
+describe('moves (P1)', () => {
+  it('a roll started on tick n is invulnerable on tick n, and covers 4.2 m before it rises', () => {
+    const a = actor();
+    const o = a.step({ want: 'roll', stick: [1, 0], speed: 0 });
+    expect(started(o, 'roll')).toBe(true);
+    expect(o.invulnerable).toBe(true);
+    let n = 1;
+    while (a.state.body?.move === 'roll' && n < 100) { a.step(); n += 1; }
+    expect(a.body.pos[0]).toBeCloseTo(4.2, 1);
+    expect(n * DT).toBeCloseTo(0.6, 1);
+  });
+
+  it('a press the current move cannot take fires on the first legal tick within 150 ms of real time, at any time scale', () => {
+    for (const scale of [1, 0.3]) {
+      const a = actor({}, scale);
+      a.step({ want: 'roll', stick: [1, 0] });
+      // The roll takes a draw from its rise (0.42 s of actor time); press 100 ms of real time before it opens.
+      let ticks = 0;
+      while ((a.state.body?.t ?? 0) < 0.42 - 0.1 * scale - 1e-9) { a.step(); ticks += 1; }
+      const pressed = a.step({ want: 'draw' });
+      expect(pressed.events.some((e) => e.kind === 'buffered'), `scale ${scale}`).toBe(true);
+      let fired = -1;
+      for (let i = 1; i <= 9 && fired < 0; i += 1) if (started(a.step(), 'draw')) fired = i;
+      expect(fired, `scale ${scale}`).toBeGreaterThan(0);
+      expect(fired * DT, `scale ${scale}`).toBeLessThanOrEqual(0.15);
+      void ticks;
+    }
+  });
+
+  it('a buffered press lives 150 ms of real time and no longer', () => {
+    const a = actor({}, 0.3);
+    a.step({ want: 'roll', stick: [1, 0] });
+    a.step({ want: 'draw' });
+    for (let i = 0; i < 9; i += 1) expect(a.state.buffered?.want).toBe('draw'), a.step();
+    a.step();
+    expect(a.state.buffered).toBeNull();
+  });
+
+  it('a body move that claims the upper track cuts a running draw; one that frees it lets the draw continue', () => {
+    const roll = actor();
+    roll.step({ want: 'draw', holding: true });
+    roll.step({ holding: true });
+    const cut = roll.step({ want: 'roll', stick: [1, 0], holding: true });
+    expect(cut.state.upper).toBeNull();
+    expect(cut.events.some((e) => e.kind === 'cancelled' && e.ref.move === 'draw')).toBe(true);
+    const dive = actor();
+    dive.step({ want: 'draw', holding: true });
+    dive.step({ holding: true });
+    const kept = dive.step({ want: 'dive', stick: [1, 0], holding: true });
+    expect(kept.state.body?.move).toBe('dive');
+    expect(kept.state.upper?.move).toBe('draw');
+  });
+
+  it('the draw holds at full while Aim is held and eases off when it is let go', () => {
+    const a = actor();
+    a.step({ want: 'draw', holding: true });
+    for (let i = 0; i < 60; i += 1) a.step({ holding: true });
+    expect(a.state.upper?.move).toBe('draw');
+    expect(a.state.upper?.t).toBeCloseTo(0.46, 6);
+    a.step({ holding: false });
+    expect(a.state.upper).toBeNull();
+  });
+
+  it('a release looses its arrow on exactly one tick, at full speed and in slow motion', () => {
+    for (const scale of [1, 0.3, 0.12]) {
+      const a = actor({}, scale);
+      a.step({ want: 'draw', holding: true });
+      for (let i = 0; i < 200; i += 1) a.step({ holding: true });
+      a.step({ want: 'release', holding: true });
+      for (let i = 0; i < 200; i += 1) a.step();
+      const shots = a.outs.flatMap((o) => o.live.filter((l) => l.hit.shape.kind === 'missile' && l.first));
+      expect(shots.length, `scale ${scale}`).toBe(1);
+      expect(a.outs.flatMap((o) => o.live).length, `scale ${scale}`).toBe(1);
+    }
+  });
+
+  it('a quick-draw looses after its snap, once, even when no tick lands on the instant', () => {
+    const a = actor();
+    a.step({ want: 'quickDraw' });
+    const at = a.outs.length;
+    for (let i = 0; i < 40; i += 1) a.step();
+    const live = a.outs.map((o, i) => (o.live.length > 0 ? i : -1)).filter((i) => i >= 0);
+    expect(live.length).toBe(1);
+    expect((live[0]! - at + 1) * DT).toBeCloseTo(0.16, 1);
+  });
+
+  it('slide distance grows with entry speed', () => {
+    const slide = (entry: number) => {
+      const a = actor({ vel: [0, 0, entry] });
+      expect(started(a.step({ want: 'slide', sprint: true, stick: [0, 1], speed: entry }), 'slide')).toBe(true);
+      while (a.state.body?.move === 'slide') a.step();
+      return a.body.pos[2];
+    };
+    const [slow, fast] = [slide(4.6), slide(7.8)];
+    expect(fast).toBeGreaterThan(slow * 1.8);
+    // Friction 6 m/s²: v²/2f, a little short of it because the slide stands up after 1.2 s.
+    expect(slow).toBeCloseTo((4.6 * 4.6) / 12, 0);
+  });
+
+  it('a slide needs a sprint and its entry speed', () => {
+    expect(started(actor({ vel: [0, 0, 7.8] }).step({ want: 'slide', sprint: false }), 'slide')).toBe(false);
+    expect(started(actor({ vel: [0, 0, 3] }).step({ want: 'slide', sprint: true }), 'slide')).toBe(false);
+  });
+
+  it('an incoming reaction cuts both tracks, pushes him along the hit, and is dodged inside iframes', () => {
+    const a = actor();
+    a.step({ want: 'draw', holding: true });
+    const hit = a.step({ holding: true, incoming: [{ reaction: 'flinch', dir: [1, 0, 0], push: 3 }] });
+    expect(hit.state.body?.move).toBe('hurt');
+    expect(hit.state.upper).toBeNull();
+    expect(hit.want[0]).toBeCloseTo(3);
+    const r = actor();
+    r.step({ want: 'roll', stick: [1, 0] });
+    const dodged = r.step({ incoming: [{ reaction: 'knockdown', dir: [1, 0, 0], push: 3 }] });
+    expect(dodged.state.body?.move).toBe('roll');
+    expect(dodged.events.some((e) => e.kind === 'dodged')).toBe(true);
+  });
+
+  it('the strongest reaction of a tick wins, and poise-broken knockdowns get up on their own', () => {
+    const a = actor();
+    a.step({ incoming: [{ reaction: 'flinch', dir: [0, 0, 1], push: 1 }, { reaction: 'knockdown', dir: [0, 0, 1], push: 4 }] });
+    expect(a.state.body?.move).toBe('knockdown');
+    for (let i = 0; i < 60; i += 1) a.step();
+    expect(a.state.body?.move).toBe('getUp');
+  });
+
+  it('vitals force the last stand and death; the last stand aims and ends in a get-up when he recovers', () => {
+    const a = actor();
+    const down: Vitals = { ...UP, health: 0, state: { kind: 'lastStand', by: 2 as never, until: 9 } };
+    a.step({ vitals: down });
+    expect(a.state.body?.move).toBe('lastStand');
+    expect(started(a.step({ vitals: down, want: 'quickDraw' }), 'quickDraw')).toBe(true);
+    expect(started(a.step({ vitals: down, want: 'staff' }), 'staff')).toBe(false);
+    for (let i = 0; i < 60; i += 1) a.step({ vitals: down });
+    expect(a.state.body?.move).toBe('lastStand');
+    a.step({ vitals: UP });
+    expect(a.state.body?.move).toBe('getUp');
+    const d = actor();
+    d.step({ vitals: { ...UP, health: 0, state: { kind: 'dead', at: 0 } } });
+    for (let i = 0; i < 200; i += 1) d.step({ vitals: { ...UP, health: 0, state: { kind: 'dead', at: 0 } }, want: 'roll', incoming: [{ reaction: 'flinch', dir: [1, 0, 0], push: 1 }] });
+    expect(d.state.body?.move).toBe('death');
+  });
+
+  it('a jump rises, comes back to the ground and lands on touchdown', () => {
+    const a = actor();
+    a.step({ want: 'jump', stick: [0, 1], grounded: false });
+    let top = 0;
+    for (let i = 0; i < 80 && a.state.body?.move === 'jump'; i += 1) {
+      const airborne = a.body.pos[1] > 1e-6 || i < 3;
+      a.step({ stick: [0, 1], grounded: !airborne && i > 3 });
+      top = Math.max(top, a.body.pos[1]);
+    }
+    expect(top).toBeGreaterThan(0.5);
+    expect(a.state.body?.move ?? null).toBeNull();
+  });
+
+  it('Running instances are fresh per start, and cooldowns gate a start from locomotion', () => {
+    const a = actor();
+    a.step({ want: 'dive', stick: [1, 0] });
+    const first = a.state.body!.instance;
+    while (a.state.body !== null) a.step();
+    expect(started(a.step({ want: 'dive', stick: [1, 0] }), 'dive')).toBe(false);
+    for (let i = 0; i < 40; i += 1) a.step();
+    const again = a.step({ want: 'dive', stick: [1, 0] });
+    expect(started(again, 'dive')).toBe(true);
+    expect(a.state.body!.instance).not.toBe(first);
+  });
+});
