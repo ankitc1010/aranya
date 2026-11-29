@@ -29,7 +29,7 @@ export default defineCategory({
       id: 'slam', range: [1.2, 2.6],
       telegraph: { cue: 'windBack', lead: 0.8 },
       windup: 0.85, active: 0.1, recover: 0.9,
-      hit: { shape: { kind: 'ring', ahead: 1.8, inner: 0, outer: 1.4, height: 1 }, damage: 40, poise: 70, reaction: 'knockdown', push: 4 },
+      hits: [{ shape: { kind: 'ring', ahead: 1.8, inner: 0, outer: 1.4, height: 1 }, damage: 40, poise: 70, reaction: 'knockdown', push: 4 }],
       counter: 'dodgeThrough', cooldown: 4, token: 'melee', tracking: 1.6, weight: 1,
       motion: { tag: 'brute.slam', describe: 'overhead two-handed club slam, long windup', fallback: 'procedural' },
     },
@@ -147,7 +147,7 @@ const turn = assistAim(raw, ctx.targets, ASSIST[ctx.settings.aimAssist], { aimPr
 
 ### One writer per table, and the tick order
 
-`world.ts` holds the order and nothing else. Each system is a file with one owner and returns only its own table, per `principle-separate-before-serializing-shared-state`.
+`SYSTEMS` in `world.ts` holds the order as data, and `createWorld` runs it. Each system is a file with one owner and returns only its own table, per `principle-separate-before-serializing-shared-state`.
 
 | # | System | File | Owner | Writes | Clock |
 | --- | --- | --- | --- | --- | --- |
@@ -197,7 +197,27 @@ The tick stays 60 Hz of real time. Slow motion scales the dt each system integra
 
 ### 3. Ram's action machine
 
-Which button asks for which move is the hero brain's job, in context (header of `src/heroes/ram-combat.ts`). Fire quick-draws when not drawing and swings the staff when a hostile is inside 2.2 m. Dodge dives while aiming, slides while sprinting and rolls otherwise. Jump vaults at low cover. Crouch slides from a sprint and toggles the crouch otherwise. Locomotion (strafe, walk, run, sprint, crouch walk) is the body track with no move running, and anything may start from it. A press that cannot start yet waits 150 ms of real time.
+Which button asks for which move is the hero brain's job (P1's `combat/hero-brain.ts`), in context. The brain reads its own body, vitals, act state, last intent and the cover map from `BrainCtx`.
+
+| Input | In this context | Asks for |
+| --- | --- | --- |
+| Fire | drawing | `release` |
+| Fire | not drawing, a hostile inside 2.2 m | `staff` |
+| Fire | otherwise | `quickDraw` |
+| Aim | held | `draw`, holding at full draw |
+| Aim | released without Fire | the draw eases back down |
+| Dodge | aiming | `dive`, the shoot-dodge |
+| Dodge | sprinting | `slide` |
+| Dodge | otherwise | `roll`, toward the stick |
+| Jump | vaultable low cover ahead within reach, or in low cover | `vault` |
+| Jump | otherwise | `jump` |
+| Crouch | sprinting | `slide` |
+| Crouch | otherwise | toggles the crouch stance |
+| stick | pushed into a cover wall for 0.15 s | `coverEnter` |
+| stick | pushed away from the wall in cover for 0.2 s | `coverLeave` |
+| Divya Drishti | a tap | toggles slow motion; the focus step reads it from the hero's input |
+
+Locomotion (strafe, walk, run, sprint, crouch walk) is the body track with no move running. `Kit.fromLocomotion` lists the moves that may start from it and when (a slide only while sprinting; never a release). A press that cannot start yet waits 150 ms of real time.
 
 **The cancel table.** Rows are the running move and columns are what may cut it. A cell gives the window as phase and share. "Any" is the whole move, a blank cell means never, and "free" is where the stick alone returns to locomotion. A body move that claims the upper track cuts any upper move when it starts.
 
@@ -205,7 +225,7 @@ Which button asks for which move is the hero brain's job, in context (header of 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | locomotion | any | any | sprint | any | any | any | any | | any | any | - |
 | roll (iframes go 0.3 to roll end) | rise 0.5 | | | | rise 0.5 | | rise 0 | | rise 0 | rise 0 | rise 0.5 |
-| dive (upper free) | land 0 | | | | | | upper free | upper free | upper free | upper free | land 0.7 |
+| dive (upper free; getUp from land 0.3) | land 0 | | | | | | upper free | upper free | upper free | upper free | land 0.7 |
 | slide (upper free) | any | | | any | any | slide 0.2 | upper free | upper free | upper free | upper free | slide 0.3 |
 | vault | land 0 | | | | | | land 0 | | over 0.7 | land 0 | land 0.5 |
 | jump (upper free) | land 0 | | land 0 | | | | upper free | upper free | upper free | upper free | land 0 |
@@ -220,7 +240,7 @@ Which button asks for which move is the hero brain's job, in context (header of 
 | quickDraw (upper) | body | body | body | body | body | body | nock 0.4 | | nock 0.4 | any | |
 | staff, then staff2 (upper) | body | body | body | body | body | body | recover 0.4 | | recover 0.4 | staff2 at recover 0 | |
 
-"Body" means the upper move keeps running if that body move frees the upper track and is cut if it claims it. "Upper free" means the upper move runs alongside, with no cancel needed. The windows are generous on purpose, as the notes ask. A roll's recovery takes a draw at once, a hit chains into a roll from its recovery, and a vault lands into a shot. The full table is the `cancels` field of each move in `ram-combat.ts`, and every cell becomes a test (`test/combat-p1.test.ts`).
+"Body" means the upper move keeps running if that body move frees the upper track and is cut if it claims it. "Upper free" means the upper move runs alongside, with no cancel needed. The windows are generous on purpose, as the notes ask. A roll's recovery takes a draw at once, a hit chains into a roll from its recovery, and a vault lands into a shot. The full table is the `cancels` field of each move in `ram-combat.ts` plus its `fromLocomotion` row, and every cell becomes a test (`test/p1/combat.test.ts`). `checkKit` refuses, at load, a window, `holds` or `free` that names a phase its move lacks, so a misspelt phase cannot leave a cancel window that never opens.
 
 **Cover.** Pushing the stick into a cover wall for 0.15 s enters it, and pushing away for 0.2 s leaves it. In cover the stick shuffles along the wall and Aim peeks over low cover or round the nearer edge of high cover. The slide's distance grows with entry speed, since its speed decays from the entry speed by a fixed friction (`Drive.slide`).
 
@@ -248,7 +268,7 @@ In shoulder mode the camera's yaw and pitch are the brain's aim on the same tick
 
 `COMBAT_BUTTONS` in `combat/controls.ts` is the new button table, with verb, keys, pad and on-screen slot in one row. P1 moves `input.ts`, `layout.ts` and `devices.ts` onto it and deletes the old `BUTTONS` and the orbit verbs in the same change, per `principle-migrate-callers-then-delete-legacy-apis`. The name `InputFrame` stays in `input.ts`, so `world.ts` keeps compiling across the migration.
 
-Centres at 844x390 before the layout's scale. The right thumb pivots near the column's lower outer corner (844, 390) and the left near (0, 390).
+A slot's x and y are shares of its column inside the safe-area inset, x from the game view's edge outward and y from the top, so a notch never covers a control. Centres at 844x390 with no insets, before the layout's scale. The right thumb pivots near the column's lower outer corner (844, 390) and the left near (0, 390).
 
 | Control | Column | Centre (px) | Size (px) | From its pivot | Why there |
 | --- | --- | --- | --- | --- | --- |
@@ -275,8 +295,8 @@ The smallest gap between two drawn controls is 13 px (Dodge and Fire), and every
 ### 7. The demons
 
 - **The category file format** is `CategoryDef` in `combat/foe.ts`, one file per category in `src/foes/`. It holds the model, vitals, hurtboxes, senses, locomotion, roles, spacing, at least five attacks (a tuple type), reactions and death. `kitOf` turns it into the same `Kit` Ram runs on.
-- **Attacks as data.** Each `AttackDef` has a telegraph (cue and lead), windup, active and recover seconds, the hit (shape, reach, damage, poise, reaction, push, through cover), cooldown, the counter that beats it, the token it needs, tracking during windup (zero once live, which is what makes it dodgeable), armour, utility weight and favoured roles, and its motion need. `TelegraphCue` and `Counter` are closed unions in F1's `foe.ts`, so F1 adds a cue or a counter without touching a frozen file.
-- **Uniqueness is checked.** FRAME_COMBAT asks that each attack differ from its category's others "in its telegraph, its reach and shape, and the counter that beats it". `checkCategory` refuses two attacks in one category that share a telegraph cue, a shape and reach, or a counter, and names the file and both attacks. The draft below passes that rule. The brute is in the skeleton, and F1 writes the other three.
+- **Attacks as data.** Each `AttackDef` has a telegraph (cue and lead), windup, active and recover seconds, one or more hits (shape, reach, damage, poise, reaction, push, through cover, and a window inside the active phase for a two-hit slash), the track it runs on (an archer's shots run on the upper track while it strafes), cooldown, the counter that beats it, the token it needs, tracking during windup (zero once live, which is what makes it dodgeable), armour, utility weight and favoured roles, and its motion need. `TelegraphCue` and `Counter` are closed unions in F1's `foe.ts`, so F1 adds a cue or a counter without touching another unit's file. The cue stays `TelegraphCue` through `MoveDef`, `WorldEvent` and `CombatCue`, so the renderer and the audio can switch on it exhaustively.
+- **Uniqueness is checked.** FRAME_COMBAT asks that each attack differ from its category's others "in its telegraph, its reach and shape, and the counter that beats it". `checkCategory` refuses two attacks in one category that share an id, a telegraph cue, a shape and reach, or a counter, and names the file and both attacks. An arc has an inner radius, so the spear's sweep has the dead zone its `close` counter needs. The draft below passes that rule. The brute is in the skeleton, and F1 writes the other three.
 
 | Category | Attack | Telegraph | Reach and shape | Counter |
 | --- | --- | --- | --- | --- |
@@ -310,8 +330,8 @@ The smallest gap between two drawn controls is 13 px (Dodge and Fire), and every
 
 A stage file adds two optional fields, so the clearing is unchanged.
 
-- **`arena`** (`combat/arena.ts`, P1). Blocks are boxes (wall, ruin, log, boulder) that physics collides through `CombatSpace.addStatic`. Cover specs are runs of cover along a block's edge, or solid scatter props of the named kinds. A low edge marked `vaultable` is what Jump vaults.
-- **`encounter`** (`combat/encounter.ts`, F1). Waves have triggers (`start`, `cleared` down to n, `enter` a circle, `after` seconds) and spawns that name categories by import. Checkpoints follow a named wave; the hero respawns there at full health with the meter as it was. The encounter system is the only roster writer, and it reports the last demon alive, which the kill cam watches.
+- **`arena`** (types in `combat/arena.ts`, frozen; P1 builds it). Blocks are boxes (wall, ruin, log, boulder) that physics collides through `CombatSpace.addStatic`. Cover specs are runs of cover along a block's edge, or solid scatter props of the named kinds. A low edge marked `vaultable` is what Jump vaults.
+- **`encounter`** (`combat/encounter.ts`, F1). Waves have triggers (`start`, `cleared` down to n, `enter` a circle, `after` seconds) and spawns that name categories by import. Checkpoints follow a named wave; the hero respawns there at full health with the meter as it was. The encounter system is the only roster writer. Each `Spawn` carries its spec, place, facing and starting role into P1's world, and the system reports the last demon alive, which the kill cam watches.
 
 ### 9. The motion seam
 
@@ -327,36 +347,33 @@ A stage file adds two optional fields, so the clearing is unchanged.
 | 6 feet | `anim/feet.ts` | M1 | hips height; thigh, shin and foot of both legs | contacts, ground |
 | 7 measure | `anim/animator.ts` | M1 | none | the final pose |
 
-**How joint ownership works with the aim layer.** Aim replaces the slice's look layer on the same three joints, so `checkOwnership` and `JointOverlap` are unchanged. The skeleton split the slice's `layers.ts` into `lean.ts` and `look.ts`, so each file has one owner. P1 builds aim inside `look.ts` from `AnimDrive.aim`, which the skeleton added. So P1 never edits `animator.ts`, and M1 never edits `look.ts`. Layers 1 and 2 are sources and run before the inertializer, so an upper-track change (draw into release) is blended like any source change. The leg offsets in that blend are near zero because the legs did not change. The upper mask is the source's to choose, reported by `upperMask(rig)`, and the arm joints are in `Rig.roles`. `POSE_STACK` holds the order as data.
+**How joint ownership works with the aim layer.** Aim replaces the slice's look layer on the same three joints, so `checkOwnership` and `JointOverlap` are unchanged. The skeleton split the slice's `layers.ts` into `lean.ts` and `look.ts`, so each file has one owner. P1 builds aim inside `look.ts` from `AnimDrive.aim`, which the skeleton added. So P1 never edits `animator.ts`, and M1 never edits `look.ts`. Layers 1 and 2 are sources and run before the inertializer, so an upper-track change (draw into release) is blended like any source change. The leg offsets in that blend are near zero because the legs did not change. The upper mask is the source's to choose, reported by `upperMask(rig)`, and the arm joints are in `Rig.roles`. The animator owns the layer order and its `OWNERS` check.
 
-**M1's first step on this seam** is `clipSource` in a new `anim/source-clips.ts`: the slice's clips and locomotion behind `MotionSource`, with the slice's gates unchanged. That makes the interface real before M1's own choice lands.
+**The door into the body is `createAnimator`.** The layering test lets code outside `sim/anim` import only `animator.ts` for values, so P1's pose step never imports a source. M1's door is `createAnimator(ch, source)`, whose `step` takes a `PoseDrive`: the `MotionRequest` the act step built, the look target and the aim point. M1's first step on this seam is `clipSource` in a new `anim/source-clips.ts`, which puts the slice's clips and locomotion behind `MotionSource` with the slice's gates unchanged. That makes the interface real before M1's own choice lands.
 
 ### 10. The ownership map
 
-Each file has one owner who may change it. Anyone may read anything.
+Each file has one owner who may change it, and anyone may read anything. The map is data, `tools/owners.json`: ordered rules of a glob and an owner, where the first match wins. `test/owners.test.ts` fails when a file under `src/` matches no explicit rule, so a new source file has to be claimed. Before merging a unit's branch, the coordinator runs `node tools/owners.mjs P1 main` (or `F1`, `M1`). It lists every changed file with its owner and exits 1 when the branch touched a file it does not own. The table below summarizes the rules.
 
-| Unit | Owns (writes freely) |
+| Owner | Files |
 | --- | --- |
-| P1 | The engine: `combat/moves.ts` bodies (the act interpreter), `combat/world.ts` bodies, `combat/resolve.ts`, `combat/cover.ts`, `combat/arena.ts`, `combat/time.ts`, `combat/aim.ts`, `combat/controls.ts`, `combat/lens.ts`, a new `combat/hero-brain.ts`. `sim/move.ts`, `sim/hero.ts` (then deleted), `sim/input.ts`, `sim/camera.ts`, `sim/physics.ts` (which implements `CombatSpace`), `sim/game.ts`, `sim/probe.ts`. `heroes/ram.ts`, `heroes/ram-combat.ts`. `sim/anim/look.ts` (the aim layer). `shell/*`. `render/renderer.ts`, `render/hero.ts`, the reticle and HUD drawing. |
-| F1 | The demons: `combat/foe.ts`, `combat/perceive.ts`, `combat/squad.ts`, `combat/encounter.ts`. `src/foes/*`. `render/encounter.ts` (demons, blocks, demon missiles). The encounter stage `stages/02-panchavati.ts`. `public/chars/rk_*` copies. |
-| M1 | The body: `sim/anim/animator.ts`, `lean.ts`, `feet.ts`, `locomotion.ts`, `inertialize.ts`, `quat.ts`, new `sim/anim/source-*.ts`, the `MotionSource` implementations, `sim/character.ts`, `sim/pose.ts`, `bake/`, `public/chars/rama.*`. |
+| P1, the engine and Ram | `combat/moves.ts`, `world.ts`, `resolve.ts`, `cover.ts`, `time.ts`, `aim.ts`, `controls.ts`, `lens.ts`, new `combat/hero-*.ts`. `sim/move.ts`, `hero.ts` (then deleted), `input.ts`, `camera.ts`, `physics.ts` (which implements `CombatSpace`), `game.ts`, `probe.ts`, `mechanic.ts`. `sim/anim/look.ts`, the aim layer. `src/heroes/`, `src/mechanics/`, `src/shell/`, `src/look/`, `src/render/` except F1's file. Stages `01` and `50` to `99` (its gyms). The slice tests it replaces, `test/browser/`, `test/p1/`, `.audit/p1.tsv`. |
+| F1, the demons | `combat/foe.ts`, new `combat/foe-*.ts`, `perceive.ts`, `squad.ts`, `encounter.ts`. `src/foes/`. `render/encounter.ts` and `render/props.ts`. `sim/stage.ts` (prop kinds). Stages `02` to `49`. `public/chars/rk_*`. `test/stage.test.ts`, `test/f1/`, `.audit/f1.tsv`. |
+| M1, the body | `sim/anim/` except `look.ts`, new `sim/anim/source-*.ts`. `sim/character.ts`, `glb.ts`, `pose.ts`. `bake/`, `tools/placeholder/`, `public/chars/rama.*` and `CREDITS.md`. The anim, pose, seam and glb tests, `test/m1/`, `.audit/m1.tsv`. |
+| coordinator | `combat/actor.ts`, `space.ts`, `arena.ts`, `sim/math.ts`. `tools/owners.*`, `test/owners.test.ts`, `test/layering.test.ts`, `test/fixtures/imports.ts`. The frame and brief docs, `.audit/decisions.tsv`, and anything no rule names. |
+| shared | `docs/DESIGN_COMBAT.md`: each unit appends under its own heading in "Implementation reconciliation" and edits nothing else. |
 
-| Shared file | Rule |
-| --- | --- |
-| `combat/actor.ts`, `combat/moves.ts` types, `combat/space.ts`, `anim/motion.ts` types, `combat/world.ts` order, `WorldState`, `WorldFrame`, `WorldEvent`, `CombatCue`, `Hud` | Frozen by D1. A change is its own small commit that the coordinator merges before either unit relies on it, and it is recorded under "Implementation reconciliation". |
-| `sim/stage.ts` | F1 may add prop kinds with their `PROP_BODIES` row and their art in `render/props.ts`, in one change. P1 does not touch it. |
-| `render/renderer.ts` | P1 owns it and calls `createEncounterView` once, in P1.0. F1 never edits it. |
-| `sim/anim/animator.ts` `AnimDrive` | M1 owns it. The fields `look.ts` reads (`root`, `intent`, `look`, `aim`) keep their meaning. |
-| `src/stages/` | New files only. F1 uses prefixes 02 to 49 and P1 uses 50 to 99 for its gyms. The registry refuses a shared prefix, so a clash fails the stage test. |
-| `test/` | Each unit writes its own files: `combat-p1`, `combat-f1`, `combat-m1` and any new ones it names. `test/layering.test.ts` may gain a rule from anyone; no one weakens one. |
-| `docs/DESIGN_COMBAT.md` | Each unit appends under its own heading in "Implementation reconciliation" and edits nothing else. |
-| `.audit/` | Each unit writes its own trail, `.audit/p1.tsv`, `.audit/f1.tsv`, `.audit/m1.tsv`, as C1 did. `decisions.tsv` stays the coordinator's. |
+Three rules cover what a file's owner may not change alone.
+
+- **A contract another unit imports is frozen.** That means the coordinator's files, every system's In and Out types and entry signatures (`PerceiveIn`, `DirectIn`, `EncounterOut`, `Spawn`, `ResolveIn`, `ResolveOut`), and the shapes in `moves.ts`, `world.ts`, `motion.ts`, `resolve.ts` and `cover.ts` that the other units read. A change is its own small commit the coordinator merges before either unit relies on it, recorded under "Implementation reconciliation". `npm run check` on the merge catches a change that slipped through.
+- **A system's state belongs to its owner and is opaque to the world.** `EncounterState` and `SquadState` are branded, so P1's world can only store them and pass them back, and builds them only through `initEncounter` and `initSquad`. F1 changes their fields freely.
+- **Each unit adds tests and layering rules in its own folder.** The import reader lives in `test/fixtures/imports.ts`, so a new layering rule is a new test file in `test/p1/`, `test/f1/` or `test/m1/`, not a line in a shared one. No unit weakens a rule.
 
 **Sequencing, so neither unit waits to start.** Dependencies run one way, from F1 to P1's engine.
 
-- **P1.0 is the engine.** It is the act interpreter with a test per cancel-table cell, actor capsules and statics in physics, resolve and projectiles, the cover map, and `createWorld` wired into `game.ts` with the hero as the only actor. It deletes `stepHero` in the same wave and keeps the slice's gates green.
-- **F1 starts at once on pure work.** That is the four category files and `checkCategory`, `kitOf`, `decideFoe`, `perceive`, the director and `flankPoints`, and `stepEncounter`. Each is pure and unit-tested against fixtures of `CombatSpace`, `CoverMap` and `ActOut`. F1's headless gates run on the real world once P1.0 merges.
-- **M1** puts the slice's clips behind `clipSource` first, then its chosen source. P1 and F1 code against `MotionSource` and get motion as M1 lands it, with `fallback: 'procedural'` until then.
+- **P1.0 is the engine.** It is the act interpreter with a test per cancel-table cell, actor capsules and statics in physics, resolve and projectiles, the cover map, and `createWorld` wired into `game.ts` with the hero as the only actor. It deletes `stepHero` in the same wave and keeps the slice's gates green. Until M1's door lands, P1.0's pose step drives the slice's animator through `AnimDrive` with a move-to-clip table in its own world code for the moves Ram has clips for (`bow_draw`, `bow_release`, `dash` as the roll, `hurt`). The table assumes clips on purpose, and P1 deletes it when `createAnimator(ch, source)` takes a `PoseDrive`.
+- **F1 starts at once on pure work.** That is the four category files and `checkCategory`, `kitOf`, `decideFoe`, `perceive`, the director and `flankPoints`, and `initEncounter` and `stepEncounter`. Each is pure and unit-tested against fixtures of `BrainCtx`, `CombatSpace`, `CoverMap` and `ActOut`. F1's headless gates run on the real world once P1.0 merges.
+- **M1** puts the slice's clips behind `clipSource` first, then makes `createAnimator(ch, source)` take a `PoseDrive`, then lands its chosen source. P1 and F1 code against `MotionSource` and `PoseDrive` and get motion as M1 lands it, with `fallback: 'procedural'` until then.
 
 ### Interface depth
 
@@ -422,6 +439,29 @@ Both runners converged on these independently, which is strong agreement:
 - a button table that replaces the old one in one wave;
 - Divya Drishti at the top inner edge of the right arc.
 
+### Interrogation
+
+The cross-judge and D1 disagreed on the base, so the synthesized seam went to the `interrogate` skill: two adversaries, Opus and Sonnet, each tried to break it with runs in their own worktree. A comment review (`no-comments`) ran beside them. D1 reran every finding before acting on it.
+
+| Finding, verified by rerun | Fix |
+| --- | --- |
+| `decideFoe` and the hero brain could not read their own body, vitals, act state, last intent or the cover map, and `Known` had no stance (both adversaries) | `BrainCtx` carries them; `Known.stance`, filled by perception |
+| The act step could not resolve a target's body for tracking and lunges, nor learn whom an instance already struck | `ActCtx.target` and `ActCtx.landed` |
+| A spawned demon's place never reached P1 | `EncounterOut.spawn` is `Spawn[]` with place, facing and role |
+| F1 refining its own state types broke P1's world | system In and Out types frozen; `EncounterState` and `SquadState` branded and built only by `initEncounter` and `initSquad` |
+| P1.0 could not reach a motion source, since only `animator.ts` may be imported for values | `PoseDrive`, the door `createAnimator(ch, source)`, and P1.0's clip bridge in its own code |
+| The draft table's spear sweep (dead zone), sword slash (two hits) and an archer shooting while it strafes could not be written | `arc.inner`, `AttackDef.hits`, `AttackDef.track` |
+| F1's renderer could not tell the hero's arrows from demon arrows | projectiles in the frame carry `owner` and `faction`; the frame carries `hero` |
+| `TelegraphCue` widened to `string` downstream | closed through `MoveDef`, `WorldEvent` and `CombatCue` |
+| Five attacks with one id passed the type | `CategoryError` gains `duplicateId` |
+| A misspelt phase compiled silently; the locomotion row had no home in `Kit` | `checkKit` at load; `Kit.fromLocomotion` |
+| Two units adding a layering rule conflicted in one file | the import reader moved to `test/fixtures/imports.ts`; rules go in each unit's own test folder |
+| With the notch insets the layout test already uses (47 and 34 px), Fire, Aim and Jump crossed the right safe edge | slots are shares of the column inside the safe-area inset |
+| No frame or size budget was stated, which FRAME_COMBAT item 7 asks for | the Budget section below |
+| The comment review found the system order, the lens numbers and the button mapping living only in prose | `SYSTEMS` and `LENS` as data; the mapping is a table in section 3 |
+
+Dropped. The Sonnet adversary's report that Crouch sat 25 px from the screen edge measured the left column from the screen edge; under the stated convention (from the game view's edge outward) it is at 143 px, as the table says. The rakshasa models failing to load is real, but it is C1's data, so it is listed under Risks.
+
 ## Tradeoffs accepted
 
 - We accept one generic move interpreter that is harder to write than Ram's hand-coded `RULES`, in exchange for demons being data and a demon attack never touching gameplay code.
@@ -453,6 +493,7 @@ The skeleton changes four slice files without changing what runs:
 - `MoveTuning` and `MOVE` move from `sim/hero.ts` to `sim/move.ts`.
 - `Rig` gains `roles`.
 - `AnimDrive` gains an optional `aim`.
+- The import reader moves from `test/layering.test.ts` to `test/fixtures/imports.ts`, and the combat todos live in `test/p1/`, `test/f1/` and `test/m1/`.
 
 `StageDef` gains optional `arena` and `encounter` fields. `tsconfig.sim.json` and the layering test treat `src/foes` as simulation.
 
@@ -461,6 +502,20 @@ The skeleton changes four slice files without changing what runs:
 ### F1
 
 ### M1
+
+## Budget
+
+FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.
+
+| Measure | Slice budget | Combat budget | Slice, measured | Eight demons, projected |
+| --- | --- | --- | --- | --- |
+| Draw calls | under 120 | under 120 | 18 | about 45: two a demon (mesh and ink hull), instanced arrows and missiles, the arena's blocks by art kind |
+| Triangles | under 250k | under 400k | 180k | about 360k: each demon 11k, 22k with its ink hull |
+| GPU memory | under 128 MB | under 128 MB | 56.6 MB | about 95 MB: each category's textures and geometry about 9.5 MB, shared by its instances |
+| Download for first play | under 6 MB | under 8 MB | 3.55 MB | about 6.8 MB: four demon models at 0.8 MB each |
+| Main-thread work a frame at 4x, median | | under 8 ms, half the 16.7 ms frame, leaving the rest to the browser and the driver | 2.8 ms | unknown: eight pose stacks and capsules |
+
+The triangle budget rises because eight inked demons add about 176k triangles, and the bakeoff found the phone's cost per draw call, not per triangle, to be the limiter. If a measured run goes over, the levers in order are: ink hulls only on demons within 20 m, fewer grass instances in the encounter's stage, and far demons posed every second tick.
 
 ## Open questions for the owner
 
@@ -476,6 +531,7 @@ The skeleton changes four slice files without changing what runs:
 ## Risks
 
 - Eight demons, each with a full pose stack and a capsule, under Chrome's 4x CPU throttle at 60 fps is unmeasured. The fallback is to pose far demons every second tick.
+- None of the four rakshasa models loads through `parseCharacter` today. Each `attack` clip is 0.5 s long, but its event sits past the end, at 0.6 s (`hit`) or 0.8 s (`release` for the archer), so the loader refuses it (`unknownEvent`). This is C1's data in `aranya-chars`. It blocks F1's rendering, the bone-role check on demon hurtboxes and M1's demon motion, so it needs a C1 rebake or a sidecar fix before F1 copies the models.
 - The four rakshasa models have five clips each today, so most of the twenty attacks play `fallback: 'procedural'` until M1 delivers their motion.
 - P1 carries the engine and Ram's whole kit, so it is the longer unit, and F1's headless gates wait on P1.0.
 
