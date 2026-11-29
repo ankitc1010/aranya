@@ -162,6 +162,11 @@ export type CombatCue =
 export interface World {
   tick(input: InputFrame): void;
   configure(settings: ControlSettings): void;
+  /**
+   * The story's door (S2): at the start of the next tick these brothers stand here, as at a respawn, keeping their
+   * health, with the camera behind the one the player plays. A cutscene ends with it, so play resumes where it left them.
+   */
+  place(at: readonly { readonly id: ActorId; readonly at: Vec2; readonly yaw: Radians }[]): void;
   readonly frames: { readonly prev: WorldFrame; readonly cur: WorldFrame };
   /** The hero's animation and input measurements, tick by tick. */
   readonly probe: Probe;
@@ -365,6 +370,23 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     };
   };
 
+  let placing: Parameters<World['place']>[0] | null = null;
+  /** The story's `place`, applied as `respawn` applies a checkpoint. */
+  const stand = (s: WorldState, at: Parameters<World['place']>[0]): WorldState => {
+    const bodies = new Map(s.bodies), acts = new Map(s.acts);
+    for (const p of at) {
+      const spec = heroes.find((h) => h.id === p.id);
+      if (spec === undefined) continue;
+      physics.removeActor(spec.id);
+      live.delete(spec.id);
+      const pos: Vec3 = [p.at[0], onGround(p.at[0], p.at[1]), p.at[1]];
+      join(spec, pos, p.yaw);
+      bodies.set(spec.id, { pos, vel: [0, 0, 0], facing: p.yaw, facingVel: 0, grounded: true });
+      acts.set(spec.id, { ...initAct<string>(), nextInstance: s.acts.get(spec.id)!.nextInstance });
+    }
+    return { ...s, bodies, acts, lens: initLens(bodies.get(hero.id)!, heroLive().ch.height) };
+  };
+
   /** Spawned actors join every table on this tick; despawned ones leave physics and every table. */
   const admit = (s: WorldState, spawn: readonly Spawn[], despawn: readonly ActorId[]): WorldState => {
     if (spawn.length === 0 && despawn.length === 0) return s;
@@ -468,7 +490,14 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     configure(s) {
       settings = s;
     },
+    place(at) {
+      placing = at;
+    },
     tick(input) {
+      if (placing !== null) {
+        state = stand(state, placing);
+        placing = null;
+      }
       const tick = n++;
       const realDt = DT;
       let animators = 0, precise = 0;
