@@ -158,7 +158,7 @@ export default play({
 
     {
       name: 'practice',
-      start: { hero: 'yard', face: 'practice', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'deerOff', hidden: true }, deer: { at: 'deerOff', hidden: true } } },
+      start: { hero: 'yard', face: 'postA', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'deerOff', hidden: true }, deer: { at: 'deerOff', hidden: true } } },
       *run(s, { tutorial }) {
         s.bark('laxman.calm', 'Ram is gone after the deer. I will keep my arm in while I keep the door.');
         // The posts fall in either order: count them down rather than wait on a particular one.
