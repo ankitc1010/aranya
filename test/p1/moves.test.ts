@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ram from '../../src/heroes/ram-combat';
-import { defineKit, initAct, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
+import { defineKit, initAct, phaseAt, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
 import type { Body, Intent, Vitals } from '../../src/sim/combat/actor';
 import type { Vec2, Vec3 } from '../../src/sim/math';
 
@@ -243,6 +243,53 @@ describe('moves (P1)', () => {
     }
     expect(top).toBeGreaterThan(0.5);
     expect(a.state.body?.move ?? null).toBeNull();
+  });
+
+  /** Flies a leap or jump started at `speed` along +z with the stick released, grounded again once the capsule is back at the start height. */
+  function fly(want: Move, speed: number) {
+    const a = actor({ vel: [0, 0, speed] });
+    a.step({ want, stick: [0, 1], speed, sprint: speed > 6, grounded: false });
+    const along: number[] = [];
+    let top = 0, i = 0;
+    while (a.state.body?.move === want && i < 120) {
+      const phase = phaseAt(ram.moves[want].phases, a.state.body.t)?.[0];
+      if (phase === 'up' || phase === 'fall') along.push(a.body.vel[2]);
+      a.step({ grounded: a.body.pos[1] <= 0 && i > 3 });
+      top = Math.max(top, a.body.pos[1]);
+      i += 1;
+    }
+    return { a, along, top };
+  }
+
+  it('a leap from a sprint keeps 7.8 m/s along its way through the rise and fall with the stick released, peaking near 1.6 m', () => {
+    const { along, top, a } = fly('leap', 7.8);
+    expect(along.length).toBeGreaterThan(30);
+    for (const v of along) expect(v).toBeCloseTo(7.8, 5);
+    expect(top).toBeGreaterThan(1.5);
+    expect(top).toBeLessThan(1.7);
+    expect(a.body.pos[2]).toBeGreaterThan(4.5);
+  });
+
+  it('a leap from a walk carries 5.6 m/s', () => {
+    const { along } = fly('leap', 2.8);
+    expect(along.length).toBeGreaterThan(30);
+    for (const v of along) expect(v).toBeCloseTo(5.6, 5);
+  });
+
+  it('a plain jump is steered by the stick and loses its speed when it is released', () => {
+    const { along } = fly('jump', 7.8);
+    expect(along.at(-1)!).toBeLessThan(7.8 - 1);
+  });
+
+  it('a leap lands into its land phase once grounded after the rise, and a pushed stick frees it to locomotion', () => {
+    const a = actor({ vel: [0, 0, 5.6] });
+    a.step({ want: 'leap', stick: [0, 1], grounded: false });
+    for (let i = 0; i < 40; i += 1) a.step({ grounded: false });
+    a.step({ grounded: true });
+    a.step({ grounded: true });
+    expect(phaseAt(ram.moves.leap.phases, a.state.body!.t)?.[0]).toBe('land');
+    a.step({ stick: [0, 1], grounded: true });
+    expect(a.state.body).toBeNull();
   });
 
   it('Running instances are fresh per start, and cooldowns gate a start from locomotion', () => {

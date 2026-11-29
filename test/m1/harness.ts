@@ -202,7 +202,6 @@ function driveVelocity(r: Running, d: Drive | undefined, vel: Vec2, stick: Vec2,
       const v0 = Math.hypot(r.entry[0], r.entry[1]), v = Math.max(0, v0 - d.friction * r.t), h = norm(r.entry);
       return [h[0] * v, h[1] * v];
     }
-    case 'vault': return [(r.dir[0] * d.over) / total(r), (r.dir[1] * d.over) / total(r)];
     case 'jump': return vel;
     case 'rooted': return [0, 0];
   }

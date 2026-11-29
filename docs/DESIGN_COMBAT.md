@@ -603,31 +603,32 @@ A throwaway check over 40,814 viewports (heights 320 to 1024, widths to 2560, fo
 
 ### G1 (no crouch or cover, the leap)
 
-The owner dropped the crouch and cover systems from the game. This section is the table after that change and what it removed; the sections above describe the game as it was.
-
-| From \ into | roll | dive | slide | vault | jump | draw | release | quickDraw | staff | free |
+| From \ into | roll | dive | slide | leap | jump | draw | release | quickDraw | staff | free |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| locomotion | any | any | sprint | any | any | any |  | any | any | - |
-| roll (iframes go 0.3 to roll end) | rise 0.5 |  |  |  | rise 0.5 | rise 0 |  | rise 0 | rise 0 | rise 0.5 |
-| dive (upper free; getUp from land 0.3) | land 0 |  |  |  |  | upper free | upper free | upper free | upper free | land 0.7 |
-| slide (upper free) | any |  |  | any | any | upper free | upper free | upper free | upper free | slide 0.3 |
-| vault | land 0 |  |  |  |  | land 0 |  | over 0.7 | land 0 | land 0.5 |
-| jump (upper free) | land 0 |  | land 0 |  |  | upper free | upper free | upper free | upper free | land 0 |
-| hurt | recover 0 |  |  |  |  | recover 0.3 |  | recover 0.3 |  | recover 0.5 |
-| stagger | recover 0.3 |  |  |  |  |  |  |  |  | recover 0.7 |
-| knockdown, then getUp | ground 0.5 |  |  |  |  |  |  |  |  |  |
-| lastStand (upper free) |  |  |  |  |  | any | any | any |  | forced by vitals |
-| death |  |  |  |  |  |  |  |  |  |  |
-| draw (upper) | body | body | body | body | body |  | pull 0.35 |  | any |  |
-| release (upper) | body | body | body | body | body | nock 0.5 |  | nock 0.5 | any |  |
-| quickDraw (upper) | body | body | body | body | body | nock 0.4 |  | nock 0.4 | any |  |
-| staff, then staff2 (upper) | body | body | body | body | body | recover 0.4 |  | recover 0.4 | staff2 at recover 0 |  |
+| locomotion | any | any | sprint | any | any | any | | any | any | - |
+| roll (iframes go 0.3 to roll end) | rise 0.5 | | | rise 0.5 | rise 0.5 | rise 0 | | rise 0 | rise 0 | rise 0.5 |
+| dive (upper free; getUp from land 0.3) | land 0 | | | | | upper free | upper free | upper free | upper free | land 0.7 |
+| slide (upper free) | any | | | any | any | upper free | upper free | upper free | upper free | slide 0.3 |
+| leap (upper free) | land 0 | | land 0 | land 0 | | upper free | upper free | upper free | upper free | land 0 |
+| jump (upper free) | land 0 | | land 0 | | | upper free | upper free | upper free | upper free | land 0 |
+| hurt | recover 0 | | | | | recover 0.3 | | recover 0.3 | | recover 0.5 |
+| stagger | recover 0.3 | | | | | | | | | recover 0.7 |
+| knockdown, then getUp | ground 0.5 | | | | | | | | | |
+| lastStand (upper free) | | | | | | any | any | any | | forced by vitals |
+| death | | | | | | | | | | |
+| draw (upper) | body | body | body | body | body | | pull 0.35 | | any | |
+| release (upper) | body | body | body | body | body | nock 0.5 | | nock 0.5 | any | |
+| quickDraw (upper) | body | body | body | body | body | nock 0.4 | | nock 0.4 | any | |
+| staff, then staff2 (upper) | body | body | body | body | body | recover 0.4 | | recover 0.4 | staff2 at recover 0 | |
 
 - Deleted on the hero's side: the Crouch button and its keys, `src/sim/combat/cover.ts` and its test, Ram's `coverEnter`, `cover` and `coverLeave`, the hero brain's crouch toggle, cover push-in, shuffle, peek and push-out, the lens's `cover` mode, `OWNER_CALLS.cover`, the world's cover grid and `World.cover`, and `CoverSpec` and `ArenaDef.cover`. The hero's stance is `stand` or `sprint`.
 - Trees, rocks and walls stay as obstacles that block movement, sight and arrows.
 - Roles are `pressure`, `flank`, `hold` and `free`. `suppress` is gone. A `hold` demon keeps its spacing band and moves, with no goal.
 - The hero is pinned while he stands under 1 m/s or a melee-capable demon is within 3.5 m of him. Pinned for `SQUAD.flankAfter`, he gets one flanker (two for a squad of five or more), never the melee demon nearest him. Its goal is a point at his facing plus 90, plus 180 or minus 90 degrees, 3.5 m out for a melee-only demon and 8 m for the rest, recomputed each beat while he stays pinned. A `flank` event carries the flanker and its goal.
 - Ranged attacks that pass walls are `HitSpec.throughWalls`. The `breakSight` counter replaces `cover`.
+- **The leap replaces the vault.** Jump toward a log, rock or low wall carries Ram over it. `leapable` (`src/sim/combat/hero-leap.ts`) reads the world: a knee sweep finds the face within 2.5 m, a ray down just inside it reads the top, and a sweep over the top checks 2.5 m of room beyond. It clears 1.25 m (logs 0.7, rocks 1.1, the ruins' low walls 1.1 to 1.2) and refuses boulders, tall walls and anything under 0.3 m.
+- **The drive.** `leap` is a `jump` drive with `carry: 5.6`: the capsule keeps at least that ground speed along the way it started, from a sprint its own 7.8, until the land phase, and the stick no longer steers it. Take-off speed 8.9 m/s over 0.36 s puts the capsule's apex at 1.6 m, 0.35 m over the clear height, for about 0.72 s of air: 4 m at a run, 5.6 m at a sprint.
+- **Motion.** The kit asks M1 for `ram.leap`. Until it is baked the `jump` clip plays phase-synced, since the phases match its events.
 
 ## Budget
 

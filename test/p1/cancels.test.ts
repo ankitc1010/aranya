@@ -61,7 +61,7 @@ function step(x: Setup) {
   };
   const ctx: ActCtx<Move> = {
     kit: ram, intent, incoming: [], vitals: vitalsFor(row),
-    body: { pos: [0, 0, 0], vel: [0, 0, 7.8] as Vec3, facing: 0, facingVel: 0, grounded: row !== 'jump' },
+    body: { pos: [0, 0, 0], vel: [0, 0, 7.8] as Vec3, facing: 0, facingVel: 0, grounded: row !== 'jump' && row !== 'leap' },
     dt: { body: DT, upper: DT }, time: 10, tick: 600, target: null, landed: [],
   };
   return { before: s, out: stepAct(s, ctx) };
@@ -85,7 +85,7 @@ const { cols, rows } = readTable();
 
 describe('the cancel table, read from DESIGN_COMBAT.md', () => {
   it('has the rows and columns the kit names', () => {
-    expect(cols).toEqual(['roll', 'dive', 'slide', 'vault', 'jump', 'draw', 'release', 'quickDraw', 'staff', 'free']);
+    expect(cols).toEqual(['roll', 'dive', 'slide', 'leap', 'jump', 'draw', 'release', 'quickDraw', 'staff', 'free']);
     for (const r of rows) {
       const m = rowMove(r.from);
       expect(m === 'locomotion' || m in ram.moves, r.from).toBe(true);

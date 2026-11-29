@@ -119,7 +119,7 @@ const MOVES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
   ...(['f', 'l', 'b', 'r'] as const).map((d) => [`roll ${d}`, seq([0.8, run28], [1, { ...at(DIRS[d], 5.6), start: 'roll' }], [0.8, run28])] as const),
   ...(['l', 'b', 'r'] as const).map((d) => [`dive ${d}`, seq([0.8, run28], [1.4, { ...at(DIRS[d], 0), start: 'dive', toward: dirAt(rad(DIRS[d])) }], [0.8, run28])] as const),
   ['slide', seq([1, at(0, 6.5, { stance: 'sprint' })], [1.3, { ...at(0, 6.5), start: 'slide' }], [0.8, at(0, 5.6)])],
-  ['vault', seq([0.8, at(0, 5.6)], [0.8, { ...at(0, 5.6), start: 'vault' }], [0.8, at(0, 5.6)])],
+  ['leap', seq([0.8, at(0, 5.6)], [0.8, { ...at(0, 5.6), start: 'leap' }], [0.8, at(0, 5.6)])],
   ['jump', seq([0.8, at(0, 5.6)], [1, { ...at(0, 5.6), start: 'jump' }], [0.8, at(0, 5.6)])],
   ['crouch left, roll right, crouch on right', seq([0.8, at(90, 1.05, { stance: 'crouch' })], [0.7, { ...at(-90, 5.6, { stance: 'crouch' }), start: 'roll' }], [0.8, at(-90, 1.05, { stance: 'crouch' })])],
   ...(['f', 'b', 'l', 'r'] as const).map((d) => [`hurt from ${d}`, seq([0.8, run28], [0.6, { ...at(0, 0), start: 'hurt', toward: dirAt(rad(DIRS[d] + 180)) }], [0.8, run28])] as const),
