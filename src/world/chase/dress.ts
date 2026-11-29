@@ -73,6 +73,20 @@ export function chaseDressing(): Prop[] {
     }
   }
   out.push(...RIDGE_ROCKS);
+  // Scorched ground down the lane wherever the ship's fire has fallen.
+  for (let z = -82; z < RIDGE.foot; z += 1.9) {
+    const zone = zoneOf(z);
+    if (zone !== 'fire' && zone !== 'thorns' && zone !== 'last') continue;
+    if (rng() < 0.35) continue;
+    out.push({ kind: 'ash', at: along(z + rng(), (rng() - 0.5) * 2 * (floorHalf(z) - 1)), yaw: rng() * 6.28, scale: 0.8 + rng() * 1.4 });
+  }
+  // The plain below the ridge, seen from its edge: the forest the Pushpaka escapes over, far down.
+  for (let x = -66; x <= 66; x += 7) {
+    for (const z of [101.5, 106]) {
+      if (rng() < 0.25) continue;
+      out.push({ kind: rng() < 0.3 ? 'charred' : 'tree', at: [x + (rng() - 0.5) * 4, z + (rng() - 0.5) * 2], yaw: rng() * 6.28, scale: 1.8 + rng() * 0.8 });
+    }
+  }
   // The yard: the hut, its broken line, her seat and flowers, ashoka and kadamba standing over it, grass.
   const [hx, hz] = CHASE_MARKS.hut;
   out.push({ kind: 'leafhut', at: CHASE_MARKS.hut, yaw: 0 }, { kind: 'rekha', at: CHASE_MARKS.hut, yaw: 0 });
