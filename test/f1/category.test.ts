@@ -137,7 +137,7 @@ describe('kitOf', () => {
   it('armour and the interrupt windup are one poise scale on a window', () => {
     const kit = kitOf(brute);
     expect(kit.moves.charge!.armour).toEqual({ window: [['active', 0], ['active', 1]], scale: 0.2 });
-    expect(kit.moves.grab!.armour).toEqual({ window: [['windup', 0], ['windup', 1]], scale: 3 });
+    expect(kit.moves.grab!.armour).toEqual({ window: [['windup', 0], ['windup', 1]], scale: 5 });
     expect(kit.moves.slam!.armour).toBeUndefined();
   });
 

@@ -72,7 +72,7 @@ export default defineCategory({
       telegraph: { cue: 'redFlash', lead: 0.5 },
       windup: 0.55, active: 0.15, recover: 1,
       hits: [{ shape: { kind: 'line', length: 1.6, width: 0.9, height: [0.6, 1.9] }, damage: 35, poise: 200, reaction: 'grab', push: 0, throughCover: true }],
-      poise: { window: [['windup', 0], ['windup', 1]], scale: 3 },
+      poise: { window: [['windup', 0], ['windup', 1]], scale: 5 },
       counter: 'interrupt', cooldown: 8, token: 'melee', tracking: 4, weight: 0.6,
       motion: attack('grab', 'one-handed throat grab with the free left hand, lift and throw; the reaching hand is open and glowing in the windup',
         key('windup', 0, 'K_GUARD'),

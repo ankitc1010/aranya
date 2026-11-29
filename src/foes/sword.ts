@@ -73,7 +73,7 @@ export default defineCategory({
       telegraph: { cue: 'chant', lead: 0.7 },
       windup: 0.8, active: 0.1, recover: 0.8,
       hits: [{ shape: { kind: 'line', length: 2.2, width: 0.6, height: [0, 2.2] }, damage: 45, poise: 100, reaction: 'knockdown', push: 3 }],
-      poise: { window: [['windup', 0], ['windup', 1]], scale: 3 },
+      poise: { window: [['windup', 0], ['windup', 1]], scale: 3.5 },
       counter: 'interrupt', cooldown: 6, token: 'melee', tracking: 1.5, weight: 0.7,
       motion: attack('cleave', 'chants with the sword raised two-handed overhead, open and off balance, then chops straight down',
         key('windup', 0.3, 'the sword raised straight overhead in both hands, rh and lh together at (0, 15, 0), the shield hanging from the left forearm; cher pitch back -20, hedr up, chanting'),
