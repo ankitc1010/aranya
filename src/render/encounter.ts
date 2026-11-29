@@ -31,6 +31,7 @@ interface Demon {
   readonly root: THREE.Object3D;
   readonly bones: readonly THREE.Bone[];
   readonly glow: THREE.SkinnedMesh;
+  readonly ink: THREE.SkinnedMesh;
   readonly hand: THREE.Bone;
   readonly head: THREE.Bone;
   readonly pose: Pose;
@@ -196,6 +197,13 @@ function decalGeometry(a: AttackDef): THREE.BufferGeometry | null {
 }
 
 const DECAL = 0xd8241e;
+/**
+ * Demons are culled against their rest pose's bounding sphere grown by this much, metres, so a swing or a weapon never
+ * leaves it: off-screen demons, and demons outside the shadow map's box, are then not drawn at all.
+ */
+const SWING_REACH = 1.2;
+/** Past this distance from the eye a demon draws without its ink hull, the first of DESIGN_COMBAT's budget levers. */
+const INK_NEAR = 20;
 const CUT_BY: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE]);
 
 function blockGeometry(art: Box['art']): THREE.BufferGeometry {
@@ -257,39 +265,48 @@ const MISSILE_CAP = 24;
 
 /** `light` is the stage's film light, the one the hero is shaded under, so demons and blocks share his look. */
 export async function createEncounterView(scene: Scene, chars: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }>, arena: ArenaDef | null, light: FilmLight): Promise<EncounterView> {
-  const templates = new Map<string, { readonly view: HeroView; readonly character: Character }>();
+  const templates = new Map<string, { readonly view: HeroView; readonly character: Character; readonly reach: THREE.Sphere }>();
   for (const [file, c] of chars) {
     if (!BY_MODEL.has(file)) continue;
     const view = await loadHero(c.glb, c.character, filmLook(c.character.look), light);
     view.setFace('neutral');
-    templates.set(file, { view, character: c.character });
+    view.root.updateMatrixWorld(true);
+    view.body.computeBoundingSphere();
+    const reach = view.body.boundingSphere!.clone();
+    reach.radius += SWING_REACH / new THREE.Vector3().setFromMatrixScale(view.body.matrixWorld).x;
+    templates.set(file, { view, character: c.character, reach });
   }
 
   const glowMat = additive(0xff1a1a, 0.5);
   const make = (file: string): Demon => {
     const t = templates.get(file)!;
     const root = cloneRig(t.view.root);
-    let body: THREE.SkinnedMesh | null = null;
+    let body: THREE.SkinnedMesh | null = null, inkMesh: THREE.SkinnedMesh | null = null;
     root.traverse((o) => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).material === t.view.body.material) body = o as THREE.SkinnedMesh;
+      const m = o as THREE.SkinnedMesh;
+      if (m.isSkinnedMesh && m.material === t.view.body.material) body = m;
+      if (m.isSkinnedMesh && m.material === t.view.ink.material) inkMesh = m;
     });
-    const b = body as THREE.SkinnedMesh | null;
-    if (!b) throw new Error(`${file}: the cloned rig has no body`);
+    const b = body as THREE.SkinnedMesh | null, ink = inkMesh as THREE.SkinnedMesh | null;
+    if (!b || !ink) throw new Error(`${file}: the cloned rig has no body or ink`);
     const glow = new THREE.SkinnedMesh(b.geometry, glowMat);
     glow.bind(b.skeleton, b.bindMatrix);
     glow.position.copy(b.position);
     glow.quaternion.copy(b.quaternion);
     glow.scale.copy(b.scale);
-    glow.frustumCulled = false;
     glow.visible = false;
     b.parent!.add(glow);
+    for (const m of [b, ink, glow]) {
+      m.frustumCulled = true;
+      m.boundingSphere = t.reach;
+    }
     const bones = b.skeleton.bones;
     const roles = t.character.rig.roles;
     const category = BY_MODEL.get(file)!;
     const hand = bones[roles[WEAPON_HAND[category.id as keyof typeof WEAPON_HAND] ?? 'hand_R'] ?? roles.hand_R ?? 0]!;
     root.matrixAutoUpdate = true;
     scene.add(root);
-    return { file, root, bones, glow, hand, head: bones[roles.head ?? 0]!, pose: createPose(bones.length) };
+    return { file, root, bones, glow, ink, hand, head: bones[roles.head ?? 0]!, pose: createPose(bones.length) };
   };
   const pool = new Map<string, Demon[]>();
   const shown = new Map<ActorId, Demon>();
@@ -397,6 +414,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
         d.root.position.set(feet[0], feet[1], feet[2]);
         d.root.rotation.set(0, yaw, 0);
         d.root.updateMatrixWorld(true);
+        d.ink.visible = Math.hypot(feet[0] - cur.camera.eye[0], feet[1] - cur.camera.eye[1], feet[2] - cur.camera.eye[2]) <= INK_NEAR;
 
         const t = threats.get(a.id);
         if (!t) continue;
