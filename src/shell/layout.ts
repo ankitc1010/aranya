@@ -1,4 +1,4 @@
-import type { Button } from '../sim/input';
+import { COMBAT_BUTTONS, SLOT_SIZE, type CombatButton } from '../sim/combat/controls';
 
 /**
  * The layout rule, pure: a viewport in, every rect out, in CSS px. The canvas, the drawn controls, the touch hit
@@ -20,7 +20,12 @@ export interface Viewport {
   readonly insetR: number;
 }
 
-export type Control = Button | 'dpad';
+export interface LayoutOptions {
+  /** Mirrors the layout about the screen's vertical centre line: the columns swap, the notch stays where it is. */
+  readonly leftHanded?: boolean;
+}
+
+export type Control = CombatButton | 'stick';
 
 export type Layout =
   | { readonly kind: 'portrait' }
@@ -28,101 +33,95 @@ export type Layout =
       readonly kind: 'landscape';
       /** The centre 60% of the width, full height. */
       readonly game: Rect;
-      /** What is drawn. */
+      /** What is drawn. The stick's rect is its idle ring, at the middle of its band. */
       readonly controls: { readonly [C in Control]: Rect };
-      /** What takes a touch: the drawn rect grown, never under 44 px a side, never overlapping a neighbour. */
+      /**
+       * What takes a touch: the drawn rect grown, never under 44 px a side, never overlapping a neighbour. The stick's
+       * rect is the band between the other thumb-column controls; `owner` gives it the rest of its column too.
+       */
       readonly hit: { readonly [C in Control]: Rect };
+      /** Where a drag turns the view: the aiming thumb's half of the game view and its whole column. A control wins over it. */
+      readonly look: readonly Rect[];
+      /** The column that holds the stick. */
+      readonly stickColumn: Rect;
     };
 
 export const MIN_TARGET = 44;
 const PAD = 8;
-const SQ2 = Math.SQRT2;
-const CONTROLS: readonly Control[] = ['dpad', 'a', 'b', 'x', 'y', 'l', 'r', 'start', 'select'];
+const STICK_DIAMETER = 110;
+const PILL_WIDTH = 84;
+const BUTTONS = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
 
-export function layout(v: Viewport): Layout {
+export function layout(v: Viewport, opts: LayoutOptions = {}): Layout {
   if (v.h > v.w) return { kind: 'portrait' };
+  if (!opts.leftHanded) return rightHanded(v);
+  const r = rightHanded({ ...v, insetL: v.insetR, insetR: v.insetL });
+  if (r.kind !== 'landscape') return r;
+  const flip = (rect: Rect): Rect => ({ ...rect, x: v.w - rect.x - rect.w });
+  const each = (m: Readonly<Record<Control, Rect>>) => Object.fromEntries(Object.entries(m).map(([c, rect]) => [c, flip(rect)])) as Record<Control, Rect>;
+  return { kind: 'landscape', game: flip(r.game), controls: each(r.controls), hit: each(r.hit), look: r.look.map(flip), stickColumn: flip(r.stickColumn) };
+}
+
+function rightHanded(v: Viewport): Layout {
   const col = Math.floor(0.2 * v.w);
   const game: Rect = { x: col, y: 0, w: v.w - 2 * col, h: v.h };
   const colL: Rect = { x: 0, y: 0, w: col, h: v.h };
   const colR: Rect = { x: v.w - col, y: 0, w: col, h: v.h };
-  const innerL = col - v.insetL - 2 * PAD;
-  const innerR = col - v.insetR - 2 * PAD;
-  const inner = Math.min(innerL, innerR);
+  const inset = { left: v.insetL, right: v.insetR };
+  const inner = Math.min(col - v.insetL, col - v.insetR) - 2 * PAD;
   const u = clamp(Math.min(inner / 150, v.h / 390), 0.8, 1.6);
-  const T = (n: number) => Math.max(MIN_TARGET, n * u);
-  const pillH = T(44);
-  const cy = 0.56 * v.h;
 
-  const centreL = colL.x + v.insetL + PAD + innerL / 2;
-  const centreR = colR.x + PAD + (col - v.insetR - 2 * PAD) / 2;
-
-  const pill = (cx: number, inner: number, top: boolean, wide: number): Rect => {
-    const w = Math.min(inner, wide);
-    return { x: cx - w / 2, y: top ? PAD : v.h - PAD - pillH, w, h: pillH };
-  };
-  const l = pill(centreL, innerL, true, innerL);
-  const r = pill(centreR, innerR, true, innerR);
-  const select = pill(centreL, innerL, false, T(84));
-  const start = pill(centreR, innerR, false, T(84));
-
-  const side = Math.min(innerL, 0.44 * v.h);
-  const dpad: Rect = { x: centreL - side / 2, y: cy - side / 2, w: side, h: side };
-
-  const half = innerR / 2;
-  let d = T(52);
-  let off = Math.max(d / SQ2 + 3, 40 * u);
-  if (off + d / 2 > half) off = Math.max(d / SQ2 + 2, half - d / 2);
-  if (off + d / 2 > half) {
-    d = Math.max(MIN_TARGET, (half - 2) / (1 / SQ2 + 0.5));
-    off = d / SQ2 + 2;
+  const controls = {} as Record<Control, Rect>;
+  const hit = {} as Record<Control, Rect>;
+  for (const b of BUTTONS) {
+    const s = COMBAT_BUTTONS[b].slot;
+    const left = s.col === 'left';
+    const column = left ? colL : colR;
+    const room = col - (left ? inset.left : inset.right);
+    const cx = left ? game.x - s.x * room : game.x + game.w + s.x * room;
+    const cy = s.y * v.h;
+    const d = SLOT_SIZE[s.size] * u;
+    const drawn = clampInto({ x: cx - (s.size === 'pill' ? PILL_WIDTH * u : d) / 2, y: cy - d / 2, w: s.size === 'pill' ? PILL_WIDTH * u : d, h: d }, column);
+    controls[b] = drawn;
+    const w = Math.max(MIN_TARGET, drawn.w);
+    const h = Math.max(MIN_TARGET, drawn.h);
+    hit[b] = clampInto({ x: drawn.x + drawn.w / 2 - w / 2, y: drawn.y + drawn.h / 2 - h / 2, w, h }, column);
   }
-  const reach = Math.max(off + d / 2, MIN_TARGET / 2 + MIN_TARGET);
-  const dc = col >= 2 * reach ? clamp(centreR, colR.x + reach, colR.x + col - reach) : centreR;
-  const square = (x: number, y: number): Rect => ({ x: x - d / 2, y: y - d / 2, w: d, h: d });
-  const a = square(dc + off, cy);
-  const b = square(dc, cy + off);
-  const x = square(dc, cy - off);
-  const y = square(dc - off, cy);
 
-  const e = MIN_TARGET / 2;
-  const arm = (dx: number, dy: number): Rect => {
-    const len = reach - e;
-    return dx !== 0
-      ? { x: dx > 0 ? dc + e : dc - reach, y: cy - e, w: len, h: MIN_TARGET }
-      : { x: dc - e, y: dy > 0 ? cy + e : cy - reach, w: MIN_TARGET, h: len };
-  };
+  const leftHits = BUTTONS.filter((b) => COMBAT_BUTTONS[b].slot.col === 'left').map((b) => hit[b]);
+  const top = Math.max(0, ...leftHits.filter((r) => r.y + r.h / 2 < v.h / 2).map((r) => r.y + r.h));
+  const bottom = Math.min(v.h, ...leftHits.filter((r) => r.y + r.h / 2 >= v.h / 2).map((r) => r.y));
+  hit.stick = { x: colL.x, y: top, w: colL.w, h: bottom - top };
+  const d = Math.min(STICK_DIAMETER * u, col - inset.left - 2 * PAD, hit.stick.h - 2 * PAD);
+  const sx = inset.left + (col - inset.left) / 2;
+  controls.stick = { x: sx - d / 2, y: top + (bottom - top) / 2 - d / 2, w: d, h: d };
 
-  const zone = (c: Rect, top: number, bottom: number): Rect => ({ x: c.x, y: top, w: c.w, h: bottom - top });
-  const g = PAD / 2;
-  const topEdge = PAD + pillH + g;
-  const botEdge = v.h - PAD - pillH - g;
-
-  return {
-    kind: 'landscape',
-    game,
-    controls: { dpad, a, b, x, y, l, r, start, select },
-    hit: {
-      dpad: zone(colL, topEdge, botEdge),
-      l: zone(colL, 0, topEdge),
-      select: zone(colL, botEdge, v.h),
-      r: zone(colR, 0, topEdge),
-      start: zone(colR, botEdge, v.h),
-      a: arm(1, 0),
-      y: arm(-1, 0),
-      b: arm(0, 1),
-      x: arm(0, -1),
-    },
-  };
+  const look: Rect[] = [{ x: game.x + game.w / 2, y: 0, w: game.w / 2, h: v.h }, colR];
+  return { kind: 'landscape', game, controls, hit, look, stickColumn: colL };
 }
 
-/** The control under a point, by the hit rects, which never overlap. */
-export function hitTest(l: Layout, x: number, y: number): Control | null {
+export type Owner = { readonly kind: 'button'; readonly button: CombatButton } | { readonly kind: 'stick' } | { readonly kind: 'look' } | null;
+
+const within = (r: Rect, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+/**
+ * Who owns a touch that starts at (x, y): a button by its hit rect, else the stick for anything left in its column,
+ * else the look drag, else nobody (the aiming thumb's far half of the game view takes no touch).
+ */
+export function owner(l: Layout, x: number, y: number): Owner {
   if (l.kind === 'portrait') return null;
-  for (const c of CONTROLS) {
-    const r = l.hit[c];
-    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return c;
-  }
+  for (const b of BUTTONS) if (within(l.hit[b], x, y)) return { kind: 'button', button: b };
+  if (within(l.stickColumn, x, y)) return { kind: 'stick' };
+  if (l.look.some((r) => within(r, x, y))) return { kind: 'look' };
   return null;
+}
+
+export function inGame(l: Layout, x: number, y: number): boolean {
+  return l.kind === 'landscape' && within(l.game, x, y);
+}
+
+function clampInto(r: Rect, c: Rect): Rect {
+  return { ...r, x: clamp(r.x, c.x, c.x + c.w - r.w), y: clamp(r.y, c.y, c.y + c.h - r.h) };
 }
 
 function clamp(n: number, lo: number, hi: number): number {
