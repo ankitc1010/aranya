@@ -132,16 +132,16 @@ const ruin = (z: number, east: number, size: Box['size'], yaw: number): Box => {
 };
 
 /**
- * The solid blocks: charred logs across the lane to leap (the leap is the chase's verb), the hollow's cover for the
- * ambush, and logs past the river. Every one stands where the gully's floor is flat at height 0: the renderer draws a
+ * The solid blocks: charred logs across the lane to leap (the leap is the chase's verb), each leaving a way round at
+ * one end for a brother who does not leap, the hollow's cover for the ambush, and logs past the river. Every one stands where the gully's floor is flat at height 0: the renderer draws a
  * block at its given height and physics sets it on the ground, and only there do the two agree.
  */
 export const CHASE_BLOCKS: readonly Box[] = [
-  log(-74.5, 0.5, 9, 0.12), log(-61, -0.8, 10, -0.15), log(-50.5, 0.3, 9.5, 0.2),
-  log(-31, 0, 9, -0.1), log(-26, 1.5, 5, 0.6),
+  log(-74.5, 1.6, 8, 0.12), log(-61, -1.8, 8, -0.15), log(-50.5, 1.5, 8, 0.2),
+  log(-31, -1.6, 7.5, -0.1), log(-26, 2.5, 4.5, 0.6),
   boulder(-9, -8.5, 0.4), boulder(-1, 9, 0.9), boulder(4.5, -6, 2.2, 0.8),
   log(-6, 3.5, 4.2, 0.8), log(1.5, -2.5, 4, -0.5), ruin(-3.5, -11, [4.5, 1.15, 0.6], 0.3), ruin(5, 11.5, [0.6, 1.1, 4.5], 0.1),
-  log(31, 2, 8.5, -0.2), log(45, -0.5, 10, 0.1), log(51, 1, 6, -0.4), log(70.5, 0, 9.5, 0.15),
+  log(31, 2, 7.5, -0.2), log(45, -1.6, 8, 0.1), log(51, 1.5, 6, -0.4), log(70.5, 1.6, 8, 0.15),
 ];
 
 /**

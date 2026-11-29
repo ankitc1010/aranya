@@ -56,7 +56,8 @@ export default play({
           yield* s.wait(2.6);
           yield* s.all([ram.walkTo([JATAYU_MARKS.start[0] - 0.8, JATAYU_MARKS.start[1] + 2.5]), laxman.walkTo([JATAYU_MARKS.start[0] + 1, JATAYU_MARKS.start[1] + 2])]);
           laxman.lookAt(ram);
-          s.camera.twoShot(laxman, ram, { side: 1, distance: 3.6, height: 1.5, seconds: 1.2 });
+          // Low and close, under the crowns.
+          s.camera.twoShot(laxman, ram, { side: 1, distance: 2.6, height: 0.3, seconds: 1.2 });
           yield* s.say('laxman.calm', 'Do not give way to grief, brother. We search while there is light.');
           ram.lookAt('broken');
           yield* s.wait(0.6);
@@ -112,7 +113,7 @@ export default play({
             // The second comes up over the shot's last second: her hand, and the watchers on the hill.
             captions: { c6: ['The old king of the vultures fought Ravana in the air.', 'Sita let her ornaments fall, for whoever might carry word to Ram.'] },
           });
-          s.camera.twoShot(kneeler, jatayu, { side: -1, distance: 4.5, height: 1.1, seconds: 0.01 });
+          s.camera.twoShot(kneeler, jatayu, { side: -1, distance: 4, height: 0.5, seconds: 0.01 });
           yield* s.wait(0.8);
           yield* s.say('rama.grief', 'Where has he taken her, Jatayu? Where does he live?');
           s.camera.dolly({ eye: [JX - 3.4, 0.9, JZ - 3.6], at: HEAD, fov: 32 }, 6);
@@ -129,7 +130,7 @@ export default play({
           s.camera.closeUp(ram, { side: 30, distance: 1.6, seconds: 1.2 });
           yield* s.say('rama.grief', 'He was my father’s friend. He gave his life for her.');
           yield* s.say('rama.grief', 'Even among the birds, Laxman, there are those who keep faith and give shelter.');
-          s.camera.twoShot(ram, laxman, { side: 1, distance: 4, height: 1.4, seconds: 1.5 });
+          s.camera.twoShot(ram, laxman, { side: 1, distance: 2.8, height: 0.4, seconds: 1.5 });
           yield* s.say('rama.grief', 'He is to me as our father was. Bring wood. We will give him his fire.');
           yield* kneeler.act('idle');
           yield* s.wait(0.6);
@@ -172,7 +173,7 @@ export default play({
           WEATHER.rain = 0.5;
           s.sound('rain');
           yield* s.wait(1.5);
-          s.camera.twoShot(laxman, ram, { side: 1, distance: 3.8, height: 1.4, seconds: 1.5 });
+          s.camera.twoShot(laxman, ram, { side: 1, distance: 2.8, height: 0.4, seconds: 1.5 });
           laxman.lookAt(ram);
           yield* s.say('laxman.grief', 'The Godavari is near, brother. Let us give him water, as sons do.');
           WEATHER.rain = 1;
