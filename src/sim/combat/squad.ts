@@ -6,7 +6,7 @@ import type { WorldEvent } from './world';
 /**
  *   role      what its brain scores up                         given when
  *   pressure  close in, melee attacks, keep the hero moving    the nearest melee-capable demons, up to the melee tokens
- *   suppress  ranged fire at the hero's cover edge             the hero is in cover; one ranged demon with sight of it
+ *   suppress  ranged fire at the hero's cover edge             the hero is in cover; one ranged demon that knows he is there, in front of it first
  *   flank     reach `goal`, a point that sees past the cover   the hero has stayed in cover longer than SQUAD.flankAfter
  *   hold      take cover, fire when the hero is exposed        ranged demons not suppressing
  *   free      its own utility, no token                        the hero, and a squad of one
@@ -78,10 +78,10 @@ const FLANK_NEAR = { melee: 3.5, ranged: 8 } as const;
 const FLANK_OUT = 6;
 /** A holder looks for cover this far from where it stands. */
 const HOLD_RADIUS = 14;
-/** A ranged demon that knew where the hero was this recently has sight enough to suppress. */
-const SIGHT_FRESH: Seconds = 1.5;
 /** Squads this large send two flankers. */
 const TWO_FLANKERS = 5;
+/** A demon keeps its role against a rival this much nearer the hero, metres, so roles do not flip between beats. */
+const STICK = 2.5;
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const ground = (p: Vec3): Vec2 => [p[0], p[2]];
@@ -194,6 +194,8 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
   const set = (m: Member, role: Role, goal: Orders['goal'] = null) => { roles.set(m.id, { role, tokens: [], goal }); left.delete(m.id); };
   const byHero = (a: Member, b: Member) => dist(a.pos, i.hero.pos) - dist(b.pos, i.hero.pos) || a.id - b.id;
   const free = () => i.squad.filter((m) => left.has(m.id));
+  const knows = (m: Member) => m.percept.hostiles.some((k) => k.id === i.hero.id);
+  const sighting = freshest(i);
 
   if (i.squad.length === 1) {
     set(i.squad[0]!, 'free');
@@ -201,8 +203,9 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
   }
 
   if (heroCover !== null) {
-    const sees = (m: Member) => m.percept.hostiles.some((k) => k.id === i.hero.id && k.seen <= SIGHT_FRESH);
-    const suppressor = free().filter((m) => m.ranged && sees(m)).sort(byHero)[0];
+    const facing = (m: Member) => Number(!i.cover.protects(heroCover, [m.pos[0], 1.6, m.pos[1]]));
+    const was = (m: Member) => Number(s.roles.get(m.id)?.role !== 'suppress');
+    const suppressor = free().filter((m) => m.ranged && knows(m)).sort((a, b) => was(a) - was(b) || facing(a) - facing(b) || byHero(a, b))[0];
     if (suppressor) set(suppressor, 'suppress', s.roles.get(suppressor.id)?.goal ?? null);
   }
 
@@ -221,7 +224,8 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
     for (const g of goals) set(i.squad.find((m) => m.id === g.actor)!, 'flank', g.goal);
   }
 
-  for (const m of free().filter((m) => m.melee).sort((a, b) => Number(a.ranged) - Number(b.ranged) || byHero(a, b)).slice(0, SQUAD.tokens.melee)) set(m, 'pressure');
+  const near = (m: Member) => dist(m.pos, i.hero.pos) - (s.roles.get(m.id)?.role === 'pressure' ? STICK : 0);
+  for (const m of free().filter((m) => m.melee).sort((a, b) => Number(a.ranged) - Number(b.ranged) || near(a) - near(b) || a.id - b.id).slice(0, SQUAD.tokens.melee)) set(m, 'pressure');
 
   const claimed = new Set([...roles.values()].map((o) => o.goal?.cover).filter((c): c is CoverId => c != null));
   if (heroCover !== null) claimed.add(heroCover);
@@ -234,7 +238,18 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
     set(m, 'hold', spot ? { at: ground(spot.at), cover: spot.id } : null);
   }
   for (const m of free()) set(m, 'free');
+  if (sighting) for (const [who, o] of roles) if (o.goal === null && !knows(i.squad.find((m) => m.id === who)!)) roles.set(who, { ...o, goal: { at: sighting, cover: null } });
   return { roles, flanks: goals };
+}
+
+/** Where the squad last placed the hero: the freshest sighting any member has, which the members who lost him go to. */
+function freshest(i: DirectIn): Vec2 | null {
+  let best: { at: Vec2; seen: Seconds } | null = null;
+  for (const m of i.squad) {
+    const k = m.percept.hostiles.find((h) => h.id === i.hero.id);
+    if (k && (best === null || k.seen < best.seen)) best = { at: ground(k.pos), seen: k.seen };
+  }
+  return best?.at ?? null;
 }
 
 /** The demon closest to a point that sees past the hero's cover, and that point; with no such point, a spot out to the side. */

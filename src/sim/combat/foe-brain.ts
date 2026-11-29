@@ -126,7 +126,7 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
     const role = ctx.orders.role;
     const score = role === 'flank' ? 2 : role === 'hold' || role === 'suppress' ? 1.2 : 0.6;
     const heading = role === 'flank' && t ? wide(me, goal.at, ground(t.pos)) : unit(toGoal!);
-    out.push({ name: role === 'flank' ? 'flank' : 'takeCover', score, move: { dir: heading, speed: role === 'flank' ? sp.sprint : sp.run, stance: role === 'flank' ? 'sprint' : 'stand' } });
+    out.push({ name: role === 'flank' ? 'flank' : goal.cover === null ? 'search' : 'takeCover', score, move: { dir: heading, speed: role === 'flank' ? sp.sprint : sp.run, stance: role === 'flank' ? 'sprint' : 'stand' } });
   }
   if (goal && atGoal && goal.cover !== null && ctx.orders.role !== 'flank') {
     const low = ctx.cover.points.find((p) => p.id === goal.cover)?.height === 'low';
