@@ -219,7 +219,7 @@
    "frames": 31,
    "face": "neutral",
    "events": {
-    "hit": 0.6
+    "hit": 0.3
    },
    "translatedBones": [
     "hips",

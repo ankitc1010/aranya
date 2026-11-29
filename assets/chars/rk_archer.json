@@ -217,7 +217,7 @@
    "frames": 31,
    "face": "neutral",
    "events": {
-    "release": 0.8
+    "release": 0.4
    },
    "translatedBones": [
     "hips",
