@@ -103,7 +103,8 @@ const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 /** On the face: `side` degrees round from straight on, at `distance`, the eye a touch above the eyes. */
 export function closeUp(head: Vec3, yaw: number, side: number, distance: number): { eye: Vec3; at: Vec3 } {
   const f = forwardOf(yaw + (side * Math.PI) / 180);
-  return { eye: add(add(head, f, distance), [0, 0.04, 0]), at: add(head, [0, -0.04, 0]) };
+  // The look point sits under the chin, so the face rides in the frame's upper half, clear of the dialogue box.
+  return { eye: add(add(head, f, distance), [0, 0.02, 0]), at: add(head, [0, -0.16, 0]) };
 }
 
 /** Both heads in frame, side on to the line between them, far enough back to hold both at `fov`. */
