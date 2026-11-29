@@ -5,7 +5,7 @@ import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic'
 import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals, type VitalState } from './actor';
 import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
-import { buildCover, type CoverId, type CoverMap } from './cover';
+import { buildCover, type CoverId, type CoverMap, type CoverPoint } from './cover';
 import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
 import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
@@ -175,6 +175,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     .filter((p) => (kinds as ReadonlySet<string>).has(p.kind) && PROP_BODIES[p.kind] !== null)
     .map((p) => ({ at: p.at, radius: PROP_BODIES[p.kind]!.radius * p.scale, height: PROP_BODIES[p.kind]!.height * p.scale }));
   const cover = buildCover(arena?.cover ?? [], solids, onGround);
+  const coverGrid = gridOf(cover);
 
   const warnings: SeamWarning[] = [];
   const live = new Map<ActorId, Live>();
@@ -474,7 +475,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt]);
         const vel: Vec3 = [(c.pos[0] - b.pos[0]) / dt, (c.pos[1] - b.pos[1]) / dt, (c.pos[2] - b.pos[2]) / dt];
         const [facing, facingVel] = out.facing.goal === null ? spinDown(b.facing, b.facingVel, out.facing.halflife, dt) : springAngle(b.facing, b.facingVel, out.facing.goal, out.facing.halflife, dt);
-        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(cover, c.pos, vel) });
+        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(coverGrid, c.pos, vel) });
       }
       physics.settle();
 
@@ -695,12 +696,33 @@ function spinDown(a: Radians, v: number, halflife: Seconds, dt: Seconds): readon
   return springAngle(a, v, a + (v * halflife) / (2 * Math.LN2), halflife, dt);
 }
 
-function holding(cover: CoverMap, pos: Vec3, vel: Vec3): CoverId | null {
+/** The cover points by 1 m ground cell, built once: the map never changes, and a hold looks only round the actor. */
+type CoverGrid = ReadonlyMap<number, readonly CoverPoint[]>;
+const cell = (x: number, z: number) => Math.floor(x) * 4096 + Math.floor(z);
+
+function gridOf(cover: CoverMap): CoverGrid {
+  const grid = new Map<number, CoverPoint[]>();
+  for (const p of cover.points) {
+    const k = cell(p.at[0], p.at[2]);
+    const list = grid.get(k);
+    if (list) list.push(p);
+    else grid.set(k, [p]);
+  }
+  return grid;
+}
+
+/** The nearest cover point within HOLD.reach of a slow actor, from the 3x3 cells round it (HOLD.reach is under a cell). */
+function holding(grid: CoverGrid, pos: Vec3, vel: Vec3): CoverId | null {
   if (Math.hypot(vel[0], vel[2]) > HOLD.speed) return null;
   let best: CoverId | null = null, d: number = HOLD.reach;
-  for (const p of cover.points) {
-    const e = Math.hypot(p.at[0] - pos[0], p.at[2] - pos[2]);
-    if (e <= d) [best, d] = [p.id, e];
+  const cx = Math.floor(pos[0]), cz = Math.floor(pos[2]);
+  for (let i = -1; i <= 1; i += 1) {
+    for (let j = -1; j <= 1; j += 1) {
+      for (const p of grid.get((cx + i) * 4096 + cz + j) ?? []) {
+        const e = Math.hypot(p.at[0] - pos[0], p.at[2] - pos[2]);
+        if (e <= d) [best, d] = [p.id, e];
+      }
+    }
   }
   return best;
 }
