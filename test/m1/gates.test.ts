@@ -152,8 +152,6 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
   // Open defects, measured at the merge of `motion` (60376fb): a foot released 15 to 27 cm from its clip's foot, then faded
   // at a fixed rate. Each may not get worse; the follow-up fix removes its row. Every other scenario holds 1.5.
   const OPEN: Readonly<Record<string, number>> = {
-    'facing follows: run, swerve, reverse, stop (the slice start, stop and turn)': 1.9,
-    'roll r': 1.74,
     'cover enter, shuffle, leave': 2.33,
   };
   // Information beside the gate: how deep a sole of a foot no lock holds goes under the flat ground, so a fix that
