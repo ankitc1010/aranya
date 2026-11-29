@@ -23,6 +23,9 @@ const CROWNS: Readonly<Record<string, readonly { readonly at: Vec3; readonly r: 
   tree: TREE_CROWN,
   ashoka: TREE_CROWN,
   burning: TREE_CROWN,
+  // Broad leaves over a short stem, and a bush's mass: only a low camera meets the bush.
+  plantain: [{ at: [0, 2.1, 0], r: 1.1 }],
+  bush: [{ at: [0, 0.4, 0], r: 0.6 }],
 };
 
 export interface BlockLike {
