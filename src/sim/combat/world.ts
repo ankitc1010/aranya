@@ -472,7 +472,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const bodies = new Map<ActorId, Body>();
       for (const [id] of prior.roster) {
         const b = prior.bodies.get(id)!, out = acts.get(id)!, dt = dtOf(id, 'body');
-        const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt]);
+        const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt], id === hero.id);
         const vel: Vec3 = [(c.pos[0] - b.pos[0]) / dt, (c.pos[1] - b.pos[1]) / dt, (c.pos[2] - b.pos[2]) / dt];
         const [facing, facingVel] = out.facing.goal === null ? spinDown(b.facing, b.facingVel, out.facing.halflife, dt) : springAngle(b.facing, b.facingVel, out.facing.goal, out.facing.halflife, dt);
         bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(coverGrid, c.pos, vel) });
