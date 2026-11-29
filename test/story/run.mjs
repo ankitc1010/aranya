@@ -1,4 +1,4 @@
-// The story's headless run: the title, the prologue and the choose, through to the title again, at 844x390, once with
+// The story's headless run: the title, the prologue and the choose, into chapter 1's opening scene, at 844x390, once with
 // every film and scene skipped and once watched; then the example chapter's cutscene. Stills go to out/story/.
 // Usage: node test/story/run.mjs [--base http://localhost:5310/] [--only skip|watch|example] [--chapter id --lead rama]
 // Exits non-zero on a console error, an exception, a failed request, or a step that does not arrive in time.
@@ -106,12 +106,17 @@ async function front(skip, query = '') {
 if (!arg.only || arg.only === 'skip') {
   console.log('-- skipped');
   await front(true);
-  await until(visible('.st-item') + ` && document.body.textContent.includes('New game')`, 20, 'the title again');
+  await until(`window.__story.session?.debug().state === 'running'`, 60, 'chapter 1, running, after the choose');
+  if (await page.js(`window.__story.session.inScene`)) await click('.st-skip');
+  await sleep(1500);
+  await still('chapter1-after-skip');
 }
 if (!arg.only || arg.only === 'watch') {
   console.log('-- watched');
   await front(false);
-  await until(visible('.st-item') + ` && document.body.textContent.includes('New game')`, 30, 'the title again');
+  await until(`window.__story.session?.debug().state === 'running' && window.__story.session.inScene`, 60, 'chapter 1’s opening scene, after the choose');
+  await sleep(6000);
+  await still('chapter1-scene');
 }
 if (!arg.only || arg.only === 'example') {
   console.log('-- example chapter');
