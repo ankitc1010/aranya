@@ -8,8 +8,7 @@ import { createRenderer, type Renderer } from './renderer';
 
 /**
  * Dev-only harness: the clearing and the hero without the game. The hero stands at the spawn and turns slowly, with a
- * camera close behind and a little above him. `?still=<radians>` freezes the turn for screenshots, `?game` sizes the
- * canvas to the game's centre 60%, `?manual` leaves the drawing to the caller, `?clip=<name>&t=<seconds>` poses him
+ * camera close behind and a little above him. `?still=<radians>` freezes the turn for screenshots, `?manual` leaves the drawing to the caller, `?clip=<name>&t=<seconds>` poses him
  * from a clip (rest pose without), `?face=<expression>` sets his face, and `?proof` hands the page to proof.ts.
  * Reads public/chars/rama.glb and rama.json, which belong to the seam worker and are never committed here.
  */
@@ -24,7 +23,6 @@ async function main(): Promise<void> {
   const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
   const character: Character = parsed.value;
-  if (params.has('game')) Object.assign(canvas.style, { width: '60vw', margin: '0 auto' });
 
   const ground = sampleGround(stage);
   const placements = placeProps(stage, ground);

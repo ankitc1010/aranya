@@ -15,7 +15,7 @@ try {
   const out = [];
   for (let r = 0; r < runs; r += 1) {
     await chrome.page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    await chrome.page.send('Page.navigate', { url: `http://localhost:${port}/${path}?manual&game` });
+    await chrome.page.send('Page.navigate', { url: `http://localhost:${port}/${path}?manual` });
     for (let i = 0; i < 300; i += 1) {
       if (await chrome.page.js('window.__ready === true').catch(() => false)) break;
       await sleep(200);
