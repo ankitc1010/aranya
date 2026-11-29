@@ -98,6 +98,7 @@ export function rehearse(o: {
       last: new Map(demons.map((d) => [d.id, d.percept])),
       projectiles: [],
       started,
+      blows: [],
       space: o.space,
       tick,
     });

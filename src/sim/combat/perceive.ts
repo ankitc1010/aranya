@@ -1,4 +1,4 @@
-import { DT, wrapAngle, type Seconds, type Vec3 } from '../math';
+import { DT, wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
 import type { Stance } from '../anim/motion';
 import { HOSTILE, type ActorId, type Body, type Faction, type Known, type Percept, type Senses } from './actor';
 import type { MoveRef } from './moves';
@@ -13,8 +13,21 @@ export interface PerceiveIn {
   readonly projectiles: readonly Projectile[];
   /** Attacks that started last tick, so a demon can see a shot coming. */
   readonly started: readonly MoveRef[];
+  /**
+   * Each actor's next melee hit still to come: where its user stands and faces, how far the hit reaches, and the
+   * user's seconds until it goes live. A demon inside the reach sees it coming.
+   */
+  readonly blows: readonly Blow[];
   readonly space: CombatSpace;
   readonly tick: number;
+}
+
+export interface Blow {
+  readonly ref: MoveRef;
+  readonly at: Vec3;
+  readonly facing: Radians;
+  readonly reach: number;
+  readonly live: Seconds;
 }
 
 export const RAYS_PER_TICK = 16;
@@ -23,6 +36,8 @@ const PERCEIVERS: readonly Faction[] = ['rakshasa'];
 const EYE = 0.92, CHEST = 0.7;
 const WHIZ = 4;
 const THREAT_RADIUS = 1.2, REACT: Seconds = 0.6;
+/** A blow threatens a demon this far past its reach (its body's width), and this far round from its user's facing. */
+const STRIKE_SLACK = 0.6, STRIKE_CONE: Radians = (110 * Math.PI) / 180;
 
 export const NO_PERCEPT: Percept = { hostiles: [], threats: [] };
 
@@ -82,17 +97,34 @@ export function perceive(i: PerceiveIn): ReadonlyMap<ActorId, Percept> {
       else if (before && before.seen + DT <= p.senses.memory) hostiles.push({ ...before, visible: false, seen: before.seen + DT });
     }
     hostiles.sort((x, y) => Number(y.visible) - Number(x.visible) || flat(p.body.pos, x.pos) - flat(p.body.pos, y.pos) || x.id - y.id);
-    out.set(p.id, { hostiles, threats: threatsTo(p, i.projectiles, byId, hostile) });
+    out.set(p.id, { hostiles, threats: threatsTo(p, i.projectiles, i.blows, byId, hostile) });
   }
   return out;
 }
 
-function threatsTo(p: Actor, projectiles: readonly Projectile[], byId: ReadonlyMap<ActorId, Actor>, hostile: (p: Actor, h: Actor) => boolean): Percept['threats'] {
+/**
+ * What will reach this actor soon: an arrow locked on it, whenever it lands (it follows him); any other projectile
+ * whose straight path passes within THREAT_RADIUS inside REACT (a guided one locked on someone else, or whose lock a
+ * dodge broke, is no threat to it); and a hostile's blow that goes live inside REACT with it in reach, in front.
+ */
+function threatsTo(p: Actor, projectiles: readonly Projectile[], blows: readonly Blow[], byId: ReadonlyMap<ActorId, Actor>, hostile: (p: Actor, h: Actor) => boolean): Percept['threats'] {
   const c = at(p, CHEST * 0.8);
   const out: { from: ActorId; eta: Seconds; move: MoveRef }[] = [];
+  for (const s of blows) {
+    const owner = byId.get(s.ref.actor);
+    if (!owner || !hostile(p, owner) || s.live < 0 || s.live > REACT) continue;
+    const d = flat(s.at, p.body.pos);
+    const bearing = Math.atan2(p.body.pos[0] - s.at[0], p.body.pos[2] - s.at[2]);
+    if (d <= s.reach + STRIKE_SLACK && (d < 1e-6 || Math.abs(wrapAngle(bearing - s.facing)) <= STRIKE_CONE)) out.push({ from: s.ref.actor, eta: s.live, move: s.ref });
+  }
   for (const pr of projectiles) {
     const owner = byId.get(pr.owner);
     if (!owner || !hostile(p, owner)) continue;
+    if (pr.guide !== null) {
+      const g = pr.guide;
+      if (g.goal.kind === 'actor' && g.goal.actor === p.id) out.push({ from: pr.owner, eta: Math.max(0, g.until - pr.age), move: pr.ref });
+      continue;
+    }
     const d: Vec3 = [c[0] - pr.pos[0], c[1] - pr.pos[1], c[2] - pr.pos[2]];
     const vv = pr.vel[0] ** 2 + pr.vel[1] ** 2 + pr.vel[2] ** 2;
     if (vv < 1e-6) continue;

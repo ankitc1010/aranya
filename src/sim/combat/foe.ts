@@ -83,6 +83,25 @@ export const FOE_CLIPS = { attack: { need: 'required' }, fall: { need: 'required
 
 type Five<T> = readonly [T, T, T, T, T, ...T[]];
 
+/**
+ * How a category dodges an incoming hero attack, now and then. It answers only from locomotion (never out of its own
+ * body attack), only off `cooldown` (dated from the dodge's end), and only when a roll seeded by its id and the
+ * attack's instance falls below `chance`. It shows `tell` seconds of flinch, rooted, then moves `distance` m in `go` s,
+ * across the attack's path or back from it, facing the attacker, with iframes over the flinch and the move. `air`
+ * lifts the body off its feet over that long from the start: a hop. A dodged arrow loses its lock and flies past.
+ */
+export interface DodgeDef {
+  readonly chance: number;
+  readonly cooldown: Seconds;
+  readonly tell: Seconds;
+  readonly distance: number;
+  readonly go: Seconds;
+  readonly recover: Seconds;
+  readonly way: 'across' | 'back';
+  readonly air?: Seconds;
+  readonly motion: MotionNeed;
+}
+
 export interface CategoryDef<Id extends string> {
   readonly id: Id;
   /** The film's model: public/chars/<model>.glb and <model>.json. */
@@ -96,6 +115,7 @@ export interface CategoryDef<Id extends string> {
   /** How close it likes to stand when not attacking, metres. */
   readonly spacing: readonly [min: number, max: number];
   readonly attacks: Five<AttackDef>;
+  readonly dodge: DodgeDef;
   readonly reactions: { readonly [R in Reaction]: { readonly phases: readonly [Phase, ...Phase[]]; readonly motion: MotionNeed } };
   readonly death: { readonly phases: readonly [Phase, ...Phase[]]; readonly motion: MotionNeed };
 }
@@ -115,11 +135,14 @@ export type CategoryError =
   | { readonly kind: 'leadPastWindup'; readonly category: string; readonly attack: string }
   | { readonly kind: 'outOfReach'; readonly category: string; readonly attack: string; readonly range: number; readonly reach: number }
   | { readonly kind: 'unkeyedPhase'; readonly category: string; readonly attack: string; readonly phase: AttackPhase }
-  | { readonly kind: 'roleNeedsRanged'; readonly category: string; readonly role: Role };
+  | { readonly kind: 'roleNeedsRanged'; readonly category: string; readonly role: Role }
+  /** A chance outside 0..1, a tell or move that takes no time, or a cooldown shorter than the dodge itself. */
+  | { readonly kind: 'badDodge'; readonly category: string; readonly field: 'chance' | 'tell' | 'go' | 'cooldown' };
 
 export const REACTION_MOVE = { flinch: 'flinch', stagger: 'stagger', knockdown: 'knockdown', launch: 'launch', grab: 'grabbed' } as const satisfies Record<Reaction, string>;
 export const DEATH_MOVE = 'death';
-const RESERVED: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE]);
+export const DODGE_MOVE = 'dodge';
+const RESERVED: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE, DODGE_MOVE]);
 
 const SAME_REACH = 0.25;
 const WINDUP_CLOSING_SLACK = 0.3;
@@ -155,6 +178,11 @@ export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<stri
   if (!capabilities(def).ranged) {
     for (const role of def.roles) if (role === 'hold') out.push({ kind: 'roleNeedsRanged', category, role });
   }
+  const d = def.dodge;
+  if (!(d.chance >= 0 && d.chance <= 1)) out.push({ kind: 'badDodge', category, field: 'chance' });
+  if (!(d.tell > 0)) out.push({ kind: 'badDodge', category, field: 'tell' });
+  if (!(d.go > 0)) out.push({ kind: 'badDodge', category, field: 'go' });
+  if (!(d.cooldown >= d.tell + d.go + d.recover)) out.push({ kind: 'badDodge', category, field: 'cooldown' });
   if (roles) {
     const bones = new Set<string>(def.hurtboxes.map((h) => h.bone));
     for (const a of def.attacks) for (const h of a.hits) if (h.shape.kind === 'blade' || h.shape.kind === 'missile') bones.add(h.shape.bone);
@@ -173,7 +201,8 @@ export function reachOf(a: AttackDef): number {
   return Math.max(...a.hits.map((h) => lunge + shapeReach(h.shape)));
 }
 
-function shapeReach(s: HitShape): number {
+/** How far one hit shape threatens from its user, metres, before any lunge carries it. */
+export function shapeReach(s: HitShape): number {
   switch (s.kind) {
     case 'line': return s.length;
     case 'arc': return s.radius;
@@ -237,6 +266,24 @@ function reactionMove(r: Reaction, def: CategoryDef<string>['reactions'][Reactio
   };
 }
 
+/** Rad/s a dodging demon turns to keep facing the attack it dodges. */
+const DODGE_TRACK = 8;
+
+function dodgeMove(d: DodgeDef): MoveDef<string> {
+  return {
+    track: 'body',
+    upper: 'claimed',
+    phases: [{ name: 'tell', dur: d.tell }, { name: 'go', dur: d.go }, { name: 'recover', dur: d.recover }],
+    drive: { kind: 'lunge', distance: d.distance, dir: 'stick', from: 'go', ...(d.air !== undefined ? { air: d.air } : {}) },
+    iframes: [['tell', 0], ['go', 1]],
+    tracking: { window: 'any', rate: DODGE_TRACK },
+    free: ['recover', FREE_FROM],
+    cooldown: d.cooldown,
+    cancels: {},
+    motion: d.motion,
+  };
+}
+
 function deathMove(def: CategoryDef<string>['death']): MoveDef<string> {
   const last = def.phases[def.phases.length - 1]!;
   return { track: 'body', phases: def.phases, upper: 'claimed', cancels: {}, holds: last.name, drive: { kind: 'rooted' }, motion: def.motion };
@@ -251,13 +298,14 @@ export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
   for (const a of def.attacks) moves[a.id] = attackMove(a);
   for (const r of Object.keys(REACTION_MOVE) as Reaction[]) moves[REACTION_MOVE[r]] = reactionMove(r, def.reactions[r]);
   moves[DEATH_MOVE] = deathMove(def.death);
+  moves[DODGE_MOVE] = dodgeMove(def.dodge);
   const kit: Kit<string> = {
     moves,
     vitals: def.vitals,
     hurtboxes: def.hurtboxes,
     senses: def.senses,
     locomotion: def.locomotion,
-    fromLocomotion: Object.fromEntries(def.attacks.map((a) => [a.id, 'any' as const])),
+    fromLocomotion: Object.fromEntries([...def.attacks.map((a) => a.id), DODGE_MOVE].map((m) => [m, 'any' as const])),
     reactions: REACTION_MOVE,
     death: DEATH_MOVE,
   };

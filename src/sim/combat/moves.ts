@@ -96,7 +96,8 @@ export interface MoveDef<M extends string> {
 /** How a move moves the capsule. `stick` keeps the locomotion law with a speed cap; the rest ignore the stick. */
 export type Drive =
   | { readonly kind: 'stick'; readonly maxSpeed: number }
-  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds }
+  /** `from`: the lunge starts at that phase's start and the body stands rooted before it, as a dodge's flinch does. */
+  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds; readonly from?: PhaseName }
   /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
   /**
@@ -516,14 +517,17 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       return flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt, strafe));
     case 'lunge': {
       const last = d.phases[d.phases.length - 1]!;
-      const T = total(d.phases) - last.dur;
-      if (r.t >= T - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
+      const end = total(d.phases) - last.dur;
+      const begin = k.from === undefined ? 0 : startOf(d.phases, k.from);
+      if (r.t >= end - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
+      if (r.t < begin - EPS) return brake();
+      const T = end - begin;
       // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
       // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.
       const exit = Math.min(r.speed ?? 0, (0.9 * k.distance) / T);
       const peak = exit + (k.distance / T - exit) / 0.75;
       // This tick moves the capsule over [t, t + dt] of the lunge, so the ticks sum to `distance` at any time scale.
-      const t0 = r.t, t1 = Math.min(T, r.t + dt);
+      const t0 = Math.max(0, r.t - begin), t1 = Math.min(T, r.t - begin + dt);
       const area = (u: number) => u - u ** 4 / 4;
       const u0 = Math.min(1, t0 / T), u1 = Math.min(1, t1 / T);
       const speed = u1 > u0 ? exit + ((peak - exit) * (area(u1) - area(u0))) / (u1 - u0) : exit;
@@ -639,7 +643,7 @@ export type KitError =
   | { readonly kind: 'unknownPhase'; readonly move: string; readonly phase: string }
   | { readonly kind: 'badDuration'; readonly move: string; readonly phase: string };
 
-/** A window, `holds` or `free` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
+/** A window, `holds`, `free` or a lunge's `from` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
 export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
   void file;
   const errors: KitError[] = [];
@@ -660,6 +664,7 @@ export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
     for (const h of d.hits ?? []) window(h.live);
     if (d.holds !== undefined) need(d.holds);
     if (d.free !== undefined) need(d.free[0]);
+    if (d.drive?.kind === 'lunge' && d.drive.from !== undefined) need(d.drive.from);
     for (const p of d.phases) if (p.dur < 0 || (p.dur === 0 && p.name !== d.holds)) errors.push({ kind: 'badDuration', move, phase: p.name });
   }
   return errors;

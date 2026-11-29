@@ -11,7 +11,7 @@ const senses = archer.senses;
 const actor = (n: number, faction: 'ayodhya' | 'rakshasa', b: Body) => ({ id: id(n), faction, body: b, senses, height: 1.8, stance: 'stand' as const });
 
 /** A demon at the origin facing +z, and the hero at `hero`. */
-function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Percept; started?: PerceiveIn['started']; projectiles?: readonly Projectile[]; extra?: PerceiveIn['actors']; tick?: number } = {}) {
+function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Percept; started?: PerceiveIn['started']; projectiles?: readonly Projectile[]; blows?: PerceiveIn['blows']; extra?: PerceiveIn['actors']; tick?: number } = {}) {
   const space = boxSpace(opts.walls ?? []);
   const i: PerceiveIn = {
     time: 0,
@@ -19,6 +19,7 @@ function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Per
     last: opts.last ? new Map([[id(2), opts.last]]) : new Map(),
     projectiles: opts.projectiles ?? [],
     started: opts.started ?? [],
+    blows: opts.blows ?? [],
     space,
     tick: opts.tick ?? 0,
   };

@@ -5,7 +5,7 @@ import type { CategoryDef } from '../../src/sim/combat/foe';
 
 /**
  * src/foes/motion-needs.json is the motion table unit M1 bakes the demons' attacks from: every attack's tag, its phases in
- * seconds, its telegraph and its key poses, and every reaction and death. It is generated from the category files; run
+ * seconds, its telegraph and its key poses, every reaction and death, and its dodge. It is generated from the category files; run
  * `F1_WRITE_NEEDS=1 npx vitest run test/f1/motion-needs.test.ts` after editing one.
  */
 const FILE = join(import.meta.dirname, '..', '..', 'src', 'foes', 'motion-needs.json');
@@ -25,6 +25,10 @@ function table() {
     })),
     reactions: Object.fromEntries(Object.entries(c.reactions).map(([r, d]) => [r, { tag: d.motion.tag, describe: d.motion.describe, fallback: d.motion.fallback, phases: d.phases }])),
     death: { tag: c.death.motion.tag, describe: c.death.motion.describe, fallback: c.death.motion.fallback, phases: c.death.phases },
+    dodge: {
+      tag: c.dodge.motion.tag, describe: c.dodge.motion.describe, fallback: c.dodge.motion.fallback,
+      phases: { tell: c.dodge.tell, go: c.dodge.go, recover: c.dodge.recover }, distance: c.dodge.distance, way: c.dodge.way, ...(c.dodge.air !== undefined ? { air: c.dodge.air } : {}),
+    },
   }]));
 }
 
