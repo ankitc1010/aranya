@@ -2,12 +2,11 @@ import { hasVerb, createLatch, type InputFrame } from '../sim/input';
 import type { Character, SeamError } from '../sim/character';
 import type { Cue } from '../sim/mechanic';
 import type { CombatCue } from '../sim/combat/world';
-import type { ControlSettings } from '../sim/combat/controls';
 import { attachKeys, attachMouse, attachTouch, createHaptics, pollPads, type Haptics } from './devices';
 import { createFrameLog, exposeControlsHook, exposeHook } from './hook';
 import { layout, type Layout } from './layout';
 import { startLoop } from './loop';
-import { loadSettings, saveSettings } from './settings';
+import { loadSettings, saveSettings, type Settings } from './settings';
 import { createView, viewport } from './view';
 
 /**
@@ -23,7 +22,7 @@ const STOPPED_STEP = 0.02;
 const LOCK_STILL_TICKS = 30;
 
 /** The page half of both modes: settings, layout, the device readers, and a handler for each new layout and each settings change. */
-function mountControls(onLayout: (l: Layout) => void, onSettings: (s: ControlSettings) => void) {
+function mountControls(onLayout: (l: Layout) => void, onSettings: (s: Settings) => void) {
   const latch = createLatch();
   const haptics: Haptics = createHaptics();
   let settings = loadSettings();
@@ -42,7 +41,7 @@ function mountControls(onLayout: (l: Layout) => void, onSettings: (s: ControlSet
 
   // The key that closes the panel is also a pause press the latch still holds; the next tick must not reopen it.
   let skipPause = false;
-  const apply = (s: ControlSettings) => {
+  const apply = (s: Settings) => {
     settings = s;
     saveSettings(s);
     relayout();
@@ -97,7 +96,7 @@ function bootControls(): void {
 async function bootGame(): Promise<void> {
   // The controls come up before the downloads, so the page is never blank while the game loads.
   let onLayout: (l: Layout) => void = () => undefined;
-  let onSettings: (s: ControlSettings) => void = () => undefined;
+  let onSettings: (s: Settings) => void = () => undefined;
   const page = mountControls((l) => onLayout(l), (s) => onSettings(s));
   const [{ parseCharacter }, { createGame, heroOf }, { createRenderer }, { pickStage }, { FOE_CLIPS }] = await Promise.all([
     import('../sim/character'),
@@ -129,6 +128,11 @@ async function bootGame(): Promise<void> {
   onSettings = (s) => game.configure(s);
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons);
+  renderer.setDynamicResolution(page.settings().dynamicResolution);
+  onSettings = (s) => {
+    game.configure(s);
+    renderer.setDynamicResolution(s.dynamicResolution);
+  };
 
   onLayout = (l) => {
     if (l.kind === 'landscape') renderer.resize(l.game.w, l.game.h);

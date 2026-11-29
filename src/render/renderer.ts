@@ -12,6 +12,7 @@ import { loadHero } from './hero';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
+import { createScaleControl } from './resolution';
 import { createSky, updateSky } from './sky';
 import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToonView, type FilmLight } from './toon';
 
@@ -28,8 +29,10 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
   draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[]): void;
-  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2). */
+  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2), times the dynamic scale. */
   resize(width: number, height: number): void;
+  /** Off (the default) draws every frame at the full pixel ratio; on lets late frames lower it (resolution.ts). */
+  setDynamicResolution(on: boolean): void;
   stats(): RenderStats;
 }
 
@@ -40,6 +43,8 @@ export interface RenderStats {
   readonly gpuBytes: number;
   /** The hero's own share of `gpuBytes`: his textures, geometry, morph and bone textures and bow string. */
   readonly heroBytes: number;
+  /** The dynamic resolution's scale on the pixel ratio: 1 is full sharpness. */
+  readonly scale: number;
 }
 
 /** Shadow map side in texels, and the half-width in metres of the box around the hero it covers. */
@@ -218,9 +223,27 @@ export async function createRenderer(
     for (const i of now) posed.add(i);
   };
 
+  const control = createScaleControl();
+  let dynamic = false;
+  let scale = 1;
+  let lastDraw = -1;
+  const size = { w: 1, h: 1 };
+  const applySize = () => {
+    gl.setDrawingBufferSize(size.w, size.h, dpr * scale);
+    shared.res.value.copy(gl.getDrawingBufferSize(new THREE.Vector2()));
+  };
+
   const r: Renderer = {
     draw(frames, alpha, cues) {
       const now = performance.now();
+      if (dynamic && lastDraw >= 0) {
+        const next = control.frame(now - lastDraw);
+        if (next !== scale) {
+          scale = next;
+          applySize();
+        }
+      }
+      lastDraw = now;
       shared.time.value = now / 1000;
       for (const c of cues) {
         if (c.kind === 'shake') shakes.push({ amp: c.amp, start: now, ms: c.ms });
@@ -286,11 +309,20 @@ export async function createRenderer(
     },
 
     resize(width, height) {
-      gl.setSize(width, height, false);
+      size.w = width;
+      size.h = height;
+      applySize();
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      const buf = gl.getDrawingBufferSize(new THREE.Vector2());
-      shared.res.value.copy(buf);
+    },
+
+    setDynamicResolution(on) {
+      dynamic = on;
+      lastDraw = -1;
+      if (!on && scale !== 1) {
+        scale = 1;
+        applySize();
+      }
     },
 
     stats() {
@@ -307,6 +339,7 @@ export async function createRenderer(
         triangles: gl.info.render.triangles,
         gpuBytes: count.geometry + count.textures + morphs + shadowMapBytes(SHADOW.size) + framebufferBytes(buf.x, buf.y, samples),
         heroBytes: heroView.bytes(maxTex),
+        scale,
       };
     },
   };

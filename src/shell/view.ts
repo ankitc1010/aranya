@@ -1,9 +1,9 @@
-import { COMBAT_BUTTONS, STICK_RING, type CombatButton, type ControlSettings } from '../sim/combat/controls';
+import { COMBAT_BUTTONS, STICK_RING, type CombatButton } from '../sim/combat/controls';
 import type { Hud } from '../sim/combat/world';
 import { has, type InputFrame } from '../sim/input';
 import type { StickShow } from './devices';
 import type { Control, Layout, Rect, Viewport } from './layout';
-import { ASSIST_LEVELS, LOOK_RANGE } from './settings';
+import { ASSIST_LEVELS, LOOK_RANGE, type Settings } from './settings';
 
 /**
  * The page's DOM: the drawn controls, the HUD over the game view, the settings panel, the turn-the-phone prompt, the
@@ -43,7 +43,7 @@ export function viewport(): Viewport {
 }
 
 export interface SettingsPanel {
-  open(current: ControlSettings, onChange: (s: ControlSettings) => void, onClose: () => void): void;
+  open(current: Settings, onChange: (s: Settings) => void, onClose: () => void): void;
   close(): void;
   isOpen(): boolean;
 }
@@ -249,13 +249,13 @@ export function createView(): View {
 }
 
 function createPanel(root: HTMLElement): SettingsPanel {
-  let current: ControlSettings;
-  let onChange: (s: ControlSettings) => void = () => undefined;
+  let current: Settings;
+  let onChange: (s: Settings) => void = () => undefined;
   let onClose: () => void = () => undefined;
   const sync: (() => void)[] = [];
   const card = el('div', 'card', root);
   el('h2', '', card).textContent = 'Controls';
-  const update = (patch: Partial<ControlSettings>) => {
+  const update = (patch: Partial<Settings>) => {
     current = { ...current, ...patch };
     onChange(current);
     for (const s of sync) s();
@@ -277,7 +277,7 @@ function createPanel(root: HTMLElement): SettingsPanel {
   slider('Look speed', 'look');
   slider('Aimed look speed', 'aimLook');
 
-  const toggle = (name: string, key: 'invertY' | 'leftHanded') => {
+  const toggle = (name: string, key: 'invertY' | 'leftHanded' | 'dynamicResolution') => {
     const row = el('label', 'row', card);
     el('span', '', row).textContent = name;
     const input = el('input', '', row);
@@ -298,6 +298,8 @@ function createPanel(root: HTMLElement): SettingsPanel {
     sync.push(() => b.classList.toggle('on', current.aimAssist === level));
   }
   toggle('Left-handed', 'leftHanded');
+  el('h2', '', card).textContent = 'Graphics';
+  toggle('Dynamic resolution', 'dynamicResolution');
 
   const done = el('button', 'done', card);
   done.type = 'button';

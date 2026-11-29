@@ -4,6 +4,22 @@ const KEY = 'aranya.controls';
 export const LOOK_RANGE = { look: [60, 300], aimLook: [30, 150] } as const;
 const ASSIST: readonly ControlSettings['aimAssist'][] = ['off', 'low', 'moderate', 'strong'];
 
+/** How the renderer may trade sharpness for frame time. Kept beside the controls in storage; the sim never reads it. */
+export interface RenderSettings {
+  /** Draw fewer pixels while frames run late, and climb back to full sharpness once they have room. */
+  readonly dynamicResolution: boolean;
+}
+
+export const DEFAULT_RENDER: RenderSettings = { dynamicResolution: true };
+
+/** Everything the settings panel edits. */
+export type Settings = ControlSettings & RenderSettings;
+
+export function parseRenderSettings(raw: unknown): RenderSettings {
+  const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  return { dynamicResolution: typeof o.dynamicResolution === 'boolean' ? o.dynamicResolution : DEFAULT_RENDER.dynamicResolution };
+}
+
 /** Parses whatever storage held: anything missing or out of range falls back to the default for that field. */
 export function parseSettings(raw: unknown): ControlSettings {
   const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -17,15 +33,16 @@ export function parseSettings(raw: unknown): ControlSettings {
   };
 }
 
-export function loadSettings(): ControlSettings {
+export function loadSettings(): Settings {
   try {
-    return parseSettings(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    return { ...parseSettings(raw), ...parseRenderSettings(raw) };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...DEFAULT_RENDER };
   }
 }
 
-export function saveSettings(s: ControlSettings): void {
+export function saveSettings(s: Settings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
