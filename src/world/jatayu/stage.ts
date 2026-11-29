@@ -7,6 +7,7 @@ import laxman from '../../heroes/laxman';
 import { BLAZE_DEPTH, EMBER_DEPTH } from '../chase/art';
 import { dressing } from '../chase/dress';
 import { rain } from '../vow/rain';
+import { probe } from '../chase/probe';
 
 /** The archive's 500 px square at 0.14 m a pixel, centred: the trail of the fight runs south (+z) to where he fell. */
 const px = (x: number, z: number): Vec2 => [(x - 250) * 0.14, (z - 250) * 0.14];
@@ -46,7 +47,7 @@ const smooth = (a: number, b: number, x: number) => {
 /** A burnt clearing in the forest, a little higher toward its rim, and too steep to leave at the edge. */
 function height(x: number, z: number): number {
   const fromCentre = Math.hypot(x - 2, z - 2);
-  return LAND(x, z) * smooth(10, 26, fromCentre) + 9 * smooth(SIZE / 2 - 7, SIZE / 2 - 1, Math.max(Math.abs(x), Math.abs(z)));
+  return LAND(x, z) * smooth(22, 36, fromCentre) + 9 * smooth(SIZE / 2 - 7, SIZE / 2 - 1, Math.max(Math.abs(x), Math.abs(z)));
 }
 
 type Prop = { readonly kind: PropKind; readonly at: Vec2; readonly yaw?: number; readonly scale?: number };
@@ -122,6 +123,6 @@ export default defineStage({
   path: TRAIL,
   spawn: { at: JATAYU_MARKS.start, yaw: 0 },
   scatter: [],
-  mechanics: [dressing(jatayuDressing()), pyre(JATAYU_MARKS.pyre), rain({ centre: JATAYU_MARKS.byPyre, radius: 16, count: 360 })],
+  mechanics: [dressing(jatayuDressing()), pyre(JATAYU_MARKS.pyre), rain({ centre: JATAYU_MARKS.byPyre, radius: 16, count: 360 }), probe([...TRAIL, JATAYU_MARKS.kneel, JATAYU_MARKS.byPyre])],
   arena: defineArena({ blocks: [log(-4.6, -15, 6, 0.7), log(5.8, -6.5, 5.5, -1.1), log(-3.8, 2.4, 7, 0.35)] }),
 });

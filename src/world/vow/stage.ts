@@ -4,6 +4,7 @@ import ram from '../../heroes/ram';
 import laxman from '../../heroes/laxman';
 import { dressing } from '../chase/dress';
 import { rain } from './rain';
+import { probe } from '../chase/probe';
 
 /** The archive's 300 px square at 0.14 m a pixel, centred: the hut north, the way south behind them. */
 const px = (x: number, z: number): Vec2 => [(x - 150) * 0.14, (z - 150) * 0.14];
@@ -72,5 +73,5 @@ export default defineStage({
   path: [VOW_MARKS.door, VOW_MARKS.stand, VOW_MARKS.path, VOW_MARKS.south, VOW_MARKS.farPath],
   spawn: { at: VOW_MARKS.stand, yaw: Math.PI },
   scatter: [],
-  mechanics: [dressing(vowDressing()), rain({ centre: VOW_MARKS.stand, radius: 18, count: 420 })],
+  mechanics: [dressing(vowDressing()), rain({ centre: VOW_MARKS.stand, radius: 18, count: 420 }), probe([VOW_MARKS.path, VOW_MARKS.stand])],
 });

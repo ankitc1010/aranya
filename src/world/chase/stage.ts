@@ -8,6 +8,7 @@ import { embers, fellings, ornaments, shipFire, type Felling } from './fire';
 import { along, CHASE_MARKS, chaseHeight, floorHalf, LANE, SIZE } from './lane';
 import { river } from './river';
 import { thorns, type ThornWall } from './thorns';
+import { probe } from './probe';
 
 /** The burning trees that crash across the lane: the archive's fell1 and fell2, and the ones by the river and on the last run. */
 export const FELLINGS: readonly Felling[] = [
@@ -54,6 +55,7 @@ export default defineStage({
     thorns(THORN_WALLS),
     river(undefined),
     ornaments([{ at: CHASE_MARKS.anklet }, { at: CHASE_MARKS.armlet }, { at: CHASE_MARKS.earring }]),
+    probe(LANE),
   ],
   arena: defineArena({ blocks: CHASE_BLOCKS }),
 });

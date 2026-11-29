@@ -12,6 +12,8 @@ const brothers = (s: S): { readonly ram: Hero<JatayuMark>; readonly laxman: Hero
   s.hero.id === 'rama' ? { ram: s.hero, laxman: s.brother! } : { ram: s.brother!, laxman: s.hero };
 
 const [JX, JZ] = JATAYU_MARKS.jatayu;
+/** The top of the stacked wood, where he is laid. */
+const PYRE_TOP = 1.05;
 /** His head, about a metre off the ground at the north end of him, where close shots look. */
 const HEAD: Vec3 = [JX - 0.4, 0.6, JZ - 0.8];
 
@@ -128,8 +130,9 @@ export default play({
       *run(s) {
         WEATHER.rain = 0;
         // He lies on the pyre now; they built it while the light went.
-        s.cast.jatayu.show(false);
         PYRE.state = 'built';
+        s.cast.jatayu.place([JATAYU_MARKS.pyre[0], PYRE_TOP, JATAYU_MARKS.pyre[1]], 'byPyre');
+        yield* s.cast.jatayu.act('lying', { loop: true });
         s.light('dusk', 2);
         s.objective({ text: 'Light the pyre', at: 'byPyre' });
         yield* s.reach('byPyre', 'Light the pyre', { within: 2.5 });

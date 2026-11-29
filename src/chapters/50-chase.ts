@@ -24,14 +24,18 @@ const up = (p: Vec2, y: number): Vec3 => [p[0], y, p[1]];
  * The Pushpaka keeps ahead of the brothers down the lane, `ahead` metres, as the archive's pursuit did: always out of
  * reach, its fire falling behind it (the world's shipFire). Stops when the beat ends.
  */
-function shipAhead(s: S, ahead = 30): void {
+function shipAhead(s: S, ahead = 34): void {
   s.fork(function* (): Script {
     for (;;) {
       const z = s.hero.pos()[2] + ahead;
-      yield* s.cast.ship.fly([[along(z)[0], SHIP_UP, z]], 1.2, { bank: true });
+      // Low enough to sit in the top of the running camera's frame.
+      yield* s.cast.ship.fly([[along(z)[0], CHASE_HEIGHT, z]], 1.2, { bank: true });
     }
   });
 }
+
+/** The ship's height over the lane while they run under it. */
+const CHASE_HEIGHT = 9;
 
 /** The ship holds over a place: a fight it waits out. */
 function shipHolds(s: S, over: ChaseMark): void {

@@ -72,6 +72,7 @@ export function chaseDressing(): Prop[] {
       if (rng() < 0.3 && Math.abs(x) > 8) out.push({ kind: 'tree', at: [cx + x, z + d * (5 + rng() * 6)], yaw: rng() * 6.28, scale: 0.9 + rng() * 0.4 });
     }
   }
+  out.push(...RIDGE_ROCKS);
   // The yard: the hut, its broken line, her seat and flowers, ashoka and kadamba standing over it, grass.
   const [hx, hz] = CHASE_MARKS.hut;
   out.push({ kind: 'leafhut', at: CHASE_MARKS.hut, yaw: 0 }, { kind: 'rekha', at: CHASE_MARKS.hut, yaw: 0 });
@@ -104,7 +105,8 @@ const ruin = (z: number, east: number, size: Box['size'], yaw: number): Box => {
 
 /**
  * The solid blocks: charred logs across the lane to leap (the leap is the chase's verb), the hollow's cover for the
- * ambush, logs on the river's far bank, and the boulders that wall the ridge's edge.
+ * ambush, and logs past the river. Every one stands where the gully's floor is flat at height 0: the renderer draws a
+ * block at its given height and physics sets it on the ground, and only there do the two agree.
  */
 export const CHASE_BLOCKS: readonly Box[] = [
   log(-74.5, 0.5, 9, 0.12), log(-61, -0.8, 10, -0.15), log(-50.5, 0.3, 9.5, 0.2),
@@ -112,5 +114,10 @@ export const CHASE_BLOCKS: readonly Box[] = [
   boulder(-9, -8.5, 0.4), boulder(-1, 9, 0.9), boulder(4.5, -6, 2.2, 0.8),
   log(-6, 3.5, 4.2, 0.8), log(1.5, -2.5, 4, -0.5), ruin(-3.5, -11, [4.5, 1.15, 0.6], 0.3), ruin(5, 11.5, [0.6, 1.1, 4.5], 0.1),
   log(31, 2, 8.5, -0.2), log(45, -0.5, 10, 0.1), log(51, 1, 6, -0.4), log(70.5, 0, 9.5, 0.15),
-  ...[-9, -6.6, -4.2, -1.8, 0.6, 3, 5.4, 7.8, 10.2].map((e, i) => boulder(RIDGE.edge + (i % 2) * 0.5, e, i * 0.9, 0.95)),
 ];
+
+/**
+ * The ridge's edge, walled with great rocks too tall to leap: props, not blocks, because blocks are drawn at the
+ * height they are given while the world puts their colliders on the ground, and the ridge stands 6 m up.
+ */
+export const RIDGE_ROCKS: readonly Prop[] = [-10.5, -7.6, -4.7, -1.8, 1.1, 4, 6.9, 9.8, 12.7].map((e, i) => ({ kind: 'rock', at: along(RIDGE.edge - 0.4 + (i % 2) * 0.6, e), yaw: i * 1.9, scale: 2.1 + (i % 3) * 0.25 }));

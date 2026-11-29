@@ -40,7 +40,6 @@ export function floorHalf(z: number): number {
 }
 
 const FOREST = hills({ amp: 1.6, scale: 17, seed: 51 });
-const FLOOR = hills({ amp: 0.35, scale: 7, seed: 52 });
 
 /** The river's channel depth profile across z: 0 on the banks, 1 on the bed. */
 export function riverDepth(x: number, z: number): number {
@@ -56,13 +55,12 @@ export function chaseHeight(x: number, z: number): number {
   const inValley = bump(RIVER.north - 4, RIVER.north - 1, RIVER.south + 1, RIVER.south + 4, z);
   const gully = 5.5 * smooth(half, half + 2.6, dist) * (1 - inValley * (1 - smooth(RIVER.valley - 2, RIVER.valley + 1, Math.abs(x - cx))));
   const rim = FOREST(x, z) * smooth(half + 2, half + 9, dist);
-  const floor = FLOOR(x, z) * (1 - smooth(half - 2, half, dist)) * (1 - inValley);
   const river = RIVER.bed * riverDepth(x, z);
   // The lane climbs to the ridge, whose far side falls sheer to the plain the Pushpaka escapes over.
   const ridge = RIDGE.top * smooth(RIDGE.foot, RIDGE.crest, z) - (RIDGE.top + 13) * smooth(RIDGE.edge + 0.5, RIDGE.edge + 6, z);
   const ridgeSides = 4 * smooth(RIDGE.foot, RIDGE.crest, z) * smooth(16, 21, Math.abs(x - cx)) * (1 - smooth(RIDGE.edge, RIDGE.edge + 3, z));
   const edge = 10 * smooth(HALF_WORLD - 7, HALF_WORLD - 1, Math.max(Math.abs(x), -z));
-  return floor + gully + rim + river + ridge + ridgeSides + edge;
+  return gully + rim + river + ridge + ridgeSides + edge;
 }
 
 /** The archive's marks, in metres on the lane; the ship's are its stations, `SHIP_UP` above the ground. */
