@@ -20,8 +20,6 @@ const DIR_NAMES = Object.keys(DIRS) as Dir[];
 const log = (...xs: unknown[]) => console.log('[laxman gates]', ...xs);
 
 // Known misses at the M4 merge, held so they cannot grow. Each goes when its fix lands.
-// strike3_<d>: the declared speed is 0.053 to 0.056 m/s off the feet, against 0.05; the bake must declare what it plants.
-const OPEN_GAIT: ReadonlySet<string> = new Set(['strike3_f rootSpeed', 'strike3_l rootSpeed', 'strike3_r rootSpeed', 'strike3_b rootSpeed']);
 // lastStand: 0.71 degrees against a nearly still clip.
 const OPEN_JUMP: Readonly<Record<string, number>> = { 'lastStand strafe hit from f': 2.85 };
 const cm = (x: number) => x.toFixed(2);
@@ -53,7 +51,7 @@ describe('gate: auditGait finds no clip whose sidecar disagrees with its motion'
   it('lists every disagreement', () => {
     const d = auditGait(ch);
     log(`${Object.keys(ch.clips).length} clips audited, ${d.length} disagreements${d.length ? '\n' + d.map((x) => `  ${x.clip.padEnd(18)} ${x.field.padEnd(10)} declared ${x.declared}, measured ${x.measured}`).join('\n') : ''}`);
-    expect.soft(d.filter((x) => !OPEN_GAIT.has(`${x.clip} ${x.field}`)).map((x) => `${x.clip} ${x.field}`)).toEqual([]);
+    expect.soft(d.map((x) => `${x.clip} ${x.field}`)).toEqual([]);
   });
 });
 
