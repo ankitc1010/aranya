@@ -6,18 +6,17 @@ import { stepFoes, type FoesIn } from '../../src/sim/combat/foe-systems';
 import { initAct, type ActState } from '../../src/sim/combat/moves';
 import { initSquad, SQUAD, type SquadState } from '../../src/sim/combat/squad';
 import brute from '../../src/foes/brute';
-import { body, boxSpace, coverMap, id } from './fixtures';
+import { body, boxSpace, id } from './fixtures';
 
 const HERO = id(1);
 const def = defineEncounter({ waves: [{ name: 'pair', trigger: { kind: 'start' }, spawns: [{ category: brute, at: [-2, 8] }, { category: brute, at: [2, 8] }] }], checkpoints: [] });
 const space = boxSpace([]);
-const cover = coverMap([], space);
 const up = { health: 100, poise: 100, lastHit: -10, state: { kind: 'up' } } as const;
 const heroActor = { id: HERO, faction: 'ayodhya' as const, body: body([0, 0]), vitals: up, act: initAct<string>(), kit: kitOf(brute), height: 1.8, stance: 'stand' as const };
 const demon = (n: number, x: number, act: ActState<string> = initAct()) => ({ id: id(n), faction: 'rakshasa' as const, body: body([x, 8], Math.PI), vitals: up, act, kit: kitOf(brute), height: 1.9, stance: 'stand' as const });
 
 function input(o: { time: number; actors: FoesIn['actors']; squad?: SquadState; encounter?: EncounterState; percepts?: ReadonlyMap<ActorId, Percept>; heroDied?: boolean }): FoesIn {
-  return { time: o.time, tick: Math.round(o.time * 60), hero: HERO, actors: o.actors, projectiles: [], started: [], cover, space, percepts: o.percepts ?? new Map(), squad: o.squad ?? initSquad(), encounter: { def, state: o.encounter ?? initEncounter(def) }, heroDied: o.heroDied ?? false };
+  return { time: o.time, tick: Math.round(o.time * 60), hero: HERO, actors: o.actors, projectiles: [], started: [], space, percepts: o.percepts ?? new Map(), squad: o.squad ?? initSquad(), encounter: { def, state: o.encounter ?? initEncounter(def) }, heroDied: o.heroDied ?? false };
 }
 
 describe('stepFoes: the demon systems in one call', () => {

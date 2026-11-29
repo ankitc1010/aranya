@@ -1,5 +1,4 @@
 import type { Vec2 } from '../../src/sim/math';
-import type { CoverMap, CoverPoint } from '../../src/sim/combat/cover';
 import type { ActorFrame, WorldFrame } from '../../src/sim/combat/world';
 import type { Latch } from '../../src/sim/input';
 
@@ -46,12 +45,6 @@ export function createThumb(latch: Latch): (f: WorldFrame, to: Vec2 | null, stop
   };
 }
 
-/** The cover point nearest `near` on the side of its wall away from `threat`. */
-export function coverFacing(map: CoverMap, near: Vec2, threat: Vec2): CoverPoint {
-  const safe = map.points.filter((p) => map.protects(p.id, [threat[0], 1.5, threat[1]]));
-  return [...(safe.length ? safe : map.points)].sort((a, b) => flat([a.at[0], a.at[2]], near) - flat([b.at[0], b.at[2]], near))[0]!;
-}
-
 /** Keeps a goal inside the arena, so a hero running from a demon turns along the forest's edge instead of leaving it. */
 const inside = (p: Vec2, centre: Vec2, r: number): Vec2 => {
   const d = flat(p, centre);
@@ -59,10 +52,10 @@ const inside = (p: Vec2, centre: Vec2, r: number): Vec2 => {
 };
 
 /**
- * A hero who never strikes back, so the demons live to use every attack: on a 24 s loop he stands in the open, runs at the
- * nearest demon, runs from it, then holds cover behind `wall` against the demons, all within `arena` of the clearing.
+ * A hero who never strikes back, so the demons live to use every attack: on a 24 s loop he stands at `open`, runs at the
+ * nearest demon, runs from it, then walks to `rest` and stands there, all within `arena` of the clearing.
  */
-export function busyHero(map: CoverMap, latch: Latch, open: Vec2, wall: Vec2, centre: Vec2 = [0, 8], arena = 22): (f: WorldFrame, t: number) => void {
+export function busyHero(latch: Latch, open: Vec2, rest: Vec2, centre: Vec2 = [0, 8], arena = 22): (f: WorldFrame, t: number) => void {
   const thumb = createThumb(latch);
   return (f, t) => {
     const phase = t % 24;
@@ -71,9 +64,6 @@ export function busyHero(map: CoverMap, latch: Latch, open: Vec2, wall: Vec2, ce
     if (phase < 6 || near === null) thumb(f, open);
     else if (phase < 10) thumb(f, near, 0.9);
     else if (phase < 14) thumb(f, inside([me[0] * 2 - near[0], me[1] * 2 - near[1]], centre, arena));
-    else {
-      const c = coverFacing(map, wall, near);
-      thumb(f, [c.at[0], c.at[2]], 0.1, 0.6);
-    }
+    else thumb(f, rest, 0.1, 0.6);
   };
 }

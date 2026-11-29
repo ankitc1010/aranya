@@ -1,7 +1,6 @@
 import { DT, wrapAngle, type Seconds, type Vec3 } from '../math';
 import type { Stance } from '../anim/motion';
 import { HOSTILE, type ActorId, type Body, type Faction, type Known, type Percept, type Senses } from './actor';
-import type { CoverMap } from './cover';
 import type { MoveRef } from './moves';
 import type { Projectile } from './resolve';
 import type { CombatSpace } from './space';
@@ -14,7 +13,6 @@ export interface PerceiveIn {
   readonly projectiles: readonly Projectile[];
   /** Attacks that started last tick, so a demon can see a shot coming. */
   readonly started: readonly MoveRef[];
-  readonly cover: CoverMap;
   readonly space: CombatSpace;
   readonly tick: number;
 }
@@ -74,15 +72,13 @@ export function perceive(i: PerceiveIn): ReadonlyMap<ActorId, Percept> {
   for (const p of perceivers) {
     const last = new Map((i.last.get(p.id)?.hostiles ?? []).map((k) => [k.id, k]));
     const heard = heardBy(p);
-    const eye = at(p, EYE);
     const hostiles: Known[] = [];
     for (const h of i.actors) {
       if (!hostile(p, h)) continue;
       const before = last.get(h.id);
       const sees = inCone(p, h) && (rayed.get(`${p.id}:${h.id}`) ?? before?.visible ?? false);
-      const covered = h.body.cover !== null && i.cover.protects(h.body.cover, eye);
-      if (sees) hostiles.push({ id: h.id, pos: h.body.pos, visible: true, seen: 0, stance: h.stance, covered });
-      else if (heard.has(h.id)) hostiles.push({ id: h.id, pos: h.body.pos, visible: false, seen: 0, stance: h.stance, covered });
+      if (sees) hostiles.push({ id: h.id, pos: h.body.pos, visible: true, seen: 0, stance: h.stance });
+      else if (heard.has(h.id)) hostiles.push({ id: h.id, pos: h.body.pos, visible: false, seen: 0, stance: h.stance });
       else if (before && before.seen + DT <= p.senses.memory) hostiles.push({ ...before, visible: false, seen: before.seen + DT });
     }
     hostiles.sort((x, y) => Number(y.visible) - Number(x.visible) || flat(p.body.pos, x.pos) - flat(p.body.pos, y.pos) || x.id - y.id);

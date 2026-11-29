@@ -53,15 +53,11 @@ describe('the forest near Panchavati', () => {
   });
   const fight = (x: number, z: number) => Math.abs(x) <= 16 && z >= -16 && z <= 32;
 
-  it('has cover from trees, rocks, logs, boulders and the ruined ashram wall, and low walls and logs to vault', () => {
+  it('has trees, rocks, logs, boulders and the ruined ashram wall as obstacles', () => {
     const arts = new Set(arena.blocks.map((b) => b.art));
     expect([...arts].sort()).toEqual(['boulder', 'log', 'ruin', 'wall']);
     expect(props.filter((p) => p.kind === 'tree' && fight(p.at[0], p.at[2])).length).toBeGreaterThanOrEqual(12);
     expect(props.filter((p) => p.kind === 'rock' && fight(p.at[0], p.at[2])).length).toBeGreaterThanOrEqual(4);
-    expect(arena.cover).toContainEqual({ kind: 'props', kinds: ['tree', 'rock'] });
-    const edges = arena.cover.filter((c) => c.kind === 'edge');
-    expect(edges.length).toBe(arena.blocks.length);
-    expect(edges.filter((e) => e.kind === 'edge' && e.vaultable).length).toBeGreaterThanOrEqual(5);
   });
 
   it('grows no solid prop on a block, and its path and every spawn and checkpoint stand clear of the blocks', () => {
@@ -118,7 +114,7 @@ describe('placeProps beside an arena', () => {
       return Math.abs(dx * c - dz * s) <= 10 && Math.abs(dx * s + dz * c) <= 10;
     };
     const bare = placeProps(clearing, sampleGround(clearing)).filter((p) => p.owner === null && inBox(p));
-    const walled = { ...clearing, arena: { blocks: [box], cover: [] } };
+    const walled = { ...clearing, arena: { blocks: [box] } };
     expect(bare.length).toBeGreaterThan(5);
     expect(placeProps(walled, sampleGround(walled)).filter((p) => p.owner === null && inBox(p))).toEqual([]);
   });

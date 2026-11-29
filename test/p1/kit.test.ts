@@ -52,32 +52,6 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     archer = await load('rk_archer', FOE_CLIPS);
   });
 
-  it('vaults the waist-high ruin from a run with Jump, landing on the far side', async () => {
-    const p = await play(without(gymStage, (i) => i < 4));
-    p.stick([0, 1]);
-    p.run(200, () => {
-      if (p.hero().pos[2] > 6.4 && p.hero().move === 'loco' && !p.frames.some((f) => f.actors[0]!.move === 'vault')) p.tap('jump');
-    });
-    expect(p.frames.some((f) => heroOf(f).move === 'vault')).toBe(true);
-    expect(p.hero().pos[2]).toBeGreaterThan(9);
-  });
-
-  it('enters cover by pushing into the ruin, peeks over it with Aim, and leaves by pushing away', async () => {
-    const p = await play(without(gymStage, (i) => i < 4));
-    p.stick([0, 1]);
-    p.run(150);
-    const covered = p.frames.findIndex((f) => heroOf(f).move === 'cover');
-    expect(covered).toBeGreaterThan(0);
-    p.latch.press('touch', 'aim');
-    p.run(40);
-    expect(heroOf(p.body()).move).toBe('cover');
-    expect(heroOf(p.body()).upper).toBe('draw');
-    p.latch.release('touch', 'aim');
-    p.stick([0, -1]);
-    p.run(40);
-    expect(p.frames.slice(-40).some((f) => heroOf(f).move === 'coverLeave')).toBe(true);
-  });
-
   it('slides from a sprint with Dodge, and slides farther from a faster entry', async () => {
     const slide = async (sprintTicks: number) => {
       const p = await play(without(gymStage, () => false));
@@ -190,11 +164,6 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     p.stick([0, 1], 'held');
     p.run(30);
     expect(p.body().hud.label.dodge).toBe('slide');
-    p.stick([0, 1]);
-    for (let i = 0; i < 180 && p.hero().pos[2] < 6.6; i += 1) p.run(1);
-    p.stick([0, 0]);
-    p.run(10);
-    expect(p.body().hud.label.jump).toBe('vault');
     p.stick([-1, 0]);
     p.tap('dodge');
     p.run(40);

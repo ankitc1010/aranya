@@ -1,21 +1,21 @@
-import type { Seconds, Vec2, Vec3 } from '../math';
+import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { ActorId, Orders, Percept } from './actor';
-import type { CoverId, CoverMap, CoverPoint } from './cover';
 import type { WorldEvent } from './world';
 
 /**
  *   role      what its brain scores up                         given when
  *   pressure  close in, melee attacks, keep the hero moving    the nearest melee-capable demons, up to the melee tokens
- *   suppress  ranged fire at the hero's cover edge             the hero is in cover; one ranged demon that knows he is there, in front of it first
- *   flank     reach `goal`, a point that sees past the cover   the hero has stayed in cover longer than SQUAD.flankAfter
- *   hold      take cover, fire when the hero is exposed        ranged demons not suppressing
+ *   flank     reach `goal`, a point beside or behind the hero  the hero has been pinned longer than SQUAD.flankAfter
+ *   hold      keep its spacing band and move, no goal          ranged demons not flanking
  *   free      its own utility, no token                        the hero, and a squad of one
+ *
+ * The hero is pinned while he stands nearly still or a melee-capable demon is on him.
  *
  * Tokens are leased per attack instance and come back when that instance ends or after its lease. Granting is
  * idempotent: asking again for the same instance returns the same lease.
  */
 
-export type Role = 'pressure' | 'suppress' | 'flank' | 'hold' | 'free';
+export type Role = 'pressure' | 'flank' | 'hold' | 'free';
 export type TokenKind = 'melee' | 'ranged';
 
 export interface SquadTuning {
@@ -24,7 +24,7 @@ export interface SquadTuning {
   readonly lease: Seconds;
   /** Roles are recomputed this often. */
   readonly beat: Seconds;
-  /** The hero in cover this long sends a flanker. */
+  /** The hero pinned this long sends a flanker. */
   readonly flankAfter: Seconds;
 }
 
@@ -39,8 +39,7 @@ export interface Lease {
 
 interface Flank {
   readonly actor: ActorId;
-  readonly against: CoverId;
-  readonly goal: { readonly at: Vec2; readonly cover: CoverId | null };
+  readonly goal: { readonly at: Vec2 };
 }
 
 export type SquadEvent = Extract<WorldEvent, { readonly kind: 'role' | 'flank' }>;
@@ -49,8 +48,7 @@ interface SquadFields {
   readonly leases: readonly Lease[];
   readonly roles: ReadonlyMap<ActorId, Orders>;
   readonly nextBeat: Seconds;
-  readonly heroCoveredSince: Seconds | null;
-  readonly heroCover: CoverId | null;
+  readonly pinnedSince: Seconds | null;
   readonly flanks: readonly Flank[];
   readonly events: readonly SquadEvent[];
 }
@@ -59,17 +57,19 @@ export type SquadState = SquadFields & { readonly __squad: unique symbol };
 
 export interface DirectIn {
   readonly time: Seconds;
-  readonly hero: { readonly id: ActorId; readonly pos: Vec2; readonly covered: boolean };
+  /** `speed` is his ground speed, m/s. */
+  readonly hero: { readonly id: ActorId; readonly pos: Vec2; readonly facing: Radians; readonly speed: number };
   readonly squad: readonly { readonly id: ActorId; readonly pos: Vec2; readonly percept: Percept; readonly melee: boolean; readonly ranged: boolean; readonly asking: { readonly kind: TokenKind; readonly instance: number } | null; readonly done: readonly number[] }[];
-  readonly cover: CoverMap;
 }
 
 type Member = DirectIn['squad'][number];
 
-const HOLDS_COVER = 1.5;
 const FLANK_NEAR = { melee: 3.5, ranged: 8 } as const;
-const FLANK_OUT = 6;
-const HOLD_RADIUS = 14;
+/** Flank points sit at the hero's facing plus these: his right, behind him, his left. */
+const FLANK_ANGLES: readonly Radians[] = [Math.PI / 2, Math.PI, -Math.PI / 2];
+/** The hero is pinned under this ground speed, m/s, or with a melee-capable demon this close. */
+const PINNED_SPEED = 1;
+const ENGAGED = 3.5;
 const TWO_FLANKERS = 5;
 const ROLE_HYSTERESIS = 2.5;
 
@@ -85,19 +85,19 @@ export function squadEvents(s: SquadState): readonly SquadEvent[] {
 }
 
 export function initSquad(): SquadState {
-  const s: SquadFields = { leases: [], roles: new Map(), nextBeat: 0, heroCoveredSince: null, heroCover: null, flanks: [], events: [] };
+  const s: SquadFields = { leases: [], roles: new Map(), nextBeat: 0, pinnedSince: null, flanks: [], events: [] };
   return s as SquadState;
 }
 
 export function direct(s: SquadState, i: DirectIn): SquadState {
-  const heroCover = i.hero.covered ? nearestPoint(i.cover, i.hero.pos, HOLDS_COVER) : null;
-  const heroCoveredSince = heroCover === null ? null : sameWall(i.cover, heroCover, s.heroCover) && s.heroCoveredSince !== null ? s.heroCoveredSince : i.time;
+  const pinned = i.hero.speed < PINNED_SPEED || i.squad.some((m) => m.melee && dist(m.pos, i.hero.pos) <= ENGAGED);
+  const pinnedSince = !pinned ? null : s.pinnedSince ?? i.time;
   const leases = settleLeases(s.leases, i);
 
   const beat = i.time >= s.nextBeat;
   const kept = beat ? null : s.roles;
-  const assigned = kept ? null : assignRoles(s, i, heroCover, heroCoveredSince);
-  const flanks = assigned ? assigned.flanks : s.flanks.filter((f) => f.against === heroCover && i.squad.some((m) => m.id === f.actor));
+  const assigned = kept ? null : assignRoles(s, i, pinnedSince);
+  const flanks = assigned ? assigned.flanks : s.flanks.filter((f) => pinnedSince !== null && i.squad.some((m) => m.id === f.actor));
 
   const roles = new Map<ActorId, Orders>();
   for (const m of i.squad) {
@@ -110,33 +110,18 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
   const events: SquadEvent[] = [];
   if (assigned) {
     for (const [who, o] of roles) if (s.roles.get(who)?.role !== o.role) events.push({ kind: 'role', actor: who, role: o.role });
-    for (const f of flanks) if (!s.flanks.some((g) => g.actor === f.actor && g.against === f.against)) events.push({ kind: 'flank', actor: f.actor, cover: f.against });
+    for (const f of flanks) if (!s.flanks.some((g) => g.actor === f.actor)) events.push({ kind: 'flank', actor: f.actor, at: f.goal.at });
   }
 
   const next: SquadFields = {
     leases,
     roles,
     nextBeat: beat ? i.time + SQUAD.beat : s.nextBeat,
-    heroCoveredSince,
-    heroCover,
+    pinnedSince,
     flanks,
     events,
   };
   return next as SquadState;
-}
-
-function sameWall(map: CoverMap, a: CoverId, b: CoverId | null): boolean {
-  if (b === null) return false;
-  return a === b || (map.points.find((p) => p.id === b)?.links.includes(a) ?? false);
-}
-
-function nearestPoint(map: CoverMap, at: Vec2, within: number): CoverId | null {
-  let best: CoverId | null = null, bestD = within;
-  for (const p of map.points) {
-    const d = dist(ground(p.at), at);
-    if (d <= bestD) { best = p.id; bestD = d; }
-  }
-  return best;
 }
 
 function settleLeases(prev: readonly Lease[], i: DirectIn): readonly Lease[] {
@@ -158,8 +143,8 @@ function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease
   const out = new Map<ActorId, TokenKind[]>();
   const give = (who: ActorId, k: TokenKind) => out.set(who, [...(out.get(who) ?? []), k]);
   const PRIORITY: { readonly [K in TokenKind]: readonly Role[] } = {
-    melee: ['pressure', 'flank', 'free', 'hold', 'suppress'],
-    ranged: ['suppress', 'hold', 'flank', 'free', 'pressure'],
+    melee: ['pressure', 'flank', 'free', 'hold'],
+    ranged: ['hold', 'flank', 'free', 'pressure'],
   };
   for (const kind of ['melee', 'ranged'] as const) {
     const holders = new Set(leases.filter((l) => l.kind === kind).map((l) => l.holder));
@@ -172,7 +157,7 @@ function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease
   return out;
 }
 
-function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, since: Seconds | null): { readonly roles: ReadonlyMap<ActorId, Orders>; readonly flanks: readonly Flank[] } {
+function assignRoles(s: SquadState, i: DirectIn, since: Seconds | null): { readonly roles: ReadonlyMap<ActorId, Orders>; readonly flanks: readonly Flank[] } {
   const roles = new Map<ActorId, Orders>();
   const left = new Set(i.squad.map((m) => m.id));
   const set = (m: Member, role: Role, goal: Orders['goal'] = null) => { roles.set(m.id, { role, tokens: [], goal }); left.delete(m.id); };
@@ -186,24 +171,26 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
     return { roles, flanks: [] };
   }
 
-  if (heroCover !== null) {
-    const facing = (m: Member) => Number(!i.cover.protects(heroCover, [m.pos[0], 1.6, m.pos[1]]));
-    const was = (m: Member) => Number(s.roles.get(m.id)?.role !== 'suppress');
-    const suppressor = free().filter((m) => m.ranged && knows(m)).sort((a, b) => was(a) - was(b) || facing(a) - facing(b) || byHero(a, b))[0];
-    if (suppressor) set(suppressor, 'suppress', s.roles.get(suppressor.id)?.goal ?? null);
-  }
-
   const goals: Flank[] = [];
-  const pinned = heroCover !== null && since !== null && i.time - since >= SQUAD.flankAfter;
-  if (pinned) {
-    for (const f of s.flanks) if (f.against === heroCover && left.has(f.actor)) goals.push(f);
+  if (since !== null && i.time - since >= SQUAD.flankAfter) {
+    const onHim = i.squad.filter((m) => m.melee).sort(byHero)[0];
+    const eligible = i.squad.filter((m) => m !== onHim);
+    const taken = new Set<number>();
+    const place = (m: Member) => {
+      const spot = nearestSpot(m, i, taken);
+      taken.add(spot.index);
+      goals.push({ actor: m.id, goal: { at: spot.at } });
+    };
     const want = i.squad.length >= TWO_FLANKERS ? 2 : 1;
-    const taken = new Set(goals.map((g) => g.goal.cover).filter((c): c is CoverId => c !== null));
+    for (const f of s.flanks) {
+      const m = eligible.find((q) => q.id === f.actor);
+      if (m && goals.length < want) place(m);
+    }
     while (goals.length < want) {
-      const pick = pickFlanker(free().filter((m) => !goals.some((g) => g.actor === m.id)), i, heroCover!, taken);
-      if (!pick) break;
-      goals.push(pick);
-      if (pick.goal.cover !== null) taken.add(pick.goal.cover);
+      const pool = eligible.filter((m) => !goals.some((g) => g.actor === m.id));
+      if (pool.length === 0) break;
+      const pick = pool.map((m) => ({ m, spot: nearestSpot(m, i, taken) })).sort((a, b) => dist(a.m.pos, a.spot.at) - dist(b.m.pos, b.spot.at) || a.m.id - b.m.id)[0]!;
+      place(pick.m);
     }
     for (const g of goals) set(i.squad.find((m) => m.id === g.actor)!, 'flank', g.goal);
   }
@@ -211,31 +198,10 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
   const near = (m: Member) => dist(m.pos, i.hero.pos) - (s.roles.get(m.id)?.role === 'pressure' ? ROLE_HYSTERESIS : 0);
   for (const m of free().filter((m) => m.melee).sort((a, b) => Number(a.ranged) - Number(b.ranged) || near(a) - near(b) || a.id - b.id).slice(0, SQUAD.tokens.melee)) set(m, 'pressure');
 
-  const claimed = new Set([...roles.values()].map((o) => o.goal?.cover).filter((c): c is CoverId => c != null));
-  if (heroCover !== null) claimed.add(heroCover);
-  const hero3: Vec3 = [i.hero.pos[0], 1.4, i.hero.pos[1]];
-  for (const m of free().filter((m) => m.ranged).sort(byHero)) {
-    const had = s.roles.get(m.id)?.goal?.cover ?? null;
-    const keep = had !== null && !claimed.has(had) && i.cover.protects(had, hero3) ? had : null;
-    const spot = keep !== null ? i.cover.points.find((p) => p.id === keep)! : shootable(i.cover, m.pos, hero3, claimed);
-    if (spot) claimed.add(spot.id);
-    set(m, 'hold', spot ? { at: ground(spot.at), cover: spot.id } : null);
-  }
+  for (const m of free().filter((m) => m.ranged)) set(m, 'hold');
   for (const m of free()) set(m, 'free');
-  if (sighting) for (const [who, o] of roles) if (o.goal === null && !knows(i.squad.find((m) => m.id === who)!)) roles.set(who, { ...o, goal: { at: sighting, cover: null } });
+  if (sighting) for (const [who, o] of roles) if (o.goal === null && !knows(i.squad.find((m) => m.id === who)!)) roles.set(who, { ...o, goal: { at: sighting } });
   return { roles, flanks: goals };
-}
-
-/** The nearest free cover within HOLD_RADIUS that protects against the hero and can be shot from: low cover to rise over, or a stand to peek round. */
-function shootable(map: CoverMap, from: Vec2, hero: Vec3, claimed: ReadonlySet<CoverId>): CoverPoint | null {
-  let best: CoverPoint | null = null, bestD = HOLD_RADIUS;
-  for (const p of map.points) {
-    const d = dist(ground(p.at), from);
-    if (d > bestD || claimed.has(p.id) || (p.height === 'high' && p.edges.length === 0) || !map.protects(p.id, hero)) continue;
-    best = p;
-    bestD = d;
-  }
-  return best;
 }
 
 function freshest(i: DirectIn): Vec2 | null {
@@ -247,32 +213,12 @@ function freshest(i: DirectIn): Vec2 | null {
   return best?.at ?? null;
 }
 
-function pickFlanker(candidates: readonly Member[], i: DirectIn, heroCover: CoverId, taken: ReadonlySet<CoverId>): Flank | null {
-  const hc = i.cover.points.find((p) => p.id === heroCover);
-  if (!hc || candidates.length === 0) return null;
-  let best: Flank | null = null, bestD = Infinity;
-  for (const m of candidates) {
-    const near = m.melee && !m.ranged ? FLANK_NEAR.melee : FLANK_NEAR.ranged;
-    for (const p of flankPoints(i.cover, heroCover, near)) {
-      if (taken.has(p.id)) continue;
-      const d = dist(m.pos, ground(p.at));
-      if (d < bestD) { bestD = d; best = { actor: m.id, against: heroCover, goal: { at: ground(p.at), cover: p.id } }; }
-    }
-  }
-  if (best) return best;
-  const m = [...candidates].sort((a, b) => dist(a.pos, i.hero.pos) - dist(b.pos, i.hero.pos) || a.id - b.id)[0]!;
-  const sides = [hc.out + Math.PI / 2, hc.out - Math.PI / 2].map((yaw): Vec2 => [hc.at[0] + Math.sin(yaw) * FLANK_OUT, hc.at[2] + Math.cos(yaw) * FLANK_OUT]);
-  const at = dist(m.pos, sides[0]!) <= dist(m.pos, sides[1]!) ? sides[0]! : sides[1]!;
-  return { actor: m.id, against: heroCover, goal: { at, cover: null } };
-}
-
-/** Points that see past `point`'s obstacle to whoever stands in it, at least `minDist` from it: where a flanker goes. Nearest first. */
-export function flankPoints(map: CoverMap, point: CoverId, minDist: number): readonly CoverPoint[] {
-  const p = map.points.find((q) => q.id === point);
-  if (!p) return [];
-  const eye = (q: CoverPoint): Vec3 => [q.at[0], q.at[1] + 1.5, q.at[2]];
-  const d = (q: CoverPoint) => dist(ground(q.at), ground(p.at));
-  return map.points
-    .filter((q) => q.id !== point && d(q) >= minDist && !map.protects(point, eye(q)))
-    .sort((a, b) => d(a) - d(b) || a.id - b.id);
+/** The point beside or behind the hero nearest `m` that another flanker has not taken. A melee-only demon goes close, the rest stand off. */
+function nearestSpot(m: Member, i: DirectIn, taken: ReadonlySet<number>): { readonly index: number; readonly at: Vec2 } {
+  const range = m.melee && !m.ranged ? FLANK_NEAR.melee : FLANK_NEAR.ranged;
+  const spots = FLANK_ANGLES.map((a, index) => {
+    const yaw = i.hero.facing + a;
+    return { index, at: [i.hero.pos[0] + Math.sin(yaw) * range, i.hero.pos[1] + Math.cos(yaw) * range] as Vec2 };
+  }).filter((p) => !taken.has(p.index));
+  return spots.sort((a, b) => dist(m.pos, a.at) - dist(m.pos, b.at) || a.index - b.index)[0]!;
 }

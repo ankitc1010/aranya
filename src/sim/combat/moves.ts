@@ -51,8 +51,8 @@ export interface HitSpec {
   readonly reaction: Reaction;
   /** Knockback speed along the hit's direction, m/s. */
   readonly push: number;
-  /** Unblockable attacks cannot be stopped by cover. */
-  readonly throughCover?: boolean;
+  /** Passes walls, rocks and trees. */
+  readonly throughWalls?: boolean;
 }
 
 /** `lead` is seconds before the hit goes live. */

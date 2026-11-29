@@ -601,6 +601,34 @@ A throwaway check over 40,814 viewports (heights 320 to 1024, widths to 2560, fo
 - **Not done here.** `index.html` is the coordinator's, so its `#col-l` and `#col-r` divs stay. No style or script reads them any more.
 - **The F1 gates move with the camera.** `world.ts` poses a demon beyond 15 m, or outside the view's cone, every second tick. So the eye's place changes demon poses, and so hits. With the follow shoulder, the sword gate's stab ends a run with one attack still open, against none before; the gate fails above one.
 
+### G1 (no crouch or cover, the leap)
+
+The owner dropped the crouch and cover systems from the game. This section is the table after that change and what it removed; the sections above describe the game as it was.
+
+| From \ into | roll | dive | slide | vault | jump | draw | release | quickDraw | staff | free |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| locomotion | any | any | sprint | any | any | any |  | any | any | - |
+| roll (iframes go 0.3 to roll end) | rise 0.5 |  |  |  | rise 0.5 | rise 0 |  | rise 0 | rise 0 | rise 0.5 |
+| dive (upper free; getUp from land 0.3) | land 0 |  |  |  |  | upper free | upper free | upper free | upper free | land 0.7 |
+| slide (upper free) | any |  |  | any | any | upper free | upper free | upper free | upper free | slide 0.3 |
+| vault | land 0 |  |  |  |  | land 0 |  | over 0.7 | land 0 | land 0.5 |
+| jump (upper free) | land 0 |  | land 0 |  |  | upper free | upper free | upper free | upper free | land 0 |
+| hurt | recover 0 |  |  |  |  | recover 0.3 |  | recover 0.3 |  | recover 0.5 |
+| stagger | recover 0.3 |  |  |  |  |  |  |  |  | recover 0.7 |
+| knockdown, then getUp | ground 0.5 |  |  |  |  |  |  |  |  |  |
+| lastStand (upper free) |  |  |  |  |  | any | any | any |  | forced by vitals |
+| death |  |  |  |  |  |  |  |  |  |  |
+| draw (upper) | body | body | body | body | body |  | pull 0.35 |  | any |  |
+| release (upper) | body | body | body | body | body | nock 0.5 |  | nock 0.5 | any |  |
+| quickDraw (upper) | body | body | body | body | body | nock 0.4 |  | nock 0.4 | any |  |
+| staff, then staff2 (upper) | body | body | body | body | body | recover 0.4 |  | recover 0.4 | staff2 at recover 0 |  |
+
+- Deleted on the hero's side: the Crouch button and its keys, `src/sim/combat/cover.ts` and its test, Ram's `coverEnter`, `cover` and `coverLeave`, the hero brain's crouch toggle, cover push-in, shuffle, peek and push-out, the lens's `cover` mode, `OWNER_CALLS.cover`, the world's cover grid and `World.cover`, and `CoverSpec` and `ArenaDef.cover`. The hero's stance is `stand` or `sprint`.
+- Trees, rocks and walls stay as obstacles that block movement, sight and arrows.
+- Roles are `pressure`, `flank`, `hold` and `free`. `suppress` is gone. A `hold` demon keeps its spacing band and moves, with no goal.
+- The hero is pinned while he stands under 1 m/s or a melee-capable demon is within 3.5 m of him. Pinned for `SQUAD.flankAfter`, he gets one flanker (two for a squad of five or more), never the melee demon nearest him. Its goal is a point at his facing plus 90, plus 180 or minus 90 degrees, 3.5 m out for a melee-only demon and 8 m for the rest, recomputed each beat while he stays pinned. A `flank` event carries the flanker and its goal.
+- Ranged attacks that pass walls are `HitSpec.throughWalls`. The `breakSight` counter replaces `cover`.
+
 ## Budget
 
 FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.

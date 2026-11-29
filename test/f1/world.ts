@@ -12,14 +12,14 @@ import brute from '../../src/foes/brute';
 import archer from '../../src/foes/archer';
 import spear from '../../src/foes/spear';
 import sword from '../../src/foes/sword';
-import { busyHero, coverFacing, createThumb, groundOf, heroOf } from './driver';
+import { busyHero, groundOf, heroOf } from './driver';
 
 /**
  * Stills of the real world: the engine, the real models and the real renderer, stepped tick by tick. `?shot=<category>.
  * <attack>.<telegraph|active>` plays one demon of that category against the gates' busy hero until the attack starts, then
- * draws every tick to that moment of it; `?shot=flank` plays the flank gate's squad until the flank and 1.5 s more. The
+ * draws every tick to that moment of it; `?shot=flank` plays the flank gate's squad against a hero standing still until the flank and 1.5 s more. The
  * camera is set for the still: off the hero's shoulder onto the attacker, on the first side with no arena block in the
- * way of either, or high behind his cover for the flank. Sets
+ * way of either, or high behind the hero for the flank. Sets
  * `window.__shot` when drawn.
  */
 const CATS: Readonly<Record<string, CategoryDef<string>>> = { brute, archer, spear, sword };
@@ -62,7 +62,7 @@ async function main() {
   const flank = shot === 'flank';
   const [cid, move, phase] = shot.split('.');
   const squad = flank
-    ? [{ category: brute, at: [-3, 15] as Vec2 }, { category: sword, at: [3, 16] as Vec2 }, { category: archer, at: [-5, 22] as Vec2 }, { category: spear, at: [5, 20] as Vec2 }]
+    ? [{ category: sword, at: [3, 2] as Vec2 }, { category: archer, at: [-8, 10] as Vec2 }]
     : [{ category: CATS[cid!]!, at: [1, 12] as Vec2 }];
   const stage: StageDef = { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
   const ram = await character('rama', panchavati.hero.clips);
@@ -75,10 +75,8 @@ async function main() {
   const renderer = await createRenderer(canvas, stage, game.world, ram, demons);
   renderer.resize(W, H);
   const latch = createLatch();
-  const thumb = createThumb(latch);
-  const post = coverFacing(game.cover, [-0.5, 6.2], [0, 18]);
-  const busy = busyHero(game.cover, latch, [3, -2], [-0.5, 6.2]);
-  const drive = (f: WorldFrame, t: number) => (flank ? thumb(f, [post.at[0], post.at[2]], 0.1, 0.6) : busy(f, t));
+  const busy = busyHero(latch, [3, -2], [-0.5, 6.2]);
+  const drive = (f: WorldFrame, t: number) => (flank ? undefined : busy(f, t));
 
   let start: { tick: number; actor: number } | null = null, end = Infinity, drawing = false;
   const attack = flank ? null : CATS[cid!]!.attacks.find((a) => a.id === move)!;
@@ -107,9 +105,8 @@ async function main() {
   const h = groundOf(hero), d = groundOf(foe);
   let eye: Vec3, target: Vec3;
   if (flank) {
-    const c: Vec2 = [post.at[0], post.at[2]];
-    eye = [c[0] - 3.5, 6.5, c[1] - 6.5];
-    target = [c[0] - 0.5, 0.6, c[1] + 1.5];
+    eye = [h[0] - 3.5, 6.5, h[1] - 6.5];
+    target = [h[0] - 0.5, 0.6, h[1] + 1.5];
   } else {
     const len = Math.max(dist(h, d), 0.5), ux = (d[0] - h[0]) / len, uz = (d[1] - h[1]) / len;
     const k = len > 6 ? 0.6 : 0.5;

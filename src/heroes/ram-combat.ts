@@ -19,7 +19,7 @@ export default defineKit({
   reactions: { flinch: 'hurt', stagger: 'stagger', knockdown: 'knockdown', launch: 'knockdown', grab: 'grabbed' },
   death: 'death',
   lastStand: 'lastStand',
-  fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', vault: 'any', jump: 'any', coverEnter: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
+  fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', vault: 'any', jump: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
   moves: {
     roll: {
       track: 'body', upper: 'claimed',
@@ -46,7 +46,7 @@ export default defineKit({
       phases: [{ name: 'drop', dur: 0.1 }, { name: 'slide', dur: 0.9 }, { name: 'rise', dur: 0.2 }],
       drive: { kind: 'slide', friction: 6, minEntry: 4.5 },
       free: ['slide', 0.3],
-      cancels: { roll: any, jump: any, vault: any, coverEnter: from('slide', 0.2) },
+      cancels: { roll: any, jump: any, vault: any },
       motion: need('slide', 'sprint slide on one hip, leading leg out, torso upright to aim, rises into a run'),
     },
     vault: {
@@ -64,28 +64,6 @@ export default defineKit({
       free: ['land', 0],
       cancels: { roll: from('land', 0), slide: from('land', 0) },
       motion: need('jump', 'running jump, knees up, bow ready for a mid-air shot'),
-    },
-    coverEnter: {
-      track: 'body', upper: 'claimed',
-      phases: [{ name: 'in', dur: 0.2 }],
-      then: 'cover',
-      cancels: { roll: any },
-      motion: need('coverEnter', 'shoulder to the wall, crouch if low, from a walk or a run'),
-    },
-    cover: {
-      track: 'body', upper: 'free',
-      phases: [{ name: 'hold', dur: 0 }],
-      holds: 'hold',
-      drive: { kind: 'stick', maxSpeed: 1.6 },
-      cancels: { coverLeave: any, roll: any, vault: any, dive: any },
-      motion: need('cover', 'in cover, low and high, shuffling along it; peeking left, right and over is the upper track'),
-    },
-    coverLeave: {
-      track: 'body', upper: 'free',
-      phases: [{ name: 'out', dur: 0.2 }],
-      free: ['out', 0.5],
-      cancels: { roll: any },
-      motion: need('coverLeave', 'push off the wall into a run'),
     },
     hurt: {
       track: 'body', upper: 'claimed',

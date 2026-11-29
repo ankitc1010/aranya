@@ -4,7 +4,7 @@ import type { Stance } from '../anim/motion';
 import type { AimTarget } from './aim';
 import type { ActState, Kit, MoveRef } from './moves';
 import type { ControlSettings } from './controls';
-import type { CoverId, CoverMap } from './cover';
+import type { CombatSpace } from './space';
 import type { Role, TokenKind } from './squad';
 
 export type ActorId = number & { readonly __actor: unique symbol };
@@ -22,7 +22,6 @@ export interface Body {
   readonly facing: Radians;
   readonly facingVel: number;
   readonly grounded: boolean;
-  readonly cover: CoverId | null;
 }
 
 /**
@@ -77,7 +76,7 @@ export const ZONE_DAMAGE = { head: 2.5, torso: 1, limb: 0.7, weak: 1.8 } as cons
 
 export interface Intent<M extends string = string> {
   /** World-space ground direction, unit or zero, and the speed it asks for. */
-  readonly move: { readonly dir: Vec2; readonly speed: number; readonly stance: Exclude<Stance, 'cover'> };
+  readonly move: { readonly dir: Vec2; readonly speed: number; readonly stance: Exclude<Stance, 'cover' | 'crouch'> };
   /** Where the upper body points: a world point, or null for "look where you go". */
   readonly aim: Vec3 | null;
   /** A move asked for this tick. The act system buffers it for BUFFER (real time) if it cannot start yet. */
@@ -95,7 +94,6 @@ export interface BrainCtx {
   readonly act: ActState<string>;
   /** This actor's own intent last tick; null on its first. */
   readonly last: Intent<string> | null;
-  readonly cover: CoverMap;
   readonly percept: Percept;
   readonly orders: Orders;
   readonly time: Seconds;
@@ -107,6 +105,8 @@ export interface HeroBrainCtx extends BrainCtx {
   readonly settings: ControlSettings;
   readonly view: { readonly yaw: Radians; readonly pitch: Radians; readonly eye: Vec3 };
   readonly targets: readonly AimTarget[];
+  /** Static geometry, for what lies ahead of him. */
+  readonly space: Pick<CombatSpace, 'ray' | 'sweep'>;
 }
 
 export type Brain<M extends string = string> =
@@ -130,8 +130,6 @@ export interface Known {
   readonly visible: boolean;
   readonly seen: Seconds;
   readonly stance: Stance;
-  /** Whether it is in cover against this actor. */
-  readonly covered: boolean;
 }
 
 export interface Percept {
@@ -145,8 +143,8 @@ export interface Orders {
   readonly role: Role;
   /** Tokens held: a melee or ranged attack that needs a token may start only while holding one. */
   readonly tokens: readonly TokenKind[];
-  /** A place to be: a cover to take, a flank point to reach. */
-  readonly goal: { readonly at: Vec2; readonly cover: CoverId | null } | null;
+  /** A place to be: a flank point to reach, or the last sighting to search. */
+  readonly goal: { readonly at: Vec2 } | null;
 }
 
 export const NO_ORDERS: Orders = { role: 'free', tokens: [], goal: null };

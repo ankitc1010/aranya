@@ -22,7 +22,7 @@ interface Tick {
 /** Steps the act system with a bare integrator standing in for physics: the capsule goes where `want` asks. */
 function actor(start: Partial<Body> = {}, scale = 1) {
   let s: ActState<Move> = initAct<Move>();
-  let body: Body = { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, cover: null, ...start };
+  let body: Body = { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, ...start };
   let tick = 0, time = 0;
   const outs: ActOut<Move>[] = [];
   return {
@@ -191,7 +191,7 @@ describe('moves (P1)', () => {
       const step = (want: string | null, incoming: readonly Incoming[] = []) => {
         const out = stepAct(s, {
           kit: brute, intent: { move: { dir: [0, 0], speed: 0, stance: 'stand' }, aim: null, want, holding: false, target: null }, incoming, vitals: UP,
-          body: { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, cover: null }, dt: { body: DT, upper: DT }, time: 1, tick: 60, target: null, landed: [],
+          body: { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true }, dt: { body: DT, upper: DT }, time: 1, tick: 60, target: null, landed: [],
         });
         s = out.state;
         return out;

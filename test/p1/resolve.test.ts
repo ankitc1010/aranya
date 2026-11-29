@@ -19,7 +19,7 @@ function space(wallZ: number | null): CombatSpace {
   return { addActor() {}, removeActor() {}, moveActor: () => ({ pos: [0, 0, 0], grounded: true, normal: [0, 1, 0] }), addStatic() {}, ray: cross, sweep: cross };
 }
 
-const body = (pos: Vec3, facing = 0): Body => ({ pos, vel: [0, 0, 0], facing, facingVel: 0, grounded: true, cover: null });
+const body = (pos: Vec3, facing = 0): Body => ({ pos, vel: [0, 0, 0], facing, facingVel: 0, grounded: true });
 const up = (health = 100): Vitals => ({ health, poise: 50, lastHit: -10, state: { kind: 'up' } });
 const idle = (o: Partial<ActOut<string>> = {}): ActOut<string> => ({
   state: { body: null, upper: null, buffered: null, ready: {}, nextInstance: 1 },
