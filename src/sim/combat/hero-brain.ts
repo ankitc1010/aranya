@@ -12,7 +12,7 @@ import type ram from '../../heroes/ram-combat';
  * Ram's brain: the player. It reads the input against last tick's camera and asks for moves by context, as
  * DESIGN_COMBAT section 3's table says:
  *
- *   Fire     drawing: release   a hostile inside STAFF_REACH: staff (staff2 in a staff's recovery)   else: quickDraw
+ *   Fire     drawing: release   a hostile inside STAFF_REACH, on his feet: staff (staff2 in its recovery)   else: quickDraw
  *   Aim      held: draw, holding at full draw; let go without Fire, the draw eases off
  *   Dodge    aiming: dive (the shoot-dodge)   sprinting: slide   else: roll toward the stick
  *   Jump     vaultable low cover ahead within VAULT_REACH, or in low cover: vault   else: jump
@@ -57,6 +57,8 @@ const COVER = { reach: 1.1, square: Math.cos((50 * Math.PI) / 180), in: 0.15, ou
 /** A vault takes a vaultable point this near, ahead within this angle. */
 const VAULT_REACH = 1.2;
 const VAULT_CONE: Radians = (60 * Math.PI) / 180;
+/** A stick within 60 degrees of the slide's way keeps it sliding. */
+const SLIDE_KEEP = Math.cos(Math.PI / 3);
 /** Crouched, he walks at this speed. */
 const CROUCH_SPEED = 2;
 /** The pitch the aim starts at when Aim is pressed: level, whatever the follow camera's framing. */
@@ -165,7 +167,8 @@ export function createHeroBrain(): HeroBrain {
         const at = aimAt(ctx, t.off, t.dist);
         return Math.hypot(at[0] - p[0], at[2] - p[2]) <= STAFF_REACH;
       }) ?? null;
-      if (hasVerb(input.pressed, 'fire')) want = upper === 'draw' ? 'release' : near !== null ? (upper === 'staff' ? 'staff2' : 'staff') : 'quickDraw';
+      const grounded = bodyMove === 'lastStand';
+      if (hasVerb(input.pressed, 'fire')) want = upper === 'draw' ? 'release' : near !== null && !grounded ? (upper === 'staff' ? 'staff2' : 'staff') : 'quickDraw';
       else if (hasVerb(input.pressed, 'dodge')) want = aiming ? 'dive' : sprinting || bodyMove === 'slide' ? 'slide' : 'roll';
       else if (hasVerb(input.pressed, 'jump')) {
         const over = vaultable(points, p, dir, body.facing, holdPoint);
@@ -179,6 +182,13 @@ export function createHeroBrain(): HeroBrain {
         else crouched = !crouched;
       } else if (want === null && aimHeld && upper !== 'draw') want = 'draw';
       if (want === 'slide' || want === 'roll' || want === 'dive' || sprinting) crouched = false;
+      // A stick held along a slide lets it run its length, as a thumb still on the sprint would; one pushed elsewhere
+      // takes over at the slide's free mark.
+      const slideDir = bodyMove === 'slide' ? ctx.act.body!.dir : null;
+      if (slideDir !== null && want === null && dir[0] * slideDir[0] + dir[1] * slideDir[1] > SLIDE_KEEP) {
+        dir = [0, 0];
+        speed = 0;
+      }
       if (crouched && !inCover) speed = Math.min(speed, CROUCH_SPEED);
 
       // Where the upper body points: along the crosshair ray when aiming, at a hip target, or level along the view.
@@ -196,7 +206,7 @@ export function createHeroBrain(): HeroBrain {
         aiming: aiming || (upper !== null && UPPER_DRAWING.has(upper) && aimHeld),
         cover: inCover ? { side } : null,
         label: {
-          fire: upper === 'draw' ? 'fire' : near !== null ? 'staff' : 'quickDraw',
+          fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
           jump: vaultNow ? 'vault' : 'jump',
           crouch: sprinting ? 'slide' : crouched ? 'stand' : 'crouch',

@@ -10,7 +10,7 @@ import { markTime, type ActOut, type Kit, type MoveDef, type PhaseName } from '.
  * clips on purpose; it goes when the motion source lands.
  *
  * An upper-track move shows only while the legs are in locomotion. A move whose tag has no row plays by its kind:
- * a reaction or death the `hurt` clip, an attack `attack`, when the file has them. A row's clip the file lacks plays
+ * death and a knockdown `fall` (else `hurt`), another reaction `hurt`, an attack `attack`, when the file has them. A row's clip the file lacks plays
  * locomotion.
  */
 interface Segment {
@@ -60,7 +60,8 @@ export function createClipBridge(ch: Character, kit: Kit<string>): ClipBridge {
     const m = byTag.get(tag);
     if (m === undefined) return [];
     const all = m.def.phases.map((p) => p.name);
-    const clip = m.move === kit.death || reactions.has(m.move) ? 'hurt' : m.def.hits !== undefined ? 'attack' : null;
+    const down = m.move === kit.death || m.move === kit.reactions.knockdown;
+    const clip = down && clips.fall ? 'fall' : down || reactions.has(m.move) ? 'hurt' : m.def.hits !== undefined ? 'attack' : null;
     return clip === null ? [] : [{ phases: all, clip }];
   };
 
