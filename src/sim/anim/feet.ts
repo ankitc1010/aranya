@@ -156,7 +156,9 @@ export const feetJoints = (rig: Rig): readonly Joint[] => [rig.legs.l.thigh, rig
 
 const FEET_KEYS = ['l', 'r'] as const;
 const goal = new Float64Array(6);
-const normal = new Float64Array(6);
+/** Per foot, the model-space orientation it is shown with: the clip's before lean, tilted to the ground. */
+const shownRot = new Float32Array(8);
+/** Per foot, the lowest the ankle may go in the character's frame: where its shown sole touches the ground. */
 const floor = new Float64Array(2);
 /** Per foot, whether it lets go this tick, and from where in the character's frame, x and z. */
 const letsGo = new Uint8Array(2);
@@ -164,10 +166,13 @@ const from = new Float64Array(4);
 const q = new Float32Array(8);
 
 /**
- * Locks, steps, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look: the soles keep its
- * orientation, so a leaning body never rolls a planted foot onto its edge. `model` must be current for `pose` on
- * entry. Unless `hold` is `lock`, locks let go and the feet follow the clip. A new lock forms only on clips that allow
- * it (Contact.locks); `keep` lets a lock already held stay while a blend would otherwise drag its foot.
+ * Locks, steps, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look. Every sole keeps its
+ * orientation, so a leaning body never rolls a planted foot onto its edge, and the lean never sinks a planted foot
+ * below its height in `pre`; a swinging foot leans with the body. No foot goes below
+ * the height at which its sole, as shown, touches the ground, since a joint-space blend or a decaying offset can carry
+ * a clip's foot through the floor. `model` must be current for `pose` on entry. Unless `hold` is `lock`, locks let go
+ * and the feet follow the clip. A new lock forms only on clips that allow it (Contact.locks); `keep` lets a lock
+ * already held stay while a blend would otherwise drag its foot.
  */
 export function applyFeet(
   s: FeetState, rig: Rig, d: AnimDrive, contact: Contact, keep: boolean, warpGoal: number, hold: Hold, ground: Ground,
@@ -221,8 +226,10 @@ export function applyFeet(
       gx = ax;
       gz = az;
     }
-    // A step lifts and sets down with no jerk at either end: sin² over its course.
-    let gy = ay + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
+    // The lean never sinks a planted foot below its height from before the lean. It may lift the uphill one, as a body
+    // tilting over one foot lifts the other: pinned there, a full lean would pull the hip out of that leg's reach. A
+    // swinging foot leans with the body. A step lifts and sets down with no jerk at either end: sin² over its course.
+    let gy = ay + Math.max(0, pre.pos[j + 1]! - ay) * smooth(lock.plant) + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
     if (lock.stepping && lock.blend <= 0) {
       // The step has landed on the clip's foot: it holds from here, on this tick, if the clip lets it.
       lock.stepping = false;
@@ -231,19 +238,26 @@ export function applyFeet(
       lock.at[1] = pz - gx * sn + gz * c;
     }
     const g = ground.ground(px + gx * c + gz * sn, pz - gx * sn + gz * c, py + gy + 0.6);
-    let nx = 0, ny = 1, nz = 0;
+    let wnx = 0, ny = 1, wnz = 0;
     if (g) {
       // Clips assume flat ground at the capsule's base: the terrain under this foot lifts or drops it.
       gy += g.y - py;
-      [nx, ny, nz] = g.normal;
+      [wnx, ny, wnz] = g.normal;
     }
-    floor[i] = (g ? g.y - py : 0) + leg.ankle;
+    // The sole keeps the clip's orientation from before lean, turned toward the ground's normal by at most maxTilt, and
+    // stands on the ground's plane tilted that far: a steeper face counts as that slope. A normal with no slope to
+    // read (a ray that started inside a collider answers with a zero one) counts as flat.
+    const nx = wnx * c - wnz * sn, nz = wnx * sn + wnz * c;
+    const al = Math.hypot(nz, nx);
+    const tilt = al > 1e-6 ? Math.min(Math.acos(Math.max(-1, Math.min(1, ny))), t.maxTilt) : 0;
+    if (tilt > 0) axisAngle(nz / al, 0, -nx / al, tilt, q, 0);
+    else q.set([0, 0, 0, 1], 0);
+    mulQuat(q, 0, pre.rot, leg.foot * 4, shownRot, i * 4);
+    const across = tilt > 0 ? Math.sin(tilt) / al : 0;
+    floor[i] = (g ? g.y - py : 0) + clearance(leg, shownRot, i * 4, nx * across, Math.cos(tilt), nz * across);
     goal[i * 3] = gx;
-    goal[i * 3 + 1] = gy;
+    goal[i * 3 + 1] = Math.max(gy, floor[i]!);
     goal[i * 3 + 2] = gz;
-    normal[i * 3] = nx * c - nz * sn;
-    normal[i * 3 + 1] = ny;
-    normal[i * 3 + 2] = nx * sn + nz * c;
   }
 
   // The hips drop as far as the planted foot that is hardest to reach needs, and no further. A locked foot moves
@@ -268,11 +282,12 @@ export function applyFeet(
   placeJoint(rig, rig.hips, model.pos[hp]!, model.pos[hp + 1]! + s.pelvis, model.pos[hp + 2]!, pose, model);
   refresh(rig, below, pose, model);
   // A swinging foot belongs to the body: it drops with the hips, so its knee does not fold to hold it up, but it
-  // keeps `swingClear` of the height the clip lifts it, so it never drags over the ground. A planted foot stays put.
+  // keeps `swingClear` of the height the clip lifts it above its floor, so it never drags over the ground. A planted
+  // foot stays put.
   for (let i = 0; i < 2; i += 1) {
     const free = 1 - smooth(s[FEET_KEYS[i]!].plant);
     const y = goal[i * 3 + 1]!, f = floor[i]!;
-    goal[i * 3 + 1] = Math.max(y + s.pelvis * free, y > f ? f + (y - f) * free * t.swingClear : y);
+    goal[i * 3 + 1] = Math.max(y + s.pelvis * free, f + (y - f) * free * t.swingClear);
   }
 
   for (let i = 0; i < 2; i += 1) {
@@ -304,23 +319,14 @@ export function applyFeet(
       expQuat(u[3]! * k, u[4]! * k, u[5]! * k, q, 0);
       mulQuat(q, 0, pose.rot, leg.shin * 4, pose.rot, leg.shin * 4);
       refreshLeg(rig, leg, pose, model);
-      // Swung in joint space, a straightened leg would sweep its foot through the ground: the ankle stops at the floor,
-      // or at this tick's goal height (the clip's foot after the pelvis drop and any step lift) where that is lower.
-      const lo = Math.min(floor[i]!, goal[i * 3 + 1]!);
-      if (model.pos[leg.foot * 3 + 1]! < lo) {
-        at3[0] = model.pos[leg.foot * 3]!; at3[1] = lo; at3[2] = model.pos[leg.foot * 3 + 2]!;
+      // Swung in joint space, a straightened leg would sweep its foot through the ground: the ankle stops at its floor.
+      if (model.pos[leg.foot * 3 + 1]! < floor[i]!) {
+        at3[0] = model.pos[leg.foot * 3]!; at3[1] = floor[i]!; at3[2] = model.pos[leg.foot * 3 + 2]!;
         rotateVec(model.rot, leg.thigh * 4, s.knee[f][0]!, s.knee[f][1]!, s.knee[f][2]!, v3, 0);
         twoBoneIk(rig, leg, at3, 0, v3, t.soft, pose, model);
       }
     }
-    // The sole keeps the clip's orientation from before lean, turned toward the ground's normal by at most maxTilt.
-    const nx = normal[i * 3]!, ny = normal[i * 3 + 1]!, nz = normal[i * 3 + 2]!;
-    const tilt = Math.min(Math.acos(Math.max(-1, Math.min(1, ny))), t.maxTilt);
-    const al = Math.hypot(nz, nx);
-    if (al > 1e-6) axisAngle(nz / al, 0, -nx / al, tilt, q, 0);
-    else q.set([0, 0, 0, 1], 0);
-    mulQuat(q, 0, pre.rot, leg.foot * 4, q, 4);
-    orientJoint(rig, leg.foot, q, 4, pose, model);
+    orientJoint(rig, leg.foot, shownRot, i * 4, pose, model);
 
     const j = leg.foot * 3, o = out[f];
     const x = model.pos[j]!, y = model.pos[j + 1]!, z = model.pos[j + 2]!;
@@ -339,6 +345,24 @@ export function applyFeet(
 }
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
+
+/**
+ * How high above the ground under it the ankle must be for no point of the sole to go below the ground's plane, with
+ * the foot at model orientation `rot` and the plane's unit normal (nx, ny, nz), ny > 0, in the character's frame. A
+ * rig without a sole stands on its rest ankle height.
+ */
+function clearance(leg: Leg, rot: Float32Array, ri: number, nx: number, ny: number, nz: number): number {
+  const sole = leg.sole;
+  if (!sole) return leg.ankle;
+  // The normal in the foot's own frame, so each sole point costs one dot product.
+  q[4] = -rot[ri]!; q[5] = -rot[ri + 1]!; q[6] = -rot[ri + 2]!; q[7] = rot[ri + 3]!;
+  rotateVec(q, 4, nx, ny, nz, v3, 0);
+  const mx = v3[0]!, my = v3[1]!, mz = v3[2]!;
+  let lowest = Infinity;
+  for (let k = 0; k < sole.length; k += 3) lowest = Math.min(lowest, mx * sole[k]! + my * sole[k + 1]! + mz * sole[k + 2]!);
+  return -lowest / ny;
+}
+
 const clipLeg = new Float32Array(8);
 const held = new Float32Array(8);
 const at3 = new Float64Array(3);

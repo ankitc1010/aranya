@@ -61,8 +61,9 @@ export const leanJoints = (rig: Rig): readonly Joint[] => [rig.hips, ...rig.spin
  * Tilts the whole body over its support: the hips turn about a pivot on the ground between the feet, by a roll from
  * lateral acceleration and a pitch from forward acceleration, and the spine takes back `counter` of the roll. The
  * acceleration is his own feet's: the push this tick (AnimDrive.root.push) against the velocity he had last tick, so
- * a collision's jolt is not read as a lean. The feet layer runs later and re-plants the soles. `model` must be
- * current for `pose`; on return only the hips and the lean's spine joints are.
+ * a collision's jolt is not read as a lean. The feet layer runs later: it re-plants the soles' x and z, and does not
+ * let the lean sink a planted foot. `model` must be current for `pose`; on return only the hips and the lean's spine
+ * joints are.
  */
 export function applyLean(s: LeanState, rig: Rig, d: AnimDrive, model: ModelPose, pose: Pose, t: LeanTuning, dt: Seconds, out: { -readonly [K in keyof LeanSample]: LeanSample[K] }): void {
   if (!s.primed) { s.lastVel[0] = d.root.vel[0]; s.lastVel[1] = d.root.vel[2]; s.primed = true; }
