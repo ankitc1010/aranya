@@ -1,0 +1,1331 @@
+{
+ "archer": {
+  "model": "rk_archer",
+  "attacks": [
+   {
+    "tag": "archer.aimedShot",
+    "describe": "upper body over any legs: raise, draw to the chin and loose one straight arrow; the arrowhead glints at full draw",
+    "track": "upper",
+    "phases": {
+     "windup": 0.7,
+     "active": 0.05,
+     "recover": 0.45
+    },
+    "telegraph": {
+     "cue": "glint",
+     "lead": 0.6
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "from the K_GUARD carry: the bow arm comes up; the upper body turns side-on as in lau.poses.archer(0), cher yaw toward the target"
+     },
+     {
+      "phase": "windup",
+      "u": 0.6,
+      "at": 0.42,
+      "pose": "lau.poses.archer(1): full draw, string hand (rh) at the chin, bow arm (lh) straight out at about y 12, hedr yaw 74 sighting along the arrow"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.7,
+      "pose": "the loose: the string hand snaps back past the ear (rh x +1 further back), the bow arm steady"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.2,
+      "pose": "bow lowered back to the K_GUARD carry"
+     }
+    ]
+   },
+   {
+    "tag": "archer.volley",
+    "describe": "plants his feet, nocks three arrows and looses them high so they fall around the hero, behind his cover",
+    "track": "body",
+    "phases": {
+     "windup": 1.1,
+     "active": 0.05,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "groundRing",
+     "lead": 1
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.3,
+      "at": 0.33,
+      "pose": "nocking three: the string hand at the quiver over the right shoulder, rh (-1.5, 14, -1.5); feet set wide, lf (2, .75, 1), rf (-2, .75, -.5)"
+     },
+     {
+      "phase": "windup",
+      "u": 0.9,
+      "at": 0.99,
+      "pose": "lau.poses.archer(1) tilted up 45 degrees: cher pitch back -35, hedr pitch up -40, the bow arm raised, lh at about (5, 15.5, 1)"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 1.1,
+      "pose": "the loose upward, the string hand snapping back"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.85,
+      "pose": "lowers the bow, back to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "archer.fireArrow",
+    "describe": "upper body over any legs: chants over the arrowhead until it burns, then draws and looses it ahead of where the hero is running",
+    "track": "upper",
+    "phases": {
+     "windup": 0.8,
+     "active": 0.05,
+     "recover": 0.5
+    },
+    "telegraph": {
+     "cue": "chant",
+     "lead": 0.6
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "the nocked arrow held low, its head raised to the mouth: rh (-0.5, 13.2, 2.5), the bow hand at the chest, hedr pitch down 15, chanting"
+     },
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.56,
+      "pose": "lau.poses.archer(1), full draw, the burning head at the bow"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.8,
+      "pose": "the loose"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.35,
+      "pose": "bow lowered to the carry"
+     }
+    ]
+   },
+   {
+    "tag": "archer.pinShot",
+    "describe": "drops to one knee and over-draws a heavy arrow that punches through cover; he holds dead still with his head exposed for the whole draw",
+    "track": "body",
+    "phases": {
+     "windup": 1.3,
+     "active": 0.05,
+     "recover": 0.8
+    },
+    "telegraph": {
+     "cue": "redFlash",
+     "lead": 1.2
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.3,
+      "at": 0.39,
+      "pose": "down on the right knee: rf (-1.2, .75, -2.5) with the knee on the ground, pel y 5.0; the bow held upright in front"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 1.04,
+      "pose": "kneeling lau.poses.archer(1) over-drawn: rh 1.6 units past the chin toward the back, hedr dead still along the arrow, cher yaw toward the target"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 1.3,
+      "pose": "the loose: the bow arm kicks up 10 degrees"
+     },
+     {
+      "phase": "recover",
+      "u": 0.6,
+      "at": 1.83,
+      "pose": "rises from the knee to stand"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 2.15,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "archer.kick",
+    "describe": "a front push-kick that shoves a hero who got close, then a step back to make room for the bow",
+    "track": "body",
+    "phases": {
+     "windup": 0.35,
+     "active": 0.12,
+     "recover": 0.4
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.3
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.28,
+      "pose": "right knee chambered high in front: rf (-0.8, 6.5, 1.5); the bow swung back out of the way, lh (3.5, 11, -1.5); cher pitch back -12"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.41,
+      "pose": "the kick: right foot driven forward at belly height, rf (-0.8, 6, 6), rft pitch up; pelr pitch back -20"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.87,
+      "pose": "the foot set down behind him, stepping back into K_GUARD"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "archer.flinch",
+    "describe": "upper body only: chest and head snap away from the blow; the bow arm jerks",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.16
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "archer.stagger",
+    "describe": "directional stagger, a quick step back toward K_FALL by a third",
+    "fallback": "flinch",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.22
+     },
+     {
+      "name": "recover",
+      "dur": 0.4
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "archer.knockdown",
+    "describe": "falls away from the blow through K_FALL into K_DOWN and scrambles up",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.8
+     },
+     {
+      "name": "rise",
+      "dur": 0.6
+     }
+    ]
+   },
+   "launch": {
+    "tag": "archer.launch",
+    "describe": "thrown off his feet in K_FALL, lands in K_DOWN, scrambles up",
+    "fallback": "knockdown",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.8
+     },
+     {
+      "name": "rise",
+      "dur": 0.6
+     }
+    ]
+   },
+   "grab": {
+    "tag": "archer.grabbed",
+    "describe": "seized: twists free",
+    "fallback": "stagger",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.5
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "archer.death",
+   "describe": "clutches the chest, the bow drops, falls back into K_DOWN",
+   "fallback": "knockdown",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 1.2
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  }
+ },
+ "brute": {
+  "model": "rk_brute",
+  "attacks": [
+   {
+    "tag": "brute.slam",
+    "describe": "overhead two-handed club slam, long windup with the club behind the head, a slow heave out of it",
+    "track": "body",
+    "phases": {
+     "windup": 0.85,
+     "active": 0.1,
+     "recover": 0.9
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.8
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD; the club hand starts to rise and the left hand comes across to join it"
+     },
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.595,
+      "pose": "club raised two-handed behind the head: lh and rh together at about (0, 14.5, -1.5), grip; cher pitched back 18, pelr pitch -8, weight on the back (right) foot, left foot a step forward at lf z 1.8"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.85,
+      "pose": "impact: pel drops to y 6.2, pelr pitch +30, cher pitch +35; both wrists low in front at about (0, 2.2, 4.2), so the club head strikes the ground 1.8 m ahead; hedr pitch down 10 at the impact"
+     },
+     {
+      "phase": "recover",
+      "u": 0.4,
+      "at": 1.31,
+      "pose": "club still on the ground, shoulders heaving: the same low pose, pel up to y 6.8, the punish window"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.85,
+      "pose": "back to K_GUARD, the club hauled up to the right hip"
+     }
+    ]
+   },
+   {
+    "tag": "brute.sweep",
+    "describe": "low crouching club sweep at ankle height, a full half turn from his right to his left",
+    "track": "body",
+    "phases": {
+     "windup": 0.5,
+     "active": 0.2,
+     "recover": 0.6
+    },
+    "telegraph": {
+     "cue": "crouch",
+     "lead": 0.45
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.4,
+      "pose": "deep crouch: pel y 5.2, pelr yaw -60 (wound to his right), pitch +20; rh low behind the right hip at about (-3.5, 3, -2), the club trailing on the ground; lh open and flat on the left knee"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.6,
+      "pose": "club at ankle height straight ahead: rh at about (-0.5, 2.4, 4.5), arm out straight; pelr yaw +20, still crouched at pel y 5.4"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 0.7,
+      "pose": "swept through to his left: pelr yaw +90, rh at about (4, 2.6, 1.5); the left foot pivots (lft yaw +40)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.3,
+      "pose": "rises from the crouch back to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "brute.charge",
+    "describe": "roar then a straight shoulder charge, head down, cannot turn once running",
+    "track": "body",
+    "phases": {
+     "windup": 0.75,
+     "active": 0.9,
+     "recover": 0.8
+    },
+    "telegraph": {
+     "cue": "roar",
+     "lead": 0.7
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 10,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.5,
+      "at": 0.375,
+      "pose": "the roar: cher pitch back -20, hedr pitch up -25 with the face roaring; arms flung wide at shoulder height, lh (4.5, 12, 0) fist, rh (-4.5, 12, 0) with the club"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.75,
+      "pose": "head down into the charge: cher pitch +35, hedr pitch -10, pelr yaw +25 so the left shoulder leads; club tucked to the chest at rh (-1.5, 10, 2); legs at K_RUN sprint stride"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 1.65,
+      "pose": "the same charging pose mid-stride: a K_RUN cycle with the trunk held at cher pitch +35"
+     },
+     {
+      "phase": "recover",
+      "u": 0.3,
+      "at": 1.89,
+      "pose": "braking: pelr pitch back -10, feet planted wide (lf z 1.5, rf z -1.2), arms out for balance"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 2.45,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "brute.grab",
+    "describe": "one-handed throat grab with the free left hand, lift and throw; the reaching hand is open and glowing in the windup",
+    "track": "body",
+    "phases": {
+     "windup": 0.55,
+     "active": 0.15,
+     "recover": 1
+    },
+    "telegraph": {
+     "cue": "redFlash",
+     "lead": 0.5
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.44,
+      "pose": "the left hand drawn back open as a claw at about (2.2, 10.5, -1), lhand claw; cher yaw -20 (left shoulder back); the club held aside low in the right hand"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.625,
+      "pose": "the left arm shot out at throat height: lh (0.5, 12.5, 6.5) claw; a step in on the left foot (lf z 3); cher pitch +15"
+     },
+     {
+      "phase": "recover",
+      "u": 0.3,
+      "at": 1,
+      "pose": "lifts: lh rises to about (0.5, 14.5, 5), the hero held off the ground; cher pitch back -10"
+     },
+     {
+      "phase": "recover",
+      "u": 0.7,
+      "at": 1.4,
+      "pose": "throws: the left arm sweeps across to his right, lh (-4, 11, 3), and opens"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.7,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "brute.stamp",
+    "describe": "raises one knee high and stamps: a shockwave ring that leaves the ground at his feet safe",
+    "track": "body",
+    "phases": {
+     "windup": 0.6,
+     "active": 0.12,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "stamp",
+     "lead": 0.55
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.7,
+      "at": 0.42,
+      "pose": "right knee raised high: rf (-1.2, 5.5, 1), rkn forward; arms out wide for balance, lh (5, 11.5, 0.5), rh (-5, 11, 0.5); cher pitch back -10; pel up to y 8.1"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.6,
+      "pose": "the right foot slammed flat: rf (-1.2, 0.75, 0.8); pel drops to y 6.8, cher pitch +20, both arms swung down"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.42,
+      "pose": "settles back into K_GUARD"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "brute.flinch",
+    "describe": "upper body only: chest and head snap a few degrees away from the blow and spring back",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.18
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "brute.stagger",
+    "describe": "directional stagger: a heavy step back from the blow toward K_FALL by a third, then back to K_GUARD",
+    "fallback": "flinch",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.25
+     },
+     {
+      "name": "recover",
+      "dur": 0.5
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "brute.knockdown",
+    "describe": "falls heavily away from the blow through K_FALL onto his back (K_DOWN), lies there, and rises",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.6
+     },
+     {
+      "name": "ground",
+      "dur": 1
+     },
+     {
+      "name": "rise",
+      "dur": 0.8
+     }
+    ]
+   },
+   "launch": {
+    "tag": "brute.launch",
+    "describe": "thrown back off his feet, airborne in K_FALL, lands in K_DOWN, rises",
+    "fallback": "knockdown",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 1
+     },
+     {
+      "name": "rise",
+      "dur": 0.8
+     }
+    ]
+   },
+   "grab": {
+    "tag": "brute.grabbed",
+    "describe": "seized: braces, then shoves free with both arms",
+    "fallback": "stagger",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.6
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "brute.death",
+   "describe": "drops to the knees and falls forward onto his face",
+   "fallback": "knockdown",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 1.4
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  }
+ },
+ "spear": {
+  "model": "rk_spear",
+  "attacks": [
+   {
+    "tag": "spear.thrust",
+    "describe": "the film's own K_STAB: drawn back, thrust straight home at chest height, recovered; the spearhead glints as it draws back",
+    "track": "body",
+    "phases": {
+     "windup": 0.4,
+     "active": 0.12,
+     "recover": 0.45
+    },
+    "telegraph": {
+     "cue": "glint",
+     "lead": 0.35
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.32,
+      "pose": "K_STAB at 0, drawn back: rh (-2.4, 10.8, -1.6), pelr yaw -24, hedr yaw 36 onto the target"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.46,
+      "pose": "K_STAB at .5, thrust home: rh (-0.7, 10.6, 5.4), pel z 1.1 forward"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.97,
+      "pose": "K_STAB at 1, recovered"
+     }
+    ]
+   },
+   {
+    "tag": "spear.lunge",
+    "describe": "coils low behind the shield, then a long running lunge that carries the spear point five metres",
+    "track": "body",
+    "phases": {
+     "windup": 0.55,
+     "active": 0.3,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "crouch",
+     "lead": 0.5
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 5,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.44,
+      "pose": "coiled low: pel y 5.6, pelr pitch +25; the spear held low along the right thigh pointing forward, rh (-2.2, 6.5, 0); the shield up in front, lh (1.2, 10.5, 3)"
+     },
+     {
+      "phase": "active",
+      "u": 0.3,
+      "at": 0.64,
+      "pose": "the long step: the left leg reaching far forward, lf z 5; the spear arm fully out at the waist, rh (-0.8, 8, 6.5); pelr pitch +30"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 0.85,
+      "pose": "landed in a deep lunge, the left knee bent over the foot, the spear still extended"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.55,
+      "pose": "draws back up into K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "spear.sweep",
+    "describe": "swings the spear back over the right shoulder and sweeps it round 270 degrees at the full length of the shaft; close to him the shaft passes overhead",
+    "track": "body",
+    "phases": {
+     "windup": 0.55,
+     "active": 0.25,
+     "recover": 0.6
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.5
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.44,
+      "pose": "the spear held by the butt and swung back over the right shoulder: rh (-3, 12, -2), the shield arm bracing the shaft at lh (-1.5, 11.5, -1); pelr yaw -70, cher yaw -30"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.675,
+      "pose": "the spear horizontal across his front at the waist, both arms out to the left: rh (2.5, 9, 3); pelr yaw +40"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 0.8,
+      "pose": "wound through behind him on the left: pelr yaw +130"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.4,
+      "pose": "unwinds back into K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "spear.throw",
+    "describe": "roars and hurls a javelin overhand; the spear in his hand is part of his figure, so the thrown one reads as a second spear from his back",
+    "track": "body",
+    "phases": {
+     "windup": 0.75,
+     "active": 0.05,
+     "recover": 0.9
+    },
+    "telegraph": {
+     "cue": "roar",
+     "lead": 0.7
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.5,
+      "at": 0.375,
+      "pose": "the roar: the spear raised over the right shoulder in a javelin grip, rh (-3, 13.5, -3); the shield arm pointing at the target, lh (2, 12, 4); weight on the back foot, pelr yaw -45"
+     },
+     {
+      "phase": "active",
+      "u": 0,
+      "at": 0.75,
+      "pose": "the release: the right arm whips over the top, rh (-1, 12.5, 4); pelr yaw +20, a step onto the front foot"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.7,
+      "pose": "back to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "spear.vaultStrike",
+    "describe": "plants the spear butt with a thud, pole-vaults over whatever is between them and lands spear-first where the hero stood",
+    "track": "body",
+    "phases": {
+     "windup": 0.65,
+     "active": 0.55,
+     "recover": 0.8
+    },
+    "telegraph": {
+     "cue": "stamp",
+     "lead": 0.6
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 4,
+     "dir": "target",
+     "air": 0.4
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.6,
+      "at": 0.39,
+      "pose": "two running steps and the butt planted on the ground a metre ahead: rh (-1, 8, 2.5), the shaft angled forward; crouched to spring, pel y 6.2"
+     },
+     {
+      "phase": "active",
+      "u": 0.3,
+      "at": 0.815,
+      "pose": "airborne on the shaft: pel y 13, hips high above the hands; legs tucked, lf (0.7, 9, 1), rf (-0.7, 9, 0)"
+     },
+     {
+      "phase": "active",
+      "u": 0.7,
+      "at": 1.035,
+      "pose": "coming down feet first, the spear lifted point-down overhead in both hands, rh (-0.5, 15, 1)"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 1.2,
+      "pose": "landed crouched (pel y 6) with the spear driven into the ground"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 2,
+      "pose": "wrenches it free and rises into K_GUARD"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "spear.flinch",
+    "describe": "upper body only: chest and head snap away from the blow behind the shield",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.17
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "spear.stagger",
+    "describe": "directional stagger, a step back toward K_FALL by a third, the shield thrown wide",
+    "fallback": "flinch",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.24
+     },
+     {
+      "name": "recover",
+      "dur": 0.45
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "spear.knockdown",
+    "describe": "falls away from the blow through K_FALL into K_DOWN and rises on the spear",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.55
+     },
+     {
+      "name": "ground",
+      "dur": 0.9
+     },
+     {
+      "name": "rise",
+      "dur": 0.7
+     }
+    ]
+   },
+   "launch": {
+    "tag": "spear.launch",
+    "describe": "thrown off his feet in K_FALL, lands in K_DOWN, rises on the spear",
+    "fallback": "knockdown",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.9
+     },
+     {
+      "name": "rise",
+      "dur": 0.7
+     }
+    ]
+   },
+   "grab": {
+    "tag": "spear.grabbed",
+    "describe": "seized: shoves free with the shield",
+    "fallback": "stagger",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.55
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "spear.death",
+   "describe": "sags onto the spear, then topples sideways into K_DOWN",
+   "fallback": "knockdown",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 1.3
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  }
+ },
+ "sword": {
+  "model": "rk_sword",
+  "attacks": [
+   {
+    "tag": "sword.slash",
+    "describe": "R_SWORD's blow as a forehand then a backhand: two quick cuts at the waist, right to left and back",
+    "track": "body",
+    "phases": {
+     "windup": 0.35,
+     "active": 0.3,
+     "recover": 0.4
+    },
+    "telegraph": {
+     "cue": "windBack",
+     "lead": 0.3
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.9,
+      "at": 0.315,
+      "pose": "R_SWORD at 0 (cast.sword_blow): wound up over the right shoulder"
+     },
+     {
+      "phase": "active",
+      "u": 0.2,
+      "at": 0.41,
+      "pose": "R_SWORD at .45, the forehand blow from his right to his left"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.5,
+      "pose": "the blade out at his far left, rh at about (3.5, 10, 2), the wrist turned over for the return"
+     },
+     {
+      "phase": "active",
+      "u": 0.8,
+      "at": 0.59,
+      "pose": "the backhand: the blade sweeping back left to right at the waist, rh (-3, 9.5, 3)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.05,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "sword.stab",
+    "describe": "a lunging point-first stab behind the shield; the point glints as he sets it",
+    "track": "body",
+    "phases": {
+     "windup": 0.45,
+     "active": 0.2,
+     "recover": 0.5
+    },
+    "telegraph": {
+     "cue": "glint",
+     "lead": 0.4
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 2.6,
+     "dir": "target"
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.36,
+      "pose": "the sword drawn back to the right hip, point forward, rh (-2.2, 8.5, -1); the shield forward, lh (1.5, 11, 3.5); a slight crouch, pel y 7.1"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.55,
+      "pose": "the lunging step, the sword arm straight out at the chest, rh (-0.8, 10.5, 6); the left foot far forward, lf z 3.5"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.15,
+      "pose": "back to K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "sword.spin",
+    "describe": "roars, winds tight and spins twice with the sword arm straight out: a whirling circle that lasts longer than a roll",
+    "track": "body",
+    "phases": {
+     "windup": 0.55,
+     "active": 0.6,
+     "recover": 0.6
+    },
+    "telegraph": {
+     "cue": "roar",
+     "lead": 0.5
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.44,
+      "pose": "the roar, wound tight: pelr yaw -100, the sword arm across the chest to his left, rh (2.5, 10, 1); the shield tucked to the chest"
+     },
+     {
+      "phase": "active",
+      "u": 0.25,
+      "at": 0.7,
+      "pose": "spinning: the sword arm straight out at shoulder height, rh (-5.5, 11, 0); the whole body yaw advancing"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 1.15,
+      "pose": "two full turns done (720 degrees of yaw over the active phase), the same arm-out pose"
+     },
+     {
+      "phase": "recover",
+      "u": 0.3,
+      "at": 1.33,
+      "pose": "dizzy: pelr roll 8, a stumbling step"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.75,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "sword.cleave",
+    "describe": "chants with the sword raised two-handed overhead, open and off balance, then chops straight down",
+    "track": "body",
+    "phases": {
+     "windup": 0.8,
+     "active": 0.1,
+     "recover": 0.8
+    },
+    "telegraph": {
+     "cue": "chant",
+     "lead": 0.7
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.3,
+      "at": 0.24,
+      "pose": "the sword raised straight overhead in both hands, rh and lh together at (0, 15, 0), the shield hanging from the left forearm; cher pitch back -20, hedr up, chanting"
+     },
+     {
+      "phase": "windup",
+      "u": 0.9,
+      "at": 0.72,
+      "pose": "arched further back, the sword behind the head, rh (0, 14.5, -2)"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.85,
+      "pose": "the chop: the arms down in front at (0, 4, 4); cher pitch +40, pel y 6.5"
+     },
+     {
+      "phase": "recover",
+      "u": 0.4,
+      "at": 1.22,
+      "pose": "the blade stuck in the ground, heaving"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.7,
+      "pose": "K_GUARD"
+     }
+    ]
+   },
+   {
+    "tag": "sword.leap",
+    "describe": "crouches, then a high leap over cover that lands sword-first; in the air he is open to a headshot",
+    "track": "body",
+    "phases": {
+     "windup": 0.55,
+     "active": 0.6,
+     "recover": 0.7
+    },
+    "telegraph": {
+     "cue": "redFlash",
+     "lead": 0.5
+    },
+    "drive": {
+     "kind": "lunge",
+     "distance": 6,
+     "dir": "target",
+     "air": 0.45
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "K_GUARD"
+     },
+     {
+      "phase": "windup",
+      "u": 0.8,
+      "at": 0.44,
+      "pose": "crouched to spring, pel y 5.8; the sword held back low"
+     },
+     {
+      "phase": "active",
+      "u": 0.3,
+      "at": 0.73,
+      "pose": "airborne at the top of a high arc: pel y 13, knees tucked; the sword raised overhead in both hands"
+     },
+     {
+      "phase": "active",
+      "u": 0.8,
+      "at": 1.03,
+      "pose": "plunging, the sword point down beneath him"
+     },
+     {
+      "phase": "active",
+      "u": 1,
+      "at": 1.15,
+      "pose": "landed crouched, the sword driven into the ground"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 1.85,
+      "pose": "rises into K_GUARD"
+     }
+    ]
+   }
+  ],
+  "reactions": {
+   "flinch": {
+    "tag": "sword.flinch",
+    "describe": "upper body only: chest and head snap away from the blow behind the shield",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.16
+     }
+    ]
+   },
+   "stagger": {
+    "tag": "sword.stagger",
+    "describe": "directional stagger, a step back toward K_FALL by a third",
+    "fallback": "flinch",
+    "phases": [
+     {
+      "name": "hit",
+      "dur": 0.22
+     },
+     {
+      "name": "recover",
+      "dur": 0.4
+     }
+    ]
+   },
+   "knockdown": {
+    "tag": "sword.knockdown",
+    "describe": "falls away from the blow through K_FALL into K_DOWN and kips up",
+    "fallback": "procedural",
+    "phases": [
+     {
+      "name": "fall",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.8
+     },
+     {
+      "name": "rise",
+      "dur": 0.6
+     }
+    ]
+   },
+   "launch": {
+    "tag": "sword.launch",
+    "describe": "thrown off his feet in K_FALL, lands in K_DOWN, kips up",
+    "fallback": "knockdown",
+    "phases": [
+     {
+      "name": "air",
+      "dur": 0.5
+     },
+     {
+      "name": "ground",
+      "dur": 0.8
+     },
+     {
+      "name": "rise",
+      "dur": 0.6
+     }
+    ]
+   },
+   "grab": {
+    "tag": "sword.grabbed",
+    "describe": "seized: twists free",
+    "fallback": "stagger",
+    "phases": [
+     {
+      "name": "held",
+      "dur": 0.5
+     }
+    ]
+   }
+  },
+  "death": {
+   "tag": "sword.death",
+   "describe": "drops the sword, falls to one knee, then forward into K_DOWN",
+   "fallback": "knockdown",
+   "phases": [
+    {
+     "name": "fall",
+     "dur": 1.2
+    },
+    {
+     "name": "dead",
+     "dur": 0
+    }
+   ]
+  }
+ }
+}
