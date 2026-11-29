@@ -217,13 +217,25 @@ function assignRoles(s: SquadState, i: DirectIn, heroCover: CoverId | null, sinc
   for (const m of free().filter((m) => m.ranged).sort(byHero)) {
     const had = s.roles.get(m.id)?.goal?.cover ?? null;
     const keep = had !== null && !claimed.has(had) && i.cover.protects(had, hero3) ? had : null;
-    const spot = keep !== null ? i.cover.points.find((p) => p.id === keep)! : i.cover.best(m.pos, HOLD_RADIUS, hero3, claimed);
+    const spot = keep !== null ? i.cover.points.find((p) => p.id === keep)! : shootable(i.cover, m.pos, hero3, claimed);
     if (spot) claimed.add(spot.id);
     set(m, 'hold', spot ? { at: ground(spot.at), cover: spot.id } : null);
   }
   for (const m of free()) set(m, 'free');
   if (sighting) for (const [who, o] of roles) if (o.goal === null && !knows(i.squad.find((m) => m.id === who)!)) roles.set(who, { ...o, goal: { at: sighting, cover: null } });
   return { roles, flanks: goals };
+}
+
+/** The nearest free cover within HOLD_RADIUS that protects against the hero and can be shot from: low cover to rise over, or a stand to peek round. */
+function shootable(map: CoverMap, from: Vec2, hero: Vec3, claimed: ReadonlySet<CoverId>): CoverPoint | null {
+  let best: CoverPoint | null = null, bestD = HOLD_RADIUS;
+  for (const p of map.points) {
+    const d = dist(ground(p.at), from);
+    if (d > bestD || claimed.has(p.id) || (p.height === 'high' && p.edges.length === 0) || !map.protects(p.id, hero)) continue;
+    best = p;
+    bestD = d;
+  }
+  return best;
 }
 
 function freshest(i: DirectIn): Vec2 | null {
