@@ -219,7 +219,7 @@
    "frames": 31,
    "face": "neutral",
    "events": {
-    "hit": 0.6
+    "hit": 0.3
    },
    "translatedBones": [
     "hips",
@@ -381,23 +381,31 @@
     "L": {
      "intervals": [
       [
-       0.5,
-       0.6
+       0.55,
+       0.5833
       ]
      ]
     },
     "R": {
      "intervals": [
       [
-       0.0,
-       0.6
+       0.0667,
+       0.2
+      ],
+      [
+       0.2833,
+       0.3
+      ],
+      [
+       0.5667,
+       0.5833
       ]
      ]
     }
    },
    "rootSpeed": -0.8926,
    "stride": null,
-   "maxPlantedSlideCm": 45.99
+   "maxPlantedSlideCm": 1.47
   }
  },
  "material": {
