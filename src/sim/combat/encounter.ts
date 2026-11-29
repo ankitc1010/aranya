@@ -1,30 +1,16 @@
-import type { Radians, Seconds, Vec2, Vec3 } from '../math';
+import type { Radians, Seconds, Vec2 } from '../math';
 import type { ActorId, ActorSpec } from './actor';
 import type { Role } from './squad';
 import type { CategoryDef } from './foe';
 
 /**
- * What a stage adds for combat: its blocks (walls and ruins, as boxes), its cover and vaultables, its waves and its
- * checkpoints. A stage file holds one `encounter` beside its scatter and mechanics (StageDef.encounter); the encounter
- * system is the only writer of the roster, and it spawns each wave's demons when the wave's trigger holds.
+ * What a stage adds for demons: its waves and its checkpoints. The combat geometry (blocks, cover, vaults) is the
+ * stage's `arena` (arena.ts), which P1 owns. A stage file holds one `encounter` beside its scatter and mechanics
+ * (StageDef.encounter); the encounter system is the only writer of the roster, and it spawns each wave's demons when the wave's trigger holds.
  *
  * Categories are named by importing their file, as a stage names its hero, so the imports are the list of what the
  * encounter uses and a typo fails tsc.
  */
-
-/** A solid box: a ruined wall, a fallen log, a boulder's core. Physics collides it; cover and vaults can sit on it. */
-export interface Box {
-  readonly at: Vec3;
-  readonly size: Vec3;
-  readonly yaw: Radians;
-  readonly art: 'wall' | 'ruin' | 'log' | 'boulder';
-}
-
-/** A run of cover along an edge of a box, or round a prop. `every` spaces the points along it. */
-export type CoverSpec =
-  | { readonly kind: 'edge'; readonly from: Vec2; readonly to: Vec2; readonly height: 'low' | 'high'; readonly every: number; readonly vaultable: boolean }
-  /** Solid scatter props of these kinds become cover: a tree is high cover with two edges, a rock low cover. */
-  | { readonly kind: 'props'; readonly kinds: readonly ('tree' | 'rock')[] };
 
 export interface SpawnSpec {
   readonly category: CategoryDef<string>;
@@ -56,8 +42,6 @@ export interface CheckpointDef {
 }
 
 export interface EncounterDef {
-  readonly blocks: readonly Box[];
-  readonly cover: readonly CoverSpec[];
   readonly waves: readonly [WaveDef, ...WaveDef[]];
   readonly checkpoints: readonly CheckpointDef[];
 }

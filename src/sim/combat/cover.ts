@@ -1,11 +1,11 @@
 import type { Radians, Vec2, Vec3 } from '../math';
 import type { ActorId, Body } from './actor';
-import type { CoverSpec } from './encounter';
+import type { CoverSpec } from './arena';
 
 /**
  * Owner: P1. Flanking, which reads this map, is F1's (`flankPoints` in squad.ts).
  *
- * Cover points, one map for the hero and the demons alike. Built once at load from the encounter's cover specs and
+ * Cover points, one map for the hero and the demons alike. Built once at load from the arena's cover specs and
  * from solid props that are tall enough (a tree trunk is high cover with two edges). A point is a place to stand
  * with its back to an obstacle: Ram presses against it, a demon archer crouches behind it.
  *

@@ -6,6 +6,7 @@ import type { ActorId, ActorSpec, Body, Faction, Intent, Orders, Percept, Vitals
 import type { ActOut, ActState, Incoming } from './moves';
 import type { ControlSettings } from './controls';
 import type { CoverMap } from './cover';
+import type { ArenaDef } from './arena';
 import type { EncounterDef, EncounterState } from './encounter';
 import type { Hit, Projectile } from './resolve';
 import type { FocusState } from './time';
@@ -117,6 +118,7 @@ export interface World {
 export interface WorldSetup {
   readonly hero: ActorSpec;
   readonly spawn: { readonly at: Vec3; readonly yaw: Radians };
+  readonly arena: ArenaDef | null;
   readonly encounter: EncounterDef | null;
   readonly settings: ControlSettings;
 }

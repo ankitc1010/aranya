@@ -1,6 +1,7 @@
 import type { Radians, Vec2, Vec3 } from './math';
 import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
+import type { ArenaDef } from './combat/arena';
 import type { EncounterDef } from './combat/encounter';
 
 /**
@@ -19,7 +20,9 @@ export interface StageDef<C extends string = string> {
   readonly spawn: { readonly at: Vec2; readonly yaw: Radians };
   readonly scatter: readonly Scatter[];
   readonly mechanics: readonly MechanicSpec[];
-  /** Combat: blocks, cover, vaultables, waves and checkpoints (combat/encounter.ts). A stage without one has no demons. */
+  /** Combat geometry: blocks, cover and vaults (combat/arena.ts). A stage with an arena and no encounter is a gym. */
+  readonly arena?: ArenaDef;
+  /** Demons: waves and checkpoints (combat/encounter.ts). A stage without one has no demons. */
   readonly encounter?: EncounterDef;
 }
 
