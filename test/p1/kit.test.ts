@@ -132,7 +132,8 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   });
 
   it('the kill cam rides the arrow that kills the last target, then gives the view back', async () => {
-    const one = defineStage({ ...without(gymStage, () => false), mechanics: [trainingTarget({ at: [0, 16], health: 30 })] });
+    // 20 health: any arrow kills, limb (24), body (34) or head, so the test is the kill cam's, not the aim's.
+    const one = defineStage({ ...without(gymStage, () => false), mechanics: [trainingTarget({ at: [0, 16], health: 20 })] });
     const p = await play(one);
     p.latch.press('touch', 'aim');
     p.run(60);
@@ -174,5 +175,85 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     const back = p.frames.findIndex((f, i) => i > died && heroOf(f).move === 'loco');
     expect(p.frames[back]!.hud.health).toBe(100);
     expect(Math.hypot(heroOf(p.frames[back]!).pos[0], heroOf(p.frames[back]!).pos[2])).toBeLessThan(0.1);
+  });
+
+  it('the HUD labels follow context and Dodge shows its cooldown', async () => {
+    const p = await play(without(gymStage, (i) => i === 0));
+    p.run(10);
+    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' });
+    p.latch.press('touch', 'aim');
+    p.run(30);
+    expect(p.body().hud.label.fire).toBe('fire');
+    expect(p.body().hud.label.dodge).toBe('dive');
+    expect(p.body().hud.reticle.aiming).toBe(true);
+    p.latch.release('touch', 'aim');
+    p.stick([0, 1], 'held');
+    p.run(30);
+    expect(p.body().hud.label.dodge).toBe('slide');
+    expect(p.body().hud.label.crouch).toBe('slide');
+    p.stick([0, 1]);
+    for (let i = 0; i < 180 && p.hero().pos[2] < 6.6; i += 1) p.run(1);
+    p.stick([0, 0]);
+    p.run(10);
+    expect(p.body().hud.label.jump).toBe('vault');
+    p.stick([0, 0]);
+    p.tap('crouch');
+    p.run(10);
+    expect(p.body().hud.label.crouch).toBe('stand');
+    p.stick([-1, 0]);
+    p.tap('dodge');
+    p.run(40);
+    expect(p.frames.slice(-40).some((f) => (f.hud.ready.dodge ?? 1) < 1)).toBe(true);
+    expect(p.body().hud.ready.dodge).toBe(1);
+  });
+
+  it('in Divya Drishti the world and his body advance 0.3 s a real second, his bow 0.6 s, the camera a full second', async () => {
+    const p = await play(without(gymStage, () => false));
+    p.tap('focus');
+    p.run(30);
+    p.latch.press('touch', 'aim');
+    p.run(1);
+    const before = p.frames.at(-1)!;
+    p.stick([1, 0]);
+    p.run(60);
+    const after = p.frames.at(-1)!;
+    expect(after.focus.scale).toBeCloseTo(0.3, 6);
+    // A real second at 0.3 is 18 ticks of his own time: the same strafe at full speed for 18 ticks goes as far.
+    const moved = Math.hypot(heroOf(after).pos[0] - heroOf(before).pos[0], heroOf(after).pos[2] - heroOf(before).pos[2]);
+    const ref = await play(without(gymStage, () => false));
+    ref.latch.press('touch', 'aim');
+    ref.run(31);
+    const r0 = ref.hero().pos;
+    ref.stick([1, 0]);
+    ref.run(18);
+    const r1 = ref.hero().pos;
+    expect(moved).toBeCloseTo(Math.hypot(r1[0] - r0[0], r1[2] - r0[2]), 1);
+    // The draw's raise and pull take 0.46 s of his upper track's time: 0.77 s of real time at 0.6.
+    const drawn = p.frames.findIndex((f, i) => i > p.frames.length - 61 && heroOf(f).upper === 'draw');
+    expect(drawn).toBeGreaterThan(0);
+    p.game.probe.reset();
+    p.latch.drag(0.1, 0);
+    p.run(1);
+    const turned = p.frames.at(-1)!.camera;
+    p.run(1);
+    // The camera answers the drag on its tick, at full speed: a tenth of a screen turns 7 degrees aimed.
+    const yaw = (c: typeof turned) => Math.atan2(c.target[0] - c.eye[0], c.target[2] - c.eye[2]);
+    expect(Math.abs(yaw(turned) - yaw(after.camera))).toBeCloseTo((7 * Math.PI) / 180, 2);
+  });
+
+  it('gives the same frames for the same inputs with slow motion on', async () => {
+    const script = async () => {
+      const p = await play(without(gymStage, (i) => i < 2));
+      p.tap('focus');
+      p.run(20);
+      p.latch.press('touch', 'aim');
+      p.stick([0.6, 0.6]);
+      p.run(60, (i) => {
+        if (i === 30) p.tap('fire');
+        if (i === 45) p.tap('dodge');
+      });
+      return JSON.stringify(p.frames.map((f) => ({ ...f, props: [...f.props] })));
+    };
+    expect(await script()).toBe(await script());
   });
 });

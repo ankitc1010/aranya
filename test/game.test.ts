@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 
 /** A stand-in body: it records what the game drives it with, holds the rig's rest pose, and numbers each tick in a scale the bones ignore. */
-const body = vi.hoisted(() => ({ drives: [] as import('../src/sim/anim/animator').AnimDrive[] }));
+const body = vi.hoisted(() => ({ drives: [] as import('../src/sim/anim/motion').PoseDrive[] }));
 vi.mock('../src/sim/anim/animator', async () => {
   const { createPose } = await import('../src/sim/pose');
   return {
+    clipSource: () => ({}),
     createAnimator: (ch: import('../src/sim/character').Character) => {
       const pose = createPose(ch.rig.names.length);
       pose.pos.set(ch.rig.rest.pos);
@@ -15,10 +16,10 @@ vi.mock('../src/sim/anim/animator', async () => {
       return {
         pose,
         sample,
-        step(d: import('../src/sim/anim/animator').AnimDrive) {
+        step(d: import('../src/sim/anim/motion').PoseDrive) {
           body.drives.push(d);
           pose.scl[0] = ++steps;
-          sample.face = d.act?.clip.face ?? 'neutral';
+          sample.face = d.motion.body.kind === 'move' ? d.motion.body.tag : 'neutral';
         },
       };
     },
@@ -169,20 +170,22 @@ describe('the game', () => {
     expect(body.drives.at(-1)!.look).toBeNull();
   });
 
-  it('shows on each frame the expression the body reports: the dash clip’s while he dashes', async () => {
+  it('shows on each frame the expression the body reports, on the tick the body reports it', async () => {
     const frames = play(await createGame(stage([]), RAM, []), 30, (t) => ({ pressed: t === 10 ? ['dodge'] : [] }));
-    expect(frames.map((f) => heroOf(f).face).slice(8, 13)).toEqual(['neutral', 'neutral', 'set', 'set', 'set']);
+    expect(frames.map((f) => heroOf(f).face).slice(8, 13)).toEqual(['neutral', 'neutral', 'ram.roll', 'ram.roll', 'ram.roll']);
   });
 
   it('hands the body what the capsule did and what the stick asks for', async () => {
     body.drives.length = 0;
     play(await createGame(stage([]), RAM, []), 30, () => ({ stick: [0, 1] }));
     const d = body.drives.at(-1)!;
-    expect(d.root.vel[2]).toBeGreaterThan(5);
-    expect(d.intent).toEqual({ dir: [0, 1], speed: 5.6 });
+    expect(d.motion.root.vel[2]).toBeGreaterThan(5);
+    const loco = d.motion.body;
+    if (loco.kind !== 'loco') throw new Error('running is locomotion');
+    expect(loco.intent).toEqual({ dir: [0, 1], speed: 5.6 });
     // The hero's own braking from a run: about 0.63 m.
-    expect(d.stopDistance).toBeGreaterThan(0.55);
-    expect(d.stopDistance).toBeLessThan(0.7);
-    expect(Math.abs(wrapAngle(d.root.facing))).toBeLessThan(deg(1));
+    expect(loco.stopDistance).toBeGreaterThan(0.55);
+    expect(loco.stopDistance).toBeLessThan(0.7);
+    expect(Math.abs(wrapAngle(d.motion.root.facing))).toBeLessThan(deg(1));
   });
 });

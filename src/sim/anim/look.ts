@@ -83,8 +83,9 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   s.yaw -= k * wrapAngle(d.root.facing - s.facing);
   s.facing = d.root.facing;
   const halflife = t.halflife + (AIM.halflife - t.halflife) * k;
-  // The heading of what is being pitched, in character space: the bow's axis while aiming, his forward otherwise.
-  let heading = 0;
+  // The heading of what is being pitched, in character space: the bow's axis while aiming, his forward otherwise; and
+  // that axis's own yaw and pitch, which the turn takes off.
+  let heading = 0, offYaw = 0, offPitch = 0;
   const maxYaw = t.maxYaw + (AIM.maxYaw - t.maxYaw) * k;
   const pitchLo = t.pitch[0] + (AIM.pitch[0] - t.pitch[0]) * k, pitchHi = t.pitch[1] + (AIM.pitch[1] - t.pitch[1]) * k;
   if (aiming) {
@@ -103,9 +104,13 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
         axisPitch = Math.atan2(ay, Math.hypot(ax, az));
       }
     }
-    yawGoal = wrapAngle(Math.atan2(x, z) - axisYaw);
-    pitchGoal = Math.atan2(y, Math.hypot(x, z)) - axisPitch;
+    // The spring follows where the bow should point; the bow's own axis comes off unsprung below, so whatever the
+    // legs, the lean or the clip do to it this tick is answered this tick.
+    yawGoal = Math.atan2(x, z);
+    pitchGoal = Math.atan2(y, Math.hypot(x, z));
     heading = axisYaw;
+    offYaw = axisYaw;
+    offPitch = axisPitch;
   } else if (d.look) {
     const c = Math.cos(d.root.facing), sn = Math.sin(d.root.facing);
     const wx = d.look[0] - d.root.pos[0], wz = d.look[2] - d.root.pos[2];
@@ -117,16 +122,20 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   } else if (d.intent.speed > 1e-3) {
     yawGoal = 0.5 * wrapAngle(Math.atan2(d.intent.dir[0], d.intent.dir[1]) - d.root.facing);
   }
-  yawGoal = Math.max(-maxYaw, Math.min(maxYaw, yawGoal));
-  pitchGoal = Math.max(pitchLo, Math.min(pitchHi, pitchGoal));
+  if (!aiming) {
+    yawGoal = Math.max(-maxYaw, Math.min(maxYaw, yawGoal));
+    pitchGoal = Math.max(pitchLo, Math.min(pitchHi, pitchGoal));
+  }
   [s.yaw, s.yawVel] = spring(s.yaw, s.yawVel, yawGoal, halflife, dt);
   [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, halflife, dt);
+  const yaw = Math.max(-maxYaw, Math.min(maxYaw, wrapAngle(s.yaw - k * offYaw)));
+  const pitch = Math.max(pitchLo, Math.min(pitchHi, s.pitch - k * offPitch));
   [s.weight, s.weightVel] = spring(s.weight, s.weightVel, weightGoal, t.weightHalflife, dt);
 
   // Pitch up is a turn about the right of whatever is pitched (his right, -X, when it faces forward), then the yaw,
   // so a bow held off his forward tilts up without swinging sideways.
-  axisAngle(0, 1, 0, s.yaw, q, 0);
-  axisAngle(-Math.cos(heading), 0, Math.sin(heading), s.pitch, q, 4);
+  axisAngle(0, 1, 0, yaw, q, 0);
+  axisAngle(-Math.cos(heading * k), 0, Math.sin(heading * k), pitch, q, 4);
   mulQuat(q, 0, q, 4, q, 0);
   logQuat(q, 0, v, 0);
   const joints = s.joints;

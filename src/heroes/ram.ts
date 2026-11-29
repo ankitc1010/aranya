@@ -2,8 +2,8 @@ import { defineHero } from '../sim/hero';
 import kit from './ram-combat';
 
 /**
- * Ram: C1's model of the film's Ram in public/chars/rama.glb and rama.json, and his combat kit. Until M1's motion
- * source lands, the world shows his moves with the core clips and the bow below (combat/hero-clips.ts).
+ * Ram: C1's model of the film's Ram in public/chars/rama.glb and rama.json, and his combat kit. M1's motion source
+ * plays his moves from the file's clips by each move's tag; the bow's two clips are the ones the slice required.
  */
 export default defineHero({
   file: 'rama',

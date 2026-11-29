@@ -14,7 +14,7 @@ from make import chars, BIND
 import anim as AN
 from skeleton import Rig
 
-ROOT = os.path.dirname(HERE); PORT = 5310; W, H = 420, 560; DIST = 130.; HALF = 9.4; AT = (0, 8.2, 0)
+ROOT = os.path.dirname(HERE); PORT = int(os.environ.get('PROOF_PORT', 5310)); W, H = 420, 560; DIST = 130.; HALF = 9.4; AT = (0, 8.2, 0)
 LIGHTS = json.load(open(os.path.join(HERE, 'lights.json')))
 
 
