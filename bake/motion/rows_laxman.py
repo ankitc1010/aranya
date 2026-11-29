@@ -436,8 +436,8 @@ LUNGE = row('lunge', 'lunge', 'a 9 m blur: the body nearly horizontal, sword poi
 
 # ---- the Lakshman Rekha ------------------------------------------------------------------------------------------------------------
 
-RK_LEFT = KNEEL_SW.set(cher=(10, 24, 0), hedr=(-20, 10, 0), rh=(2.5, 1.0, 4.0), rel=(-.8, .4, .2), **blade((.3, -1, .4)), lh=(2.4, 5.6, 2.0))
-RK_RIGHT = RK_LEFT.set(cher=(-20, 24, 0), hedr=(30, 10, 0), rh=(-3.0, 1.0, 4.0), rel=(-1, .4, -.2), **blade((-.3, -1, .4)))
+RK_LEFT = KNEEL_SW.set(cher=(10, 24, 0), hedr=(-20, 10, 0), rh=(2.5, 1.9, 3.4), rel=(-.8, .4, .2), **blade((.35, -.25, 1)), lh=(2.4, 5.6, 2.0))     # the tip on the ground
+RK_RIGHT = RK_LEFT.set(cher=(-20, 24, 0), hedr=(30, 10, 0), rh=(-3.0, 1.9, 3.4), rel=(-1, .4, -.2), **blade((-.35, -.25, 1)))
 RK_SEAL = STANCE.set(pel=(.1, 8.0, 0), pelr=(0, 2, 0), cher=(0, 2, 0), hedr=(0, 8, 0), rh=(0, 12.5, 2.5), lh=(0, 11.5, 2.5), lhand='grip',
                      rel=(-1, -.8, -.2), lel=(1, -.8, -.2), **blade((0, 1, 0)), lf=(1.0, .75, .6), rf=(-1.0, .75, -.2), lft=(12, 0), rft=(-14, 0))
 REKHA = row('rekha', 'rekha', 'the Lakshman Rekha: kneeling, he draws a line on the ground with the sword tip, then raises the sword and the line flares', STANCE,
