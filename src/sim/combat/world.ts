@@ -75,8 +75,9 @@ export interface ActorFrame {
 
 export interface WorldFrame {
   readonly tick: number;
+  readonly hero: ActorId;
   readonly actors: readonly ActorFrame[];
-  readonly projectiles: readonly { readonly id: number; readonly kind: Projectile['spec']['kind']; readonly pos: Vec3; readonly vel: Vec3 }[];
+  readonly projectiles: readonly { readonly id: number; readonly owner: ActorId; readonly faction: Faction; readonly kind: Projectile['spec']['kind']; readonly pos: Vec3; readonly vel: Vec3 }[];
   readonly camera: CameraView;
   readonly focus: { readonly scale: number; readonly meter: number; readonly mode: FocusState['mode']['kind'] };
   readonly cues: readonly (Cue | CombatCue)[];
