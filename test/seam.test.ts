@@ -5,7 +5,7 @@ import { auditGait, CORE_CLIPS, measureGait, parseCharacter, planted, type Chara
 import { createPose, forward } from '../src/sim/pose';
 import ram from '../src/heroes/ram';
 import laxman from '../src/heroes/laxman';
-import { FOE_CLIPS } from '../src/sim/combat/foe';
+import { FOE_CLIPS, type CategoryDef } from '../src/sim/combat/foe';
 import { BONES, runFoot, synthetic } from './seam.fixture';
 
 const hero = ram.clips;
@@ -228,13 +228,15 @@ function triangles(glb: ArrayBuffer): number {
 
 const PUBLIC = join(import.meta.dirname, '..', 'public', 'chars');
 const SHIPPED = readdirSync(PUBLIC).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+/** A model the combat roster names is a demon's, loaded with the demon clip needs; the rest are heroes. */
+const FOE_MODELS: ReadonlySet<string> = new Set(Object.values(import.meta.glob<{ default: CategoryDef<string> }>('../src/foes/*.ts', { eager: true })).map((m) => m.default.model));
 
 describe('seam: every character in public/chars, as the game will load it', () => {
   it('ships Ram', () => expect(SHIPPED).toContain('rama'));
 
   it.each(SHIPPED)('%s parses with the warnings its clip list implies, and its sidecar agrees with its motion', async (id) => {
     const f = files(PUBLIC, id)!;
-    const needs = id.startsWith('rk_') ? FOE_CLIPS : id === 'laxman' ? laxman.clips : hero;
+    const needs = FOE_MODELS.has(id) ? FOE_CLIPS : id === 'laxman' ? laxman.clips : hero;
     const t0 = performance.now();
     const r = await load(f.glb, f.sidecar, needs);
     const ms = performance.now() - t0;
