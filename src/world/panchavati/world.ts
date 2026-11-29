@@ -121,9 +121,9 @@ export function panchavati<C extends string>(o: PanchavatiOptions<C>): StageDef<
     path: TRAIL,
     spawn: { at, yaw: Math.atan2(face[0] - at[0], face[1] - at[1]) },
     scatter: [
-      { kind: 'tree', count: 300, ring: [6, 130], avoidPath: 4.2, gap: 2.9, scale: [0.9, 1.35], avoid: AVOID },
+      { kind: 'tree', count: 190, ring: [6, 130], avoidPath: 4.2, gap: 2.9, scale: [0.9, 1.35], avoid: AVOID },
       { kind: 'rock', count: 34, ring: [8, 120], avoidPath: 3, gap: 4, avoid: AVOID },
-      { kind: 'bush', count: 120, ring: [4, 110], avoidPath: 1.8, avoid: AVOID },
+      { kind: 'bush', count: 90, ring: [4, 110], avoidPath: 1.8, avoid: AVOID },
       { kind: 'grass', count: 2600, ring: [0, 95], avoidPath: 0.6, avoid: WET },
     ],
     mechanics: [decor(scenery()), ...(o.mechanics ?? [])],

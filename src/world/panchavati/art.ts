@@ -148,7 +148,7 @@ function brook<G>(k: ArtKit<G>): G {
     const d = Math.hypot(x / 1.7, z / 1.05);
     return d > 0.9 ? foam : mix(deep, shallow, d * 1.1);
   };
-  const parts: G[] = [k.blob(1, 2, [1.7, 0.03, 1.05], 0, 120, [0, 0.42, 0], water)];
+  const parts: G[] = [k.blob(1, 1, [1.7, 0.03, 1.05], 0, 120, [0, 0.42, 0], water)];
   const r = rng(121);
   for (let i = 0; i < 6; i += 1) {
     const side = i % 2 === 0 ? 1 : -1;
@@ -178,7 +178,7 @@ function river<G>(k: ArtKit<G>): G {
     const d = Math.hypot(x / 9.5, z / 6);
     return d > 0.93 ? bank : mix(deep, mid, Math.sin(x * 0.7 + z * 0.4) * 0.15 + 0.4 + d * 0.3);
   };
-  const parts: G[] = [k.blob(1, 2, [9.5, 0.03, 6], 0, 150, [0, 0.5, 0], water)];
+  const parts: G[] = [k.blob(1, 1, [9.5, 0.03, 6], 0, 150, [0, 0.5, 0], water)];
   const r = rng(151);
   for (let i = 0; i < 7; i += 1) {
     const x = (r() - 0.5) * 12, z = 3.6 + r() * 1.6;

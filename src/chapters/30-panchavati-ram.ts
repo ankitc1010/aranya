@@ -41,7 +41,7 @@ export default play({
     mirage0: MIRAGE[0]!, mirage1: MIRAGE[1]!, mirage2: MIRAGE[2]!, mirage3: MIRAGE[3]!, mirage4: MIRAGE[4]!,
     ramStep: [36.2, 32.6],
     deerClearing: [41, 38.2],
-    meet: [9, 6.8],
+    meet: [11.8, 8.9],
     laxmanRun: [-1, 0.6],
   },
   cast: {
