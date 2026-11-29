@@ -100,6 +100,7 @@ export function character(over: Readonly<Record<string, Partial<(typeof CLIPS)[s
     neck: j('neck'),
     head: j('head'),
     legs: { l: leg('L'), r: leg('R') },
+    roles: Object.fromEntries(JOINTS.map((n) => [n, j(n)])),
   };
   const clips = Object.fromEntries(Object.keys(CLIPS).map((n) => [n, clip(n, over[n])]));
   return {
