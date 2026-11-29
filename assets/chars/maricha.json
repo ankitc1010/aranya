@@ -463,9 +463,9 @@
    ]
   },
   "atlasCoverage": 0.455,
-  "glbBytes": 1767368,
+  "glbBytes": 1188968,
   "unpackedBytes": 2483560,
-  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT); textures lossless WebP (EXT_texture_webp), decoded by the browser (libwebp, BSD)",
   "mcTriangles": 585540,
   "grid": [
    482,
