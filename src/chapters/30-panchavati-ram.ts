@@ -32,6 +32,7 @@ export default play({
     logOne: [-24.5, -21.5],
     brookLand: [-4.6, -3.8],
     shadeRise: [-3.5, -7.5],
+    deerBank: [-8.2, -7.6],
     deerAcross: [3.5, 2.2],
     ambushA: [10.5, 12.5],
     ambushB: [15.5, 6.5],
@@ -157,10 +158,21 @@ export default play({
       start: { hero: 'brookNear', face: 'brook', cast: { deer: 'brook' } },
       *run(s, { tutorial, guide }) {
         const { deer } = s.cast;
-        deer.place('brookNear', 'brookFar');
-        yield* deer.act('leap');
-        s.sound('splash');
-        yield* deer.runTo('deerAcross', { face: s.hero });
+        yield* s.scene(function* () {
+          // The deer clears the brook in one bound and turns on the far bank to look back at him.
+          deer.place('deerBank', 'brookFar');
+          s.camera.overShoulder(s.hero, deer, { side: 1 });
+          yield* s.wait(0.4);
+          s.fork(function* () {
+            yield* deer.act('leap');
+          });
+          s.sound('splash');
+          s.fx('dust', 'brook', { size: 1.2, seconds: 1.2 });
+          yield* deer.runTo('deerAcross', { run: true, face: s.hero });
+          s.camera.closeUp(deer, { side: 15, distance: 4, seconds: 0.8 });
+          yield* deer.act('look_r');
+          yield* s.wait(0.5);
+        });
         s.bark('maricha.cry', 'Raghava…');
         yield* s.reach('brookLand', 'Leap the brook'); // new line
         deer.show(false);
