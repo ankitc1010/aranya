@@ -116,7 +116,6 @@ export interface Hud {
     readonly fire: 'fire' | 'quickDraw' | 'staff';
     readonly dodge: 'roll' | 'dive' | 'slide';
     readonly jump: 'jump' | 'vault';
-    readonly crouch: 'crouch' | 'stand' | 'slide';
   };
   readonly reticle: { readonly aiming: boolean; readonly target: ActorId | null; readonly zone: HurtZone | null };
 }
@@ -834,7 +833,7 @@ function initLens(b: Body, height: number): LensState {
 function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look: HeroLook | null, time: Seconds): Hud {
   const v = s.vitals.get(hero.id)!;
   const ls = s.focus.mode.kind === 'lastStand' ? Math.max(0, s.focus.mode.until - s.focus.real) : null;
-  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' };
+  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump' };
   const share = (move: string) => {
     const cd = hero.kit.moves[move]?.cooldown ?? 0;
     const at = out?.state.ready[move];

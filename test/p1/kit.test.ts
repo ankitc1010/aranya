@@ -180,7 +180,7 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   it('the HUD labels follow context and Dodge shows its cooldown', async () => {
     const p = await play(without(gymStage, (i) => i === 0));
     p.run(10);
-    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' });
+    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump' });
     p.latch.press('touch', 'aim');
     p.run(30);
     expect(p.body().hud.label.fire).toBe('fire');
@@ -190,16 +190,11 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     p.stick([0, 1], 'held');
     p.run(30);
     expect(p.body().hud.label.dodge).toBe('slide');
-    expect(p.body().hud.label.crouch).toBe('slide');
     p.stick([0, 1]);
     for (let i = 0; i < 180 && p.hero().pos[2] < 6.6; i += 1) p.run(1);
     p.stick([0, 0]);
     p.run(10);
     expect(p.body().hud.label.jump).toBe('vault');
-    p.stick([0, 0]);
-    p.tap('crouch');
-    p.run(10);
-    expect(p.body().hud.label.crouch).toBe('stand');
     p.stick([-1, 0]);
     p.tap('dodge');
     p.run(40);

@@ -130,7 +130,7 @@ describe('the slot table at 844x390 with no insets', () => {
   const l = landscape(vp(844, 390));
   const want: readonly [Control, number, number][] = [
     ['fire', 744, 294], ['aim', 772, 184], ['dodge', 654, 338], ['special1', 658, 244], ['special2', 678, 168],
-    ['jump', 792, 74], ['focus', 694, 62], ['crouch', 270, 338], ['pause', 50, 30], ['stick', 150, 260],
+    ['jump', 792, 74], ['focus', 694, 62], ['pause', 50, 30], ['stick', 150, 260],
   ];
   it.each(want)('centres %s at %d, %d', (c, x, y) => {
     expect(centre(l.controls[c])).toEqual([x, y]);
@@ -171,9 +171,8 @@ describe.each([vp(844, 390), vp(932, 430), vp(667, 375), vp(844, 390, 47, 34, 0,
     }
   });
 
-  it('puts the stick and Crouch on the right, Fire and Aim on the left, and the stick zone in the right half', () => {
+  it('puts the stick on the right, Fire and Aim on the left, and the stick zone in the right half', () => {
     expect(centre(left.controls.stick)[0]).toBeGreaterThan(v.w / 2);
-    expect(centre(left.controls.crouch)[0]).toBeGreaterThan(v.w / 2);
     expect(centre(left.controls.fire)[0]).toBeLessThan(v.w / 2);
     expect(centre(left.controls.aim)[0]).toBeLessThan(v.w / 2);
     expect(left.stickZone.x).toBe(v.w / 2);

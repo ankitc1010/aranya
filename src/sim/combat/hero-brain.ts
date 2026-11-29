@@ -16,10 +16,9 @@ import type ram from '../../heroes/ram-combat';
  *   Aim      held: draw, holding at full draw; let go without Fire, the draw eases off
  *   Dodge    aiming: dive (the shoot-dodge)   sprinting: slide   else: roll toward the stick
  *   Jump     vaultable low cover ahead within VAULT_REACH, or in low cover: vault   else: jump
- *   Crouch   sprinting: slide   else: toggles the crouch stance
  *   stick    pushed into a cover wall for COVER_IN: coverEnter; in cover, pushed away for COVER_OUT: coverLeave
  *
- * Its state is the stick's camera basis, the view the player steers, the crouch, and the cover it is entering or
+ * Its state is the stick's camera basis, the view the player steers, and the cover it is entering or
  * holding. After `decide`, `look` holds the view this tick asks the lens for.
  *
  * The basis: the stick is read against a camera yaw latched while the stick is held, re-read when the stick swings
@@ -59,8 +58,6 @@ const VAULT_REACH = 1.2;
 const VAULT_CONE: Radians = (60 * Math.PI) / 180;
 /** A stick within 60 degrees of the slide's way keeps it sliding. */
 const SLIDE_KEEP = Math.cos(Math.PI / 3);
-/** Crouched, he walks at this speed. */
-const CROUCH_SPEED = 2;
 /** The pitch the aim starts at when Aim is pressed: level, whatever the follow camera's framing. */
 const AIM_PITCH: Radians = 0;
 /** Ram's arrow, for OWNER_CALLS.assistDrop. */
@@ -73,11 +70,10 @@ export function createHeroBrain(): HeroBrain {
   let latched: Radians | null = null;
   let aimPitch: Radians = AIM_PITCH;
   let wasAiming = false;
-  let crouched = false;
   let pushIn: { point: CoverPoint; for: Seconds } | null = null;
   let pushOut: Seconds = 0;
   let holdPoint: CoverPoint | null = null;
-  let look: HeroLook = { view: null, aiming: false, cover: null, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' }, reticle: { aiming: false, target: null, zone: null } };
+  let look: HeroLook = { view: null, aiming: false, cover: null, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
 
   const brain: HeroBrain = {
     kind: 'hero',
@@ -117,7 +113,7 @@ export function createHeroBrain(): HeroBrain {
       else if (steered || latched === null || Math.abs(wrapAngle(angle - latched)) > RELATCH) [basis, latched] = [yaw, angle];
       const heading = basis - angle;
       let dir: Vec2 = push > CENTRED ? [Math.sin(heading), Math.cos(heading)] : [0, 0];
-      const sprinting = !aiming && !crouched && push > CENTRED && input.sprint !== 'off';
+      const sprinting = !aiming && push > CENTRED && input.sprint !== 'off';
       let speed = speedFor(MOVE, push, sprinting);
 
       // Cover: pushing into a wall enters it; in it, the stick shuffles along the wall and pushing away leaves it.
@@ -177,11 +173,7 @@ export function createHeroBrain(): HeroBrain {
           dir = over;
           speed = Math.max(speed, MOVE.run);
         } else want = 'jump';
-      } else if (hasVerb(input.pressed, 'crouch')) {
-        if (sprinting) want = 'slide';
-        else crouched = !crouched;
       } else if (want === null && aimHeld && upper !== 'draw') want = 'draw';
-      if (want === 'slide' || want === 'roll' || want === 'dive' || sprinting) crouched = false;
       // A stick held along a slide lets it run its length, as a thumb still on the sprint would; one pushed elsewhere
       // takes over at the slide's free mark.
       const slideDir = bodyMove === 'slide' ? ctx.act.body!.dir : null;
@@ -189,7 +181,6 @@ export function createHeroBrain(): HeroBrain {
         dir = [0, 0];
         speed = 0;
       }
-      if (crouched && !inCover) speed = Math.min(speed, CROUCH_SPEED);
 
       // Where the upper body points: along the crosshair ray when aiming, at a hip target, or level along the view.
       const hip = ctx.targets.find((t) => Math.hypot(t.off[0], t.off[1]) <= HIP_CONE) ?? null;
@@ -209,12 +200,11 @@ export function createHeroBrain(): HeroBrain {
           fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
           jump: vaultNow ? 'vault' : 'jump',
-          crouch: sprinting ? 'slide' : crouched ? 'stand' : 'crouch',
         },
         reticle: { aiming, target: under !== null && under.id !== (0 as ActorId) ? under.id : null, zone: under === null ? null : under.zone },
       };
       return {
-        move: { dir, speed, stance: sprinting ? 'sprint' : crouched || (inCover && holdPoint?.height === 'low' && !aiming) ? 'crouch' : 'stand' },
+        move: { dir, speed, stance: sprinting ? 'sprint' : inCover && holdPoint?.height === 'low' && !aiming ? 'crouch' : 'stand' },
         aim,
         want,
         holding: aimHeld,
