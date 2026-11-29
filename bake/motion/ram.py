@@ -4,7 +4,7 @@ import math
 import numpy as np
 import cast as CA
 from film import Pose
-import retarget as RT, moves as MV
+import retarget as RT, moves as MV, ram_upper as UP
 from chars import rakshasa as RK
 
 FILM = [m.name for m in CA.hero_motions() + CA.archer_motions()]     # the clips the skin weights are fitted on, as before this set
@@ -62,7 +62,7 @@ def motions():
     body = RT.Body()
     rolls = [roll(d) for d in 'fblr']
     for m in rolls: m.speed_of = None
-    return locomotion(body) + rolls + oneshots(body)
+    return locomotion(body) + rolls + oneshots(body) + UP.motions()
 
 
 BODY = RT.Body()
