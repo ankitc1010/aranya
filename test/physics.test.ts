@@ -159,3 +159,50 @@ describe('actors and arena blocks', () => {
     expect(turned.ray([1, 0.5, 0], [1, 0.5, 6])).toBeNull();
   });
 });
+
+describe('the cheap path for demons', () => {
+  const flat = field(30, () => 0);
+  const cheap = (p: Physics, id: ActorId, vx: number, vz: number, ticks: number) => {
+    let c = p.moveActor(id, [0, 0, 0], false);
+    for (let t = 0; t < ticks; t += 1) {
+      c = p.moveActor(id, [vx * DT, 0, vz * DT], false);
+      p.settle();
+    }
+    return c;
+  };
+
+  it('goes where the precise path goes on open ground, and stays put standing still', async () => {
+    const p = await withHero(flat, [], [0, 0, 0]);
+    const D = 2 as ActorId;
+    p.addActor(D, [3, 0, 0], 0.35, 2);
+    const fast = cheap(p, D, 0, 4, 60);
+    const slow = drive(p, 0, 4, 60).at(-1)!;
+    expect(fast.pos[2]).toBeCloseTo(slow.pos[2], 2);
+    expect(fast.pos[1]).toBeCloseTo(slow.pos[1], 2);
+    const still = p.moveActor(D, [0, 0, 0], false).pos;
+    for (const k of [0, 1, 2] as const) expect(still[k]).toBeCloseTo(fast.pos[k], 5);
+  });
+
+  it('is stopped by an arena block and by another capsule, as the precise path is', async () => {
+    const p = await withHero(flat, [], [0, 0, 0]);
+    p.addStatic({ at: [3, 0, 3], size: [4, 1.1, 0.6], yaw: 0, art: 'ruin' });
+    const D = 2 as ActorId;
+    p.addActor(D, [3, 0, 0], 0.35, 2);
+    expect(cheap(p, D, 0, 5.6, 60).pos[2]).toBeLessThan(3 - 0.3 - 0.35 + 0.05);
+    const E = 3 as ActorId;
+    p.addActor(E, [0, 0, -3], 0.35, 2);
+    p.settle();
+    expect(cheap(p, E, 0, 5.6, 60).pos[2]).toBeLessThan(0 - 0.3 - 0.35 + 0.05);
+  });
+
+  it('rides a slope on the ground', async () => {
+    const ramp = field(40, (x) => Math.max(0, x - 2) * Math.tan((20 * Math.PI) / 180));
+    const p = await withHero(ramp, [], [-6, 0, 0]);
+    const D = 2 as ActorId;
+    p.addActor(D, [0, 0, 4], 0.35, 2);
+    const c = cheap(p, D, 4, 0, 90);
+    expect(c.grounded).toBe(true);
+    expect(c.pos[1]).toBeCloseTo(Math.max(0, c.pos[0] - 2) * Math.tan((20 * Math.PI) / 180) + 0.02, 1);
+    expect(c.pos[0]).toBeGreaterThan(5);
+  });
+});
