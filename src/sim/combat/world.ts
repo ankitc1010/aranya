@@ -611,7 +611,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
       const a = heroLive.anim.sample;
       const lastVel = prior.bodies.get(hero.id)!.vel;
-      probe.record({ input, wish: intents.get(hero.id)!.move.dir, ...probeFacts(heroOut, prior.acts.get(hero.id)!, hero.kit, intents.get(hero.id)!), vel: heroBodyNow.vel, lastVel, anim: a });
+      probe.record({ input, wish: intents.get(hero.id)!.move.dir, ...probeFacts(heroOut, prior.acts.get(hero.id)!, hero.kit, intents.get(hero.id)!), vel: heroBodyNow.vel, lastVel, anim: a, bow: bowError(heroLive, intents.get(hero.id)!, heroOut) });
       void lastActs;
     },
   };
@@ -805,6 +805,20 @@ function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look:
     label,
     reticle: look?.reticle ?? { aiming: false, target: null, zone: null },
   };
+}
+
+/**
+ * While Aim holds the bow up: the angle between the bow's axis (string hand to bow hand, from the final pose) and the
+ * ray from the bow hand to the aim point, and the aim's direction. Null otherwise, and on a rig without hands.
+ */
+function bowError(a: Live, intent: Intent<string>, out: ActOut<string>): { readonly errDeg: number; readonly aim: Vec3 } | null {
+  const bow = a.ch.rig.roles.hand_L, str = a.ch.rig.roles.hand_R;
+  if (!intent.holding || out.state.upper === null || intent.aim === null || bow === undefined || str === undefined) return null;
+  const b = place(a, bow, [0, 0, 0], a.model, a.root), h = place(a, str, [0, 0, 0], a.model, a.root);
+  const axis: Vec3 = [b[0] - h[0], b[1] - h[1], b[2] - h[2]];
+  const aim: Vec3 = [intent.aim[0] - b[0], intent.aim[1] - b[1], intent.aim[2] - b[2]];
+  const cos = (axis[0] * aim[0] + axis[1] * aim[1] + axis[2] * aim[2]) / (Math.hypot(...axis) * Math.hypot(...aim));
+  return { errDeg: (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI, aim };
 }
 
 /** The probe's view of the hero's tick: what he is doing, for input-to-motion and the foot-slide groups. */
