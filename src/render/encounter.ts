@@ -10,7 +10,7 @@ import { DT, type Vec3 } from '../sim/math';
 import { createPose, type Pose } from '../sim/pose';
 import { seeded } from '../sim/stage';
 import { filmLook } from './film';
-import { loadHero, type HeroView } from './hero';
+import { loadHero, poseBones, type HeroView } from './hero';
 import { lerpPose, lerpVec3, lerpYaw } from './interp';
 import { linear } from './props';
 import { inkHull, toonMaterial, type FilmLight } from './toon';
@@ -47,8 +47,10 @@ interface Threat {
   readonly art: THREE.Object3D;
 }
 
-const additive = (hex: number, opacity = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-const flat = (hex: number, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+// Three draws a transparent double-sided material twice a frame, back faces then front, and looks its program up again
+// for each. Additive light and flat ground art look the same in one pass, so these draw once.
+const additive = (hex: number, opacity = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+const flat = (hex: number, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 });
 const onGround = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
 
 function starTexture(): THREE.Texture {
@@ -405,12 +407,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
         }
         const p = prev.actors.find((x) => x.id === a.id) ?? a;
         lerpPose(p.pose, a.pose, alpha, d.pose);
-        for (let j = 0; j < d.bones.length; j += 1) {
-          const b = d.bones[j]!;
-          b.quaternion.set(d.pose.rot[j * 4]!, d.pose.rot[j * 4 + 1]!, d.pose.rot[j * 4 + 2]!, d.pose.rot[j * 4 + 3]!);
-          b.position.set(d.pose.pos[j * 3]!, d.pose.pos[j * 3 + 1]!, d.pose.pos[j * 3 + 2]!);
-          b.scale.set(d.pose.scl[j * 3]!, d.pose.scl[j * 3 + 1]!, d.pose.scl[j * 3 + 2]!);
-        }
+        poseBones(d.bones, d.pose);
         lerpVec3(p.pos, a.pos, alpha, feet);
         const yaw = lerpYaw(p.yaw, a.yaw, alpha);
         d.root.position.set(feet[0], feet[1], feet[2]);

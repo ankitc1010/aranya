@@ -37,7 +37,7 @@ function record(tick: number, r: Rec = {}): TickRecord {
     wish: r.wish ?? [0, 0],
     action: a.kind === 'move' ? '|' : `${a.kind}:${a.id}|`,
     doing: a.kind === 'move' ? 'loco' : a.kind,
-    asked: (r.pad?.pressed ?? []).filter((b) => b === 'a' || b === 'b').length,
+    asked: (r.pad?.pressed ?? []).filter((b) => b === 'fire' || b === 'dodge').length,
     buffered: (r.events ?? []).includes('buffered'),
     free: a.kind === 'move',
     vel: r.vel ?? [0, 0, 0],
@@ -106,10 +106,10 @@ describe('input to motion', () => {
   it('a press counts 0 when the action changes on its tick, a buffered press is left out, and a lost one counts 30', () => {
     const dash = (id: number): Action => ({ kind: 'dash', id });
     const m = feed(60, (t) => {
-      if (t === 1) return { pad: { pressed: ['b'] }, action: dash(1) };
-      if (t === 5) return { pad: { pressed: ['b'] }, action: dash(1), events: ['buffered'] };
+      if (t === 1) return { pad: { pressed: ['dodge'] }, action: dash(1) };
+      if (t === 5) return { pad: { pressed: ['dodge'] }, action: dash(1), events: ['buffered'] };
       if (t > 1 && t < 5) return { action: dash(1) };
-      if (t === 10) return { pad: { pressed: ['a'] } };
+      if (t === 10) return { pad: { pressed: ['fire'] } };
       return {};
     }).read().inputToMotion;
     expect(m).toEqual({ samples: 2, max: 30, mean: 15, worst: { tick: 10, by: 'press', ticks: 30 } });

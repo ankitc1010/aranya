@@ -3,7 +3,8 @@ import type { WorldFrame } from '../sim/combat/world';
 import type { SeamWarning } from '../sim/character';
 import type { SimMetrics } from '../sim/probe';
 import type { Renderer, RenderStats } from '../render/renderer';
-import { BUTTONS, has, type Button, type InputFrame } from '../sim/input';
+import { COMBAT_BUTTONS, type CombatButton } from '../sim/combat/controls';
+import { NO_LOOK, has, type Button, type InputFrame } from '../sim/input';
 import type { Layout } from './layout';
 
 /** The shell's half of the measurements. */
@@ -36,7 +37,24 @@ export interface AranyaHook {
    * (test/p1/replay.test.ts) feeds the same frames to the same world and reads the same numbers, tick by tick.
    */
   inputs(): { readonly frames: readonly InputFrame[]; readonly resets: readonly number[]; readonly reads: readonly number[] };
-  state(): { readonly tick: number; readonly action: string; readonly upper: string | null | undefined; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+  /**
+   * The hero as the last tick left him, for a driver to steer a script by: what he does on both tracks, where he is and
+   * faces, his ground speed, the time scale and its mode, the HUD's numbers, and the other actors' places and moves.
+   */
+  state(): {
+    readonly tick: number;
+    readonly action: string;
+    readonly upper: string | null | undefined;
+    readonly speed: number;
+    readonly pos: readonly [number, number, number];
+    readonly yaw: number;
+    readonly focus: { readonly mode: string; readonly scale: number };
+    readonly hud: { readonly health: number; readonly meter: number; readonly lastStand: number | null; readonly label: Record<string, string>; readonly reticle: { readonly aiming: boolean; readonly target: number | null; readonly zone: string | null } };
+    /** Where the camera looks, yaw with the hero's sense (toward +x positive): what the crosshair and hip fire follow. */
+    readonly view: { readonly yaw: number };
+    readonly others: readonly { readonly id: number; readonly pos: readonly [number, number, number]; readonly move: string; readonly health: number }[];
+    readonly warnings: readonly SeamWarning[];
+  };
 }
 
 declare global {
@@ -80,7 +98,15 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
       const cur = heroOf(game.frames.cur), prev = heroOf(game.frames.prev);
       const dx = cur.pos[0] - prev.pos[0];
       const dz = cur.pos[2] - prev.pos[2];
-      return { tick: game.frames.cur.tick, action: cur.move, upper: cur.upper, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
+      const f = game.frames.cur;
+      return {
+        tick: f.tick, action: cur.move, upper: cur.upper, speed: Math.hypot(dx, dz) / DT, pos: cur.pos, yaw: cur.yaw,
+        focus: { mode: f.focus.mode, scale: f.focus.scale },
+        hud: { health: f.hud.health, meter: f.hud.meter, lastStand: f.hud.lastStand, label: { ...f.hud.label }, reticle: { ...f.hud.reticle } },
+        view: { yaw: Math.atan2(f.camera.target[0] - f.camera.eye[0], f.camera.target[2] - f.camera.eye[2]) },
+        others: f.actors.filter((a) => a.id !== f.hero).map((a) => ({ id: a.id, pos: a.pos, move: a.move, health: a.health })),
+        warnings: game.warnings,
+      };
     },
   };
   window.__aranya = hook;
@@ -90,7 +116,8 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
 export interface FrameView {
   readonly tick: number;
   readonly stick: readonly [number, number];
-  readonly look: number;
+  readonly sprint: InputFrame['sprint'];
+  readonly look: InputFrame['look'];
   readonly held: readonly Button[];
   readonly pressed: readonly Button[];
   readonly released: readonly Button[];
@@ -98,7 +125,7 @@ export interface FrameView {
 
 /**
  * `window.__aranya` in `?controls` mode, where there is no game. `log` holds every frame that carried news since
- * `clear()`: a changed stick, look or held set, or any press or release edge. The controls proof reads it, so it
+ * `clear()`: a changed stick, sprint, look or held set, or any press or release edge. The controls proof reads it, so it
  * sees a tap that began and ended inside one tick.
  */
 export interface ControlsHook {
@@ -117,12 +144,13 @@ export interface FrameLog {
 
 export function createFrameLog(): FrameLog {
   const rows: InputFrame[] = [];
-  let last: InputFrame = { tick: -1, stick: [0, 0], look: 0, held: 0 as InputFrame['held'], pressed: 0 as InputFrame['pressed'], released: 0 as InputFrame['released'] };
+  let last: InputFrame = { tick: -1, stick: [0, 0], sprint: 'off', look: NO_LOOK, held: 0 as InputFrame['held'], pressed: 0 as InputFrame['pressed'], released: 0 as InputFrame['released'] };
   let kept = last;
   return {
     push(f) {
       last = f;
-      const news = f.pressed !== 0 || f.released !== 0 || f.held !== kept.held || f.look !== kept.look || f.stick[0] !== kept.stick[0] || f.stick[1] !== kept.stick[1];
+      const moved = f.look.drag[0] !== 0 || f.look.drag[1] !== 0 || f.look.rate[0] !== kept.look.rate[0] || f.look.rate[1] !== kept.look.rate[1];
+      const news = f.pressed !== 0 || f.released !== 0 || f.held !== kept.held || f.sprint !== kept.sprint || moved || f.stick[0] !== kept.stick[0] || f.stick[1] !== kept.stick[1];
       if (!news) return;
       kept = f;
       rows.push(f);
@@ -136,11 +164,11 @@ export function createFrameLog(): FrameLog {
   };
 }
 
-const NAMES = Object.keys(BUTTONS) as readonly Button[];
+const NAMES = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
 
 function view(f: InputFrame): FrameView {
   const names = (set: InputFrame['held']) => NAMES.filter((b) => has(set, b));
-  return { tick: f.tick, stick: f.stick, look: f.look, held: names(f.held), pressed: names(f.pressed), released: names(f.released) };
+  return { tick: f.tick, stick: f.stick, sprint: f.sprint, look: f.look, held: names(f.held), pressed: names(f.pressed), released: names(f.released) };
 }
 
 export function exposeControlsHook(layout: () => Layout, log: FrameLog): void {

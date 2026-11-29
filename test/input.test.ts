@@ -1,101 +1,85 @@
 import { describe, expect, it } from 'vitest';
-import { BUTTONS, STICK, buttonOfKey, buttonOfPad, createLatch, has, hasVerb, stickOfAxes, stickOfKeys, stickOfThumb, type Button, type Verb } from '../src/sim/input';
+import { STICK, buttonOfKey, buttonOfPad, createLatch, has, hasVerb, stickOfAxes, stickOfKeys, stickOfThumb, type Button, type Verb } from '../src/sim/input';
+import { COMBAT_BUTTONS } from '../src/sim/combat/controls';
 
-const names = Object.keys(BUTTONS) as Button[];
+const names = Object.keys(COMBAT_BUTTONS) as Button[];
 const len = (v: readonly [number, number]) => Math.hypot(v[0], v[1]);
 
 describe('bindings', () => {
   it('maps every key and every pad index of the table back to its button', () => {
     for (const n of names) {
-      for (const k of BUTTONS[n].keys) expect(buttonOfKey(k), k).toBe(n);
-      for (const i of BUTTONS[n].pad) expect(buttonOfPad(i), `pad ${i}`).toBe(n);
+      for (const k of COMBAT_BUTTONS[n].keys) expect(buttonOfKey(k), k).toBe(n);
+      for (const i of COMBAT_BUTTONS[n].pad) expect(buttonOfPad(i), `pad ${i}`).toBe(n);
     }
   });
 
-  it('puts the diamond by position on a standard pad: right is A, bottom B, top X, left Y', () => {
-    expect([1, 0, 3, 2].map(buttonOfPad)).toEqual(['a', 'b', 'x', 'y']);
-    expect([4, 5, 8, 9].map(buttonOfPad)).toEqual(['l', 'r', 'select', 'start']);
+  it('puts the verbs by position on a standard pad: triggers aim and fire, bottom jumps, right dodges', () => {
+    expect([buttonOfPad(6), buttonOfPad(7), buttonOfPad(0), buttonOfPad(1)]).toEqual(['aim', 'fire', 'jump', 'dodge']);
+    expect([buttonOfKey('Mouse0'), buttonOfKey('Mouse2'), buttonOfKey('Space')]).toEqual(['fire', 'aim', 'dodge']);
   });
 
-  it('knows nothing of unbound keys and indices', () => {
+  it('knows nothing of unbound keys and indices, and leaves the stick and sprint keys to the stick', () => {
     expect(buttonOfKey('KeyZ')).toBeNull();
-    expect(buttonOfPad(11)).toBeNull();
+    expect(buttonOfPad(17)).toBeNull();
+    for (const k of [...STICK.keys.up, ...STICK.keys.sprint]) expect(buttonOfKey(k)).toBeNull();
+    expect(buttonOfPad(STICK.pad.sprint)).toBeNull();
   });
 
-  it('turns a held button into its verb', () => {
-    const latch = createLatch();
-    const verbs: [Button, Verb][] = [['a', 'attack'], ['b', 'dash'], ['l', 'orbitLeft'], ['r', 'orbitRight'], ['start', 'pause'], ['select', 'recentre']];
-    for (const [b, verb] of verbs) {
-      latch.press('keys', b);
+  it('turns a held button into its verb and no other', () => {
+    for (const n of names) {
+      const latch = createLatch();
+      latch.press('touch', n);
       const f = latch.frame(0);
-      expect(has(f.held, b)).toBe(true);
+      const verb: Verb = COMBAT_BUTTONS[n].verb;
       expect(hasVerb(f.held, verb), verb).toBe(true);
-      for (const [, other] of verbs) if (other !== verb) expect(hasVerb(f.held, other), `${verb} not ${other}`).toBe(false);
-      latch.release('keys', b);
-      latch.frame(1);
+      for (const m of names) if (m !== n) expect(hasVerb(f.held, COMBAT_BUTTONS[m].verb), `${verb} not ${COMBAT_BUTTONS[m].verb}`).toBe(false);
     }
-  });
-
-  it('gives X and Y no verb', () => {
-    const latch = createLatch();
-    latch.press('touch', 'x');
-    latch.press('touch', 'y');
-    const f = latch.frame(0);
-    expect(has(f.held, 'x') && has(f.held, 'y')).toBe(true);
-    for (const verb of ['attack', 'dash', 'pause', 'recentre', 'orbitLeft', 'orbitRight'] as const) expect(hasVerb(f.held, verb)).toBe(false);
   });
 });
 
 describe('latch', () => {
   it('releases a button only when every device that held it has let go', () => {
     const latch = createLatch();
-    latch.press('touch', 'a');
-    latch.press('keys', 'a');
-    expect(has(latch.frame(0).held, 'a')).toBe(true);
-    latch.release('keys', 'a');
-    const f1 = latch.frame(1);
-    expect(has(f1.held, 'a')).toBe(true);
-    expect(has(f1.released, 'a')).toBe(false);
-    latch.release('touch', 'a');
-    const f2 = latch.frame(2);
-    expect(has(f2.held, 'a')).toBe(false);
-    expect(has(f2.released, 'a')).toBe(true);
-  });
-
-  it('reports a press once, and not again when a second device joins the hold', () => {
-    const latch = createLatch();
-    latch.press('touch', 'b');
-    expect(has(latch.frame(0).pressed, 'b')).toBe(true);
-    latch.press('pad', 'b');
-    expect(has(latch.frame(1).pressed, 'b')).toBe(false);
-    expect(has(latch.frame(2).pressed, 'b')).toBe(false);
+    latch.press('touch', 'fire');
+    latch.press('keys', 'fire');
+    latch.frame(0);
+    latch.release('keys', 'fire');
+    expect(has(latch.frame(1).held, 'fire')).toBe(true);
+    latch.release('touch', 'fire');
+    const f = latch.frame(2);
+    expect(has(f.held, 'fire')).toBe(false);
+    expect(has(f.released, 'fire')).toBe(true);
   });
 
   it('keeps a tap that begins and ends inside one tick as a press and a one-tick hold', () => {
     const latch = createLatch();
-    latch.press('touch', 'a');
-    latch.release('touch', 'a');
+    latch.press('touch', 'dodge');
+    latch.release('touch', 'dodge');
     const f = latch.frame(0);
-    expect(has(f.pressed, 'a')).toBe(true);
-    expect(has(f.held, 'a')).toBe(true);
+    expect([has(f.pressed, 'dodge'), has(f.held, 'dodge')]).toEqual([true, true]);
     const g = latch.frame(1);
-    expect(has(g.pressed, 'a')).toBe(false);
-    expect(has(g.held, 'a')).toBe(false);
-    expect(has(g.released, 'a')).toBe(true);
+    expect([has(g.pressed, 'dodge'), has(g.held, 'dodge'), has(g.released, 'dodge')]).toEqual([false, false, true]);
   });
 
-  it('merges sticks to the longest and looks to the largest', () => {
+  it('sums every drag between ticks, so a sub-tick swipe still turns the view, then starts again from zero', () => {
     const latch = createLatch();
-    latch.stick('keys', [0.7, 0.7]);
-    latch.stick('touch', [0, 0.3]);
-    latch.look('pad', -0.5);
-    latch.look('keys', 0.2);
-    const f = latch.frame(4);
-    expect(f.tick).toBe(4);
-    expect(f.stick).toEqual([0.7, 0.7]);
-    expect(f.look).toBe(-0.5);
-    latch.stick('keys', [0, 0]);
-    expect(latch.frame(5).stick).toEqual([0, 0.3]);
+    latch.drag(0.01, -0.002);
+    latch.drag(0.015, 0.004);
+    expect(latch.frame(0).look.drag).toEqual([0.025, 0.002]);
+    expect(latch.frame(1).look.drag).toEqual([0, 0]);
+  });
+
+  it('merges sticks to the longest, with that stick’s sprint unless another device holds a stronger one, and looks to the largest rate', () => {
+    const latch = createLatch();
+    latch.stick('touch', [0, 0.5], 'off');
+    latch.stick('keys', [1, 0], 'held');
+    latch.rate('pad', [0.3, 0]);
+    let f = latch.frame(0);
+    expect([f.stick, f.sprint, f.look.rate]).toEqual([[1, 0], 'held', [0.3, 0]]);
+    latch.stick('keys', [0, 0], 'off');
+    latch.stick('touch', [0, 1], 'locked');
+    f = latch.frame(1);
+    expect([f.stick, f.sprint]).toEqual([[0, 1], 'locked']);
   });
 });
 

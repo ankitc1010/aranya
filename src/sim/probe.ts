@@ -69,6 +69,12 @@ export interface SimMetrics {
     /** The slowest answer: the tick its input arrived, what the input was, and how many ticks it waited. */
     readonly worst: { readonly tick: number; readonly by: 'press' | 'stick'; readonly ticks: number } | null;
   };
+  /**
+   * Each new aim while the bow is drawn (the aim turning AIM_STEP or more in a tick): the time until the bow is within
+   * AIM_WITHIN and stays there for the rest of the aim, and its settled error, the median over the aim's last third.
+   * One never settled counts as the aim's whole length.
+   */
+  readonly aimSettle: { readonly samples: number; readonly maxMs: number; readonly meanMs: number; readonly settledDeg: number };
   readonly lean: {
     readonly samples: number;
     readonly maxDeg: number;
@@ -114,6 +120,11 @@ export interface TickRecord {
   readonly buffered: boolean;
   /** No body move runs: the stick is his to answer. */
   readonly free: boolean;
+  /**
+   * While the bow is drawn: the angle between its axis (string hand to bow hand, from the final pose) and the ray from
+   * the bow hand to the aim point, degrees, and the aim's direction, for spotting a new aim. Null otherwise.
+   */
+  readonly bow?: { readonly errDeg: number; readonly aim: Vec3 } | null;
   /** The capsule's actual velocity this tick and last. */
   readonly vel: Vec3;
   readonly lastVel: Vec3;
@@ -136,6 +147,8 @@ const GIVE_UP = 30;
 const SWING = Math.PI / 4;
 const MAX_LAG = 12;
 const STICK_OUT = 0.02;
+const AIM_STEP = (10 * Math.PI) / 180;
+const AIM_WITHIN = 3;
 
 interface Pending {
   readonly at: number;
@@ -182,6 +195,21 @@ export function createProbe(): Probe {
   // Carried across segments: what the last tick showed, so a reset never invents an input.
   let lastAction: string | null = null;
   let lastStick: number | null = null;
+  // The aim being measured: when it started, and its error each tick since.
+  let aiming: { from: number; errs: number[]; dir: Vec3; turned: boolean } | null = null;
+  let settles: { ms: number; deg: number }[] = [];
+  const settleOf = (a: NonNullable<typeof aiming>): { ms: number; deg: number } | null => {
+    if (!a.turned || a.errs.length < 2) return null;
+    const e = a.errs;
+    let k = e.length;
+    while (k > 0 && e[k - 1]! < AIM_WITHIN) k -= 1;
+    const tail = [...e.slice(Math.floor((2 * e.length) / 3))].sort((x, y) => x - y);
+    return { ms: (k * 1000) / 60, deg: tail[Math.floor(tail.length / 2)]! };
+  };
+  const closeAim = () => {
+    const s = aiming === null ? null : settleOf(aiming);
+    if (s !== null) settles.push(s);
+  };
 
   return {
     record(r) {
@@ -231,6 +259,20 @@ export function createProbe(): Probe {
         stepping[side] = s.stepping;
       }
 
+      if (r.bow) {
+        const d = r.bow.aim;
+        const turned = aiming !== null && Math.acos(Math.max(-1, Math.min(1, (d[0] * aiming.dir[0] + d[1] * aiming.dir[1] + d[2] * aiming.dir[2]) / (Math.hypot(...d) * Math.hypot(...aiming.dir))))) >= AIM_STEP;
+        if (aiming === null || turned) {
+          closeAim();
+          aiming = { from: ticks, errs: [], dir: d, turned };
+        }
+        aiming.dir = d;
+        aiming.errs.push(r.bow.errDeg);
+      } else {
+        closeAim();
+        aiming = null;
+      }
+
       const a = r.anim;
       if (a.blending) jump.blendTicks += 1;
       jump.max = Math.max(jump.max, a.jumpDeg);
@@ -258,6 +300,7 @@ export function createProbe(): Probe {
           mean: latencies.length === 0 ? 0 : latencies.reduce((a, b) => a + b, 0) / latencies.length,
           worst: slowest,
         },
+        aimSettle: summarizeAim([...settles, ...(aiming === null ? [] : [settleOf(aiming)].filter((x) => x !== null))]),
         lean: fitLean(lean),
       };
     },
@@ -273,8 +316,17 @@ export function createProbe(): Probe {
       lean = [];
       // A foot planted across the reset starts a fresh contact where it stands on the next tick.
       feet = fresh();
+      settles = [];
+      // The aim held across the reset is the baseline the next turn is measured from.
+      aiming = aiming === null ? null : { from: ticks, errs: [], dir: aiming.dir, turned: false };
     },
   };
+}
+
+/** Only aims that turned count: the first draw of a stand is the draw's own motion, not a new aim. */
+function summarizeAim(s: readonly { ms: number; deg: number }[]): SimMetrics['aimSettle'] {
+  if (s.length === 0) return { samples: 0, maxMs: 0, meanMs: 0, settledDeg: 0 };
+  return { samples: s.length, maxMs: Math.max(...s.map((x) => x.ms)), meanMs: s.reduce((n, x) => n + x.ms, 0) / s.length, settledDeg: Math.max(...s.map((x) => x.deg)) };
 }
 
 function summarize(contacts: readonly Closed[]): Slide {

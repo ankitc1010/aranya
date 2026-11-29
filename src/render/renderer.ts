@@ -12,6 +12,7 @@ import { loadHero } from './hero';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
+import { createScaleControl } from './resolution';
 import { createSky, updateSky } from './sky';
 import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToonView, type FilmLight } from './toon';
 
@@ -28,8 +29,10 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
   draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[]): void;
-  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2). */
+  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2), times the dynamic scale. */
   resize(width: number, height: number): void;
+  /** Off (the default) draws every frame at the full pixel ratio; on lets late frames lower it (resolution.ts). */
+  setDynamicResolution(on: boolean): void;
   stats(): RenderStats;
 }
 
@@ -40,10 +43,16 @@ export interface RenderStats {
   readonly gpuBytes: number;
   /** The hero's own share of `gpuBytes`: his textures, geometry, morph and bone textures and bow string. */
   readonly heroBytes: number;
+  /** The dynamic resolution's scale on the pixel ratio: 1 is full sharpness. */
+  readonly scale: number;
 }
 
-/** Shadow map side in texels, and the half-width in metres of the box around the hero it covers. */
-export const SHADOW = { size: 1024, half: 7, distance: 30 } as const;
+/**
+ * Shadow map side in texels, and the half-width in metres of the box around the hero it covers. The box re-centres on
+ * him once he is `recentre` metres from its centre, so the world's shadows are redrawn a few times a second while he
+ * runs instead of every frame.
+ */
+export const SHADOW = { size: 1024, half: 7, distance: 30, recentre: 1 } as const;
 const GROUND_TEXELS = 1024;
 const FLASH_MS = 150;
 
@@ -176,8 +185,10 @@ export async function createRenderer(
   scene.add(flash);
 
   const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
-  // The demons, their projectiles and the arena's blocks, under the hero's film light: F1's view, on encounter stages.
-  const encounter = stage.encounter === undefined ? null : await createEncounterView(scene, demons, stage.arena ?? null, light);
+  // Every other actor, their projectiles and the arena's blocks, under the hero's film light: F1's view, on any stage
+  // with an encounter, an arena or a mechanic's actors (a gym's targets).
+  const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
+  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
   scene.add(heroView.root);
   for (const t of heroView.textures) extraTextures.add(t);
   const pose = createPose(hero.character.rig.names.length);
@@ -195,7 +206,8 @@ export async function createRenderer(
 
   scene.updateMatrixWorld(true);
 
-  const poseProps = (frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number): void => {
+  /** Poses the props a mechanic moves this frame, and puts back those it let go; true when any matrix changed. */
+  const poseProps = (frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number): boolean => {
     const now = new Set<number>();
     for (const [index, b] of frames.cur.props) {
       const slot = props.slots.get(index);
@@ -212,13 +224,35 @@ export async function createRenderer(
       slot.mesh.setMatrixAt(slot.index, placementMatrix(slot.placement, [0, 0], 0, m4));
       slot.mesh.instanceMatrix.needsUpdate = true;
     }
+    const changed = now.size > 0 || posed.size > 0;
     posed.clear();
     for (const i of now) posed.add(i);
+    return changed;
+  };
+  const shadows = createShadowLayers(gl, sun, scene);
+  const box: [number, number, number] = [Infinity, 0, 0];
+
+  const control = createScaleControl();
+  let dynamic = false;
+  let scale = 1;
+  let lastDraw = -1;
+  const size = { w: 1, h: 1 };
+  const applySize = () => {
+    gl.setDrawingBufferSize(size.w, size.h, dpr * scale);
+    shared.res.value.copy(gl.getDrawingBufferSize(new THREE.Vector2()));
   };
 
   const r: Renderer = {
     draw(frames, alpha, cues) {
       const now = performance.now();
+      if (dynamic && lastDraw >= 0) {
+        const next = control.frame(now - lastDraw);
+        if (next !== scale) {
+          scale = next;
+          applySize();
+        }
+      }
+      lastDraw = now;
       shared.time.value = now / 1000;
       for (const c of cues) {
         if (c.kind === 'shake') shakes.push({ amp: c.amp, start: now, ms: c.ms });
@@ -239,7 +273,7 @@ export async function createRenderer(
       heroView.root.updateMatrix();
       heroView.root.updateMatrixWorld(true);
 
-      poseProps(frames, alpha);
+      const propsMoved = poseProps(frames, alpha);
       encounter?.draw(prev, cur, alpha);
 
       lerpVec3(prev.camera.eye, cur.camera.eye, alpha, eye);
@@ -276,19 +310,35 @@ export async function createRenderer(
         flash.matrixWorld.copy(flash.matrix);
       }
 
-      aimSun(sun, light, [hp[0], hp[1] + 0.9, hp[2]]);
+      const boxMoved = Math.hypot(hp[0] - box[0], hp[1] + 0.9 - box[1], hp[2] - box[2]) > SHADOW.recentre;
+      if (boxMoved) {
+        box[0] = hp[0];
+        box[1] = hp[1] + 0.9;
+        box[2] = hp[2];
+        aimSun(sun, light, box);
+      }
 
       updateToonView(light, camera);
       updateSky(sky, camera);
+      if (boxMoved || propsMoved) shadows.worldMoved();
       gl.render(scene, camera);
     },
 
     resize(width, height) {
-      gl.setSize(width, height, false);
+      size.w = width;
+      size.h = height;
+      applySize();
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      const buf = gl.getDrawingBufferSize(new THREE.Vector2());
-      shared.res.value.copy(buf);
+    },
+
+    setDynamicResolution(on) {
+      dynamic = on;
+      lastDraw = -1;
+      if (!on && scale !== 1) {
+        scale = 1;
+        applySize();
+      }
     },
 
     stats() {
@@ -305,6 +355,7 @@ export async function createRenderer(
         triangles: gl.info.render.triangles,
         gpuBytes: count.geometry + count.textures + morphs + shadowMapBytes(SHADOW.size) + framebufferBytes(buf.x, buf.y, samples),
         heroBytes: heroView.bytes(maxTex),
+        scale,
       };
     },
   };
@@ -323,6 +374,57 @@ export function createSun(): THREE.DirectionalLight {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   return sun;
+}
+
+/**
+ * The sun's shadow map in two layers, both drawn by three's own shadow pass, which this wraps (it only runs inside
+ * `render`). The world's casters are drawn into a copy only when the world has moved; every frame the map starts from
+ * that copy and only the characters are drawn into it. The world's casters are the instanced ones (props and the
+ * arena's blocks, which nothing but a prop mechanic moves); everything else that casts is drawn every frame.
+ */
+function createShadowLayers(gl: THREE.WebGLRenderer, sun: THREE.DirectionalLight, scene: THREE.Scene): { worldMoved(): void } {
+  const WORLD_LAYER = 1;
+  sun.shadow.autoUpdate = false;
+  const copy = new THREE.WebGLRenderTarget(SHADOW.size, SHADOW.size, { depthTexture: new THREE.DepthTexture(SHADOW.size, SHADOW.size, THREE.UnsignedIntType) });
+  copy.depthTexture!.format = THREE.DepthFormat;
+  gl.initRenderTarget(copy);
+  let world: THREE.Object3D[] | null = null;
+  let moved = true;
+  const shadowPass = gl.shadowMap.render.bind(gl.shadowMap);
+  const clear = gl.clear;
+  const drawOver = () => gl;
+  const pass = (lights: THREE.Light[], camera: THREE.Camera, layer: 'world' | 'characters') => {
+    sun.shadow.camera.layers.set(layer === 'world' ? WORLD_LAYER : 0);
+    for (const o of world!) o.castShadow = layer === 'world';
+    if (layer === 'characters') gl.clear = drawOver;
+    sun.shadow.needsUpdate = true;
+    shadowPass(lights, scene, camera);
+    gl.clear = clear;
+    for (const o of world!) o.castShadow = true;
+    sun.shadow.camera.layers.set(0);
+  };
+  gl.shadowMap.render = (lights, _scene, camera) => {
+    if (!lights.includes(sun)) return;
+    if (world === null) {
+      world = [];
+      scene.traverse((o) => {
+        if (!(o as THREE.InstancedMesh).isInstancedMesh || !o.castShadow) return;
+        o.layers.enable(WORLD_LAYER);
+        world!.push(o);
+      });
+    }
+    if (moved) {
+      pass(lights, camera, 'world');
+      gl.copyTextureToTexture(sun.shadow.map!.depthTexture!, copy.depthTexture!);
+      moved = false;
+    } else gl.copyTextureToTexture(copy.depthTexture!, sun.shadow.map!.depthTexture!);
+    pass(lights, camera, 'characters');
+  };
+  return {
+    worldMoved() {
+      moved = true;
+    },
+  };
 }
 
 /** Centres the shadow box on `at`, snapped to whole texels, with the sun up the key direction from it. */
