@@ -19,7 +19,7 @@ export const FELLINGS: readonly Felling[] = [
   { base: along(47, 5.8), toward: -1, scale: 1.6 },
 ];
 
-export const THORN_WALLS: readonly ThornWall[] = [{ z: -38.4, hp: 2 }, { z: -21.6, hp: 3 }, { z: 57.5, hp: 2 }];
+export const THORN_WALLS: readonly ThornWall[] = [{ z: -38.4, hp: 2 }, { z: -21.6, hp: 2 }, { z: 57.5, hp: 2 }];
 
 const DRESSING = chaseDressing();
 

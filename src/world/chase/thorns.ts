@@ -44,20 +44,21 @@ export const thorns = defineMechanic((walls: readonly ThornWall[]) => {
       return {
         tick(ctx: MechanicCtx) {
           const h = ctx.hero;
-          const blow = (i: number, gap: number) => {
+          const blow = (i: number, gap: number, damage: number) => {
             if (hp[i]! <= 0 || ctx.time - hitAt[i]! < gap) return;
             hitAt[i] = ctx.time;
-            hp[i] = hp[i]! - 1;
+            hp[i] = hp[i]! - damage;
             ctx.cue({ kind: 'vibrate', ms: 25 });
             if (hp[i]! <= 0) {
               cutAt[i] = ctx.time;
               away[i] = Math.atan2(clumps[i]!.at[0] - h.pos[0], clumps[i]!.at[1] - h.pos[2]);
             }
           };
-          for (const s of ctx.struck) blow(s.prop, 0.2);
+          for (const s of ctx.struck) blow(s.prop, 0.2, 1);
           clumps.forEach((c, i) => {
             const d = Math.hypot(h.pos[0] - c.at[0], h.pos[2] - c.at[1]);
-            if (hp[i]! > 0 && d < REACH + 0.2 && ROLLS.has(h.action)) blow(i, 0.5);
+            // A roll crashes through a clump at once: Ram's way through, his staff being for demons.
+            if (hp[i]! > 0 && d < REACH + 0.2 && ROLLS.has(h.action)) blow(i, 0.5, 2);
             if (hp[i]! > 0 && d < REACH && !h.invulnerable && ctx.time - hurt > 0.45) {
               hurt = ctx.time;
               // Back the way he came: out of the thicket on the side he entered it.

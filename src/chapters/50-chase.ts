@@ -1,7 +1,6 @@
 import { play, type Group, type Hero, type PlayCtx, type Script, type Task, type Vec2, type Vec3 } from '../story/api';
-import chase from '../world/chase/stage';
+import chase, { THORN_WALLS } from '../world/chase/stage';
 import { along, CHASE_MARKS, SHIP_UP, type ChaseMark } from '../world/chase/lane';
-import { THORN_WALLS } from '../world/chase/stage';
 import archer from '../foes/archer';
 import brute from '../foes/brute';
 import spear from '../foes/spear';
@@ -108,7 +107,8 @@ export default play({
           // The empty doorway, over his shoulder; he walks toward it, and the camera finds what lies in the dust.
           s.camera.overShoulder(ram, 'door', { side: 1, seconds: 1.2 });
           yield* ram.walkTo('door', { within: 3.2 });
-          s.camera.dolly({ eye: [CHASE_MARKS.seat[0] + 2.2, 1.1, CHASE_MARKS.seat[1] + 2.4], at: [CHASE_MARKS.seat[0], 0.2, CHASE_MARKS.seat[1]] }, 0.01);
+          s.camera.cut({ eye: [CHASE_MARKS.seat[0] + 2.2, 1.1, CHASE_MARKS.seat[1] + 2.4], at: [CHASE_MARKS.seat[0], 0.2, CHASE_MARKS.seat[1]] });
+          yield* s.wait(1.2);
           s.camera.dolly({ eye: [CHASE_MARKS.flowers[0] - 1.8, 0.9, CHASE_MARKS.flowers[1] + 2.2], at: [CHASE_MARKS.flowers[0], 0.1, CHASE_MARKS.flowers[1]] }, 5);
           ram.lookAt('seat');
           yield* s.say('rama.grief', 'Her seat is thrown down. The flowers she gathered lie in the dust.');
@@ -132,7 +132,7 @@ export default play({
           laxman.face('look');
           ram.lookAt(ship);
           laxman.lookAt(ship);
-          s.camera.twoShot(ram, laxman, { seconds: 0.01, side: 1, distance: 5, height: 1.2 });
+          s.camera.cut({ eye: up(along(-91, -2.6), 1.4), at: ram, fov: 40 });
           s.camera.dolly({ eye: up(along(-90, -2), 1.5), at: ship, fov: 32 }, 3);
           s.sound('rumble');
           yield* ship.fly([[CHASE_MARKS.sky[0], SHIP_UP + 4, CHASE_MARKS.sky[2]], [along(-70)[0], SHIP_UP + 2, -70]], 3.2, { bank: true });
@@ -320,7 +320,6 @@ export default play({
           yield* s.wait(1);
           ram.face('beyond');
           ram.lookAt('beyond');
-          s.camera.wide('ridge', { heading: 180, distance: 10, height: 3.5, seconds: 0.01 });
           s.camera.dolly({ eye: [CHASE_MARKS.ridge[0], 2.4, CHASE_MARKS.ridge[1] - 6], at: [CHASE_MARKS.ridge[0], 2, CHASE_MARKS.ridge[1] + 40], fov: 45 }, 5);
           yield* s.say('rama.resolve', 'South. He carries her south. Then south we go.');
           yield* s.wait(1.2);

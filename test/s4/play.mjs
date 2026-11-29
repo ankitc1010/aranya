@@ -208,6 +208,9 @@ for (const chapter of chapters) {
       }
     }
     if (n % 2 === 0) await tapKey('KeyL');
+    // At the thorns: roll into them (a roll cuts a clump through) and swing.
+    const task = await page.js(`document.querySelector('.st-obj')?.textContent ?? ''`).catch(() => '');
+    if (/thorns/i.test(task) && n % 3 === 0) await tapKey('KeyK');
     if (moved > 5) { await tapKey(n % 4 < 2 ? 'KeyK' : 'KeyI'); }
     // Still stuck against something: sidestep it for a moment.
     if (moved > 9) { await hold([n % 16 < 8 ? 'KeyA' : 'KeyD', 'ShiftLeft']); await sleep(700); moved = 0; }
