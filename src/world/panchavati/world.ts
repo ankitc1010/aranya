@@ -78,7 +78,13 @@ export const COVER: readonly Box[] = [
   boulder([20.5, 23.5], 0.3), boulder([29.5, 18.5], 1.1), ruin([25.5, 15.5], [3.6, 1.1, 0.6], 0.6), ruin([22, 26.5], [0.6, 1.2, 3], 0.2),
   boulder([34, 40.5], 0.8), boulder([46.5, 33.5], 1.9), boulder([41, 30], 2.6, 0.75),
   // The yard: a woodpile and the hearth's low wall, cover when the scouts come.
-  log([-31.8, -29.5], 2.6, 0.9), ruin([-41.5, -29.5], [2.4, 0.9, 0.5], 0.3),
+  log([-33.6, -27.4], 2.6, 0.9), ruin([-41.5, -29.5], [2.4, 0.9, 0.5], 0.3),
+];
+
+/** The brook's water and the river: no grass grows through them. */
+const WET: readonly (readonly [number, number, number])[] = [
+  ...along(BROOK, 1.2).map((p) => [p.at[0], p.at[1], 1.5] as const),
+  ...Array.from({ length: 24 }, (_, i) => [RIVER_X, -70 + i * 6, 9] as const),
 ];
 
 /** Bare ground for the scatter: the clearings, the brook's banks, the river and the grove's bamboo. */
@@ -111,7 +117,7 @@ export function panchavati<C extends string>(o: PanchavatiOptions<C>): StageDef<
       { kind: 'tree', count: 300, ring: [6, 130], avoidPath: 4.2, gap: 2.9, scale: [0.9, 1.35], avoid: AVOID },
       { kind: 'rock', count: 34, ring: [8, 120], avoidPath: 3, gap: 4, avoid: AVOID },
       { kind: 'bush', count: 120, ring: [4, 110], avoidPath: 1.8, avoid: AVOID },
-      { kind: 'grass', count: 2600, ring: [0, 95], avoidPath: 0.6 },
+      { kind: 'grass', count: 2600, ring: [0, 95], avoidPath: 0.6, avoid: WET },
     ],
     mechanics: [decor(scenery()), ...(o.mechanics ?? [])],
     arena: defineArena({ blocks: [...HUNT_LOGS, ...COVER] }),

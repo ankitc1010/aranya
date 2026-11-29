@@ -3,13 +3,22 @@ import { defineEncounter } from '../sim/combat/encounter';
 import shade from '../foes/shade';
 import maricha from '../foes/maricha';
 import { panchavati } from '../world/panchavati/world';
-import { MARKS } from '../world/panchavati/layout';
+import { MARKS, type MarkName } from '../world/panchavati/layout';
 
-/** Chapter 1's hunt as a plain stage, `?stage=hunt`: the world and its fights without the story, for proofs and stills. */
+/**
+ * Chapter 1's hunt as a plain stage, `?stage=hunt`: the world and its fights without the story, for proofs and stills.
+ * `&at=<mark>&face=<mark>` starts the hero elsewhere.
+ */
+const search = (globalThis as { location?: { search: string } }).location?.search ?? '';
+const mark = (key: string, fallback: MarkName): MarkName => {
+  const asked = new RegExp(`[?&]${key}=(\\w+)`).exec(search)?.[1];
+  return asked !== undefined && asked in MARKS ? (asked as MarkName) : fallback;
+};
+
 export default panchavati({
   heroes: [ram],
-  at: 'yard',
-  face: 'edge',
+  at: mark('at', 'yard'),
+  face: mark('face', 'edge'),
   encounter: defineEncounter({
     waves: [
       { name: 'brook', trigger: { kind: 'enter', at: MARKS.brookFar, radius: 7 }, spawns: [{ category: shade, at: [4, 3] }, { category: shade, at: [-4, 5] }, { category: shade, at: [2, -5] }] },

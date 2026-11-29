@@ -10,7 +10,7 @@ import { MARKS } from '../world/panchavati/layout';
  */
 export default play({
   title: 'The abduction',
-  summary: 'A mendicant came to the door of the hut, and Sita stepped across the line.',
+  summary: 'A mendicant came to the door of the hut, and Sita stepped across the line.', // new line
   world: panchavati({ heroes: [ram], at: 'clearing', face: 'hut' }),
   light: 'morning',
   marks: {
