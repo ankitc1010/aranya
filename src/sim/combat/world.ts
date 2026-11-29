@@ -199,7 +199,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     const model = createPose(joints), lastModel = createPose(joints);
     forward(ch.rig, ch.rig.rest, model);
     forward(ch.rig, ch.rig.rest, lastModel);
-    const a: Live = { spec, ch, anim: createAnimator(ch), bridge: createClipBridge(ch, spec.kit), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw } };
+    const a: Live = { spec, ch, anim: createAnimator(ch), bridge: createClipBridge(ch, spec.kit), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw }, held: false };
     live.set(spec.id, a);
     return a;
   };
@@ -479,9 +479,20 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       }
       physics.settle();
 
-      // 7 pose.
+      const heroBodyAt = bodies.get(hero.id)!.pos;
+      // 7 pose. A demon far from him or out of view poses every second tick, by its id's parity, covering both ticks'
+      // time when it does; its body, hurtboxes and frame still follow its capsule every tick. The hero poses every tick.
       for (const [id] of prior.roster) {
-        const a = live.get(id)!, b = bodies.get(id)!, out = acts.get(id)!, intent = intents.get(id)!, dt = dtOf(id, 'body');
+        const a = live.get(id)!, b = bodies.get(id)!, out = acts.get(id)!, intent = intents.get(id)!;
+        const coarse = id !== hero.id && (Math.hypot(b.pos[0] - heroBodyAt[0], b.pos[2] - heroBodyAt[2]) > POSE.near || !inView(view, b.pos));
+        if (coarse && !a.held && (tick + id) % 2 === 1) {
+          a.lastRoot = a.root;
+          a.root = { pos: b.pos, yaw: b.facing };
+          a.held = true;
+          continue;
+        }
+        const dt = dtOf(id, 'body') * (a.held ? 2 : 1);
+        a.held = false;
         const loco = out.motion.body.kind === 'loco' ? out.motion.body : null;
         const drive: AnimDrive = {
           root: { pos: b.pos, vel: b.vel, push: [out.want[0], out.want[2]], facing: b.facing, facingVel: b.facingVel, grounded: b.grounded },
@@ -618,6 +629,17 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   return world;
 }
 
+/** Demons farther than `near` metres from the hero, or out of view, pose every second tick (DESIGN_COMBAT's budget lever). */
+const POSE = { near: 15, viewCos: Math.cos((58 * Math.PI) / 180) } as const;
+
+/** Whether a point is inside the view's cone, wide enough for the 60% game view's horizontal field. */
+function inView(v: CameraView, p: Vec3): boolean {
+  const fx = v.target[0] - v.eye[0], fy = v.target[1] - v.eye[1], fz = v.target[2] - v.eye[2];
+  const dx = p[0] - v.eye[0], dy = p[1] + 1 - v.eye[1], dz = p[2] - v.eye[2];
+  const n = Math.hypot(fx, fy, fz) * Math.hypot(dx, dy, dz);
+  return n === 0 || (fx * dx + fy * dy + fz * dz) / n > POSE.viewCos;
+}
+
 /** World seconds a dead hero lies before he comes back at the checkpoint. */
 const RESPAWN: Seconds = 2.5;
 /** A crouched capsule's height, as a share of the standing one, for sight. */
@@ -668,6 +690,8 @@ interface Live {
   lastModel: Pose;
   root: { readonly pos: Vec3; readonly yaw: Radians };
   lastRoot: { readonly pos: Vec3; readonly yaw: Radians };
+  /** Its pose was held last tick, so its next step covers two ticks of time. */
+  held: boolean;
 }
 
 type FrameBuffer = { -readonly [K in keyof WorldFrame]: WorldFrame[K] } & { props: Map<number, PropPose> };
