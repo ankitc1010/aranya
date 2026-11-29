@@ -2,7 +2,7 @@ import { describe, it } from 'vitest';
 
 describe('demons (F1)', () => {
   it.todo('F1: the director never grants more melee tokens than SQUAD.tokens.melee at once, and a dead holder frees its lease');
-  it.todo('F1: a headless run shows a flank after the hero stays in cover for SQUAD.flankAfter');
+  it.todo('F1: a headless run shows a flank after the hero stands still for SQUAD.flankAfter');
 });
 
 describe('gates (F1)', () => {

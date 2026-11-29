@@ -87,7 +87,7 @@ export default defineCategory({
       id: 'leap', range: [3.5, 7.5],
       telegraph: { cue: 'redFlash', lead: 0.5 },
       windup: 0.55, active: 0.6, recover: 0.7,
-      hits: [{ shape: { kind: 'ring', ahead: 0, inner: 0, outer: 1.5, height: 1 }, live: [['active', 0.8], ['active', 1]], damage: 32, poise: 80, reaction: 'knockdown', push: 4, throughCover: true }],
+      hits: [{ shape: { kind: 'ring', ahead: 0, inner: 0, outer: 1.5, height: 1 }, live: [['active', 0.8], ['active', 1]], damage: 32, poise: 80, reaction: 'knockdown', push: 4, throughWalls: true }],
       drive: { kind: 'lunge', distance: 6, dir: 'target', air: 0.45 },
       poise: { window: [['active', 0], ['active', 0.8]], scale: 1.5 },
       counter: 'headshot', cooldown: 8, token: 'melee', tracking: 3, weight: 0.7, favours: ['flank'],

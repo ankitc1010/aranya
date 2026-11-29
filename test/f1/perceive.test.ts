@@ -3,7 +3,7 @@ import { DT, type Vec2 } from '../../src/sim/math';
 import type { Body, Percept } from '../../src/sim/combat/actor';
 import { NO_PERCEPT, perceive, RAYS_PER_TICK, type PerceiveIn } from '../../src/sim/combat/perceive';
 import type { Projectile } from '../../src/sim/combat/resolve';
-import { body, boxSpace, cid, coverMap, id, point, wall } from './fixtures';
+import { body, boxSpace, id, wall } from './fixtures';
 import archer from '../../src/foes/archer';
 
 const HERO = id(1);
@@ -13,14 +13,12 @@ const actor = (n: number, faction: 'ayodhya' | 'rakshasa', b: Body) => ({ id: id
 /** A demon at the origin facing +z, and the hero at `hero`. */
 function world(hero: Vec2, opts: { walls?: ReturnType<typeof wall>[]; last?: Percept; started?: PerceiveIn['started']; projectiles?: readonly Projectile[]; extra?: PerceiveIn['actors']; tick?: number } = {}) {
   const space = boxSpace(opts.walls ?? []);
-  const cover = coverMap([point(7, hero, Math.PI)], space);
   const i: PerceiveIn = {
     time: 0,
     actors: [actor(1, 'ayodhya', body(hero)), actor(2, 'rakshasa', body([0, 0])), ...(opts.extra ?? [])],
     last: opts.last ? new Map([[id(2), opts.last]]) : new Map(),
     projectiles: opts.projectiles ?? [],
     started: opts.started ?? [],
-    cover,
     space,
     tick: opts.tick ?? 0,
   };
@@ -30,7 +28,7 @@ const heroIn = (p: Percept | undefined) => p?.hostiles.find((k) => k.id === HERO
 
 describe('perceive', () => {
   it('a demon sees the hero ahead with a clear line, where he is and how he stands', () => {
-    expect(heroIn(world([0, 20]).out.get(id(2)))).toEqual({ id: HERO, pos: [0, 0, 20], visible: true, seen: 0, stance: 'stand', covered: false });
+    expect(heroIn(world([0, 20]).out.get(id(2)))).toEqual({ id: HERO, pos: [0, 0, 20], visible: true, seen: 0, stance: 'stand' });
   });
 
   it('does not see through a wall, behind itself, or past its sight', () => {
@@ -65,14 +63,6 @@ describe('perceive', () => {
     expect(near.threats).toEqual([{ from: HERO, eta: expect.closeTo(3 / 62, 3), move: { actor: HERO, move: 'release', instance: 4 } }]);
     const far = world([0, -60], { projectiles: [arrow(-50)] }).out.get(id(2))!;
     expect([heroIn(far), far.threats]).toEqual([undefined, []]);
-  });
-
-  it('knows the hero is covered against itself when his cover is between them, and not from the flank', () => {
-    const space = boxSpace([wall([0, 19], [4, 1, 0.4])]);
-    const cover = coverMap([point(7, [0, 20], Math.PI)], space);
-    const out = perceive({ time: 0, actors: [actor(1, 'ayodhya', body([0, 20], 0, cid(7))), actor(2, 'rakshasa', body([0, 0], 0)), actor(3, 'rakshasa', body([12, 20], -Math.PI / 2))], last: new Map(), projectiles: [], started: [], cover, space, tick: 0 });
-    expect(heroIn(out.get(id(2)))).toMatchObject({ visible: true, covered: true });
-    expect(heroIn(out.get(id(3)))).toMatchObject({ visible: true, covered: false });
   });
 
   it('spends at most RAYS_PER_TICK rays a tick and rays every pair within a few ticks', () => {

@@ -19,7 +19,7 @@ export default defineKit({
   reactions: { flinch: 'hurt', stagger: 'stagger', knockdown: 'knockdown', launch: 'knockdown', grab: 'grabbed' },
   death: 'death',
   lastStand: 'lastStand',
-  fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', vault: 'any', jump: 'any', coverEnter: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
+  fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', leap: 'any', jump: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
   moves: {
     roll: {
       track: 'body', upper: 'claimed',
@@ -28,7 +28,7 @@ export default defineKit({
       drive: { kind: 'lunge', distance: 4.2, dir: 'stick' },
       cooldown: 0.12,
       free: ['rise', 0.5],
-      cancels: { roll: from('rise', 0.5), draw: from('rise', 0), quickDraw: from('rise', 0), staff: from('rise', 0), jump: from('rise', 0.5) },
+      cancels: { roll: from('rise', 0.5), draw: from('rise', 0), quickDraw: from('rise', 0), staff: from('rise', 0), jump: from('rise', 0.5), leap: from('rise', 0.5) },
       motion: need('roll', 'directional combat roll, any of eight directions, archer rises bow ready'),
     },
     dive: {
@@ -46,16 +46,20 @@ export default defineKit({
       phases: [{ name: 'drop', dur: 0.1 }, { name: 'slide', dur: 0.9 }, { name: 'rise', dur: 0.2 }],
       drive: { kind: 'slide', friction: 6, minEntry: 4.5 },
       free: ['slide', 0.3],
-      cancels: { roll: any, jump: any, vault: any, coverEnter: from('slide', 0.2) },
+      cancels: { roll: any, jump: any, leap: any },
       motion: need('slide', 'sprint slide on one hip, leading leg out, torso upright to aim, rises into a run'),
     },
-    vault: {
-      track: 'body', upper: 'claimed',
-      phases: [{ name: 'plant', dur: 0.12 }, { name: 'over', dur: 0.3 }, { name: 'land', dur: 0.15 }],
-      drive: { kind: 'vault', over: 1.4, height: 1.1 },
-      free: ['land', 0.5],
-      cancels: { roll: from('land', 0), draw: from('land', 0), quickDraw: from('over', 0.7), staff: from('land', 0) },
-      motion: need('vault', 'one-hand vault over waist-high cover at a run, lands running'),
+    leap: {
+      track: 'body', upper: 'free',
+      phases: [{ name: 'up', dur: 0.36 }, { name: 'fall', dur: 0.36 }, { name: 'land', dur: 0.12 }],
+      drive: { kind: 'jump', up: 8.9, carry: 5.6 },
+      free: ['land', 0],
+      cancels: { roll: from('land', 0), slide: from('land', 0), leap: from('land', 0) },
+      motion: need(
+        'leap',
+        'running leap over a log, rock or low wall without breaking stride: one-foot take-off, knees tucked high over the obstacle, bow held ready across the chest in his measured archer\'s poise, landing on the lead foot and running on. Clears 1.25 m; the bound is 4 m at a run and 5.6 m at a sprint',
+        'jump',
+      ),
     },
     jump: {
       track: 'body', upper: 'free',
@@ -64,28 +68,6 @@ export default defineKit({
       free: ['land', 0],
       cancels: { roll: from('land', 0), slide: from('land', 0) },
       motion: need('jump', 'running jump, knees up, bow ready for a mid-air shot'),
-    },
-    coverEnter: {
-      track: 'body', upper: 'claimed',
-      phases: [{ name: 'in', dur: 0.2 }],
-      then: 'cover',
-      cancels: { roll: any },
-      motion: need('coverEnter', 'shoulder to the wall, crouch if low, from a walk or a run'),
-    },
-    cover: {
-      track: 'body', upper: 'free',
-      phases: [{ name: 'hold', dur: 0 }],
-      holds: 'hold',
-      drive: { kind: 'stick', maxSpeed: 1.6 },
-      cancels: { coverLeave: any, roll: any, vault: any, dive: any },
-      motion: need('cover', 'in cover, low and high, shuffling along it; peeking left, right and over is the upper track'),
-    },
-    coverLeave: {
-      track: 'body', upper: 'free',
-      phases: [{ name: 'out', dur: 0.2 }],
-      free: ['out', 0.5],
-      cancels: { roll: any },
-      motion: need('coverLeave', 'push off the wall into a run'),
     },
     hurt: {
       track: 'body', upper: 'claimed',

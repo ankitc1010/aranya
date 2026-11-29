@@ -6,7 +6,6 @@ import { createHeroBrain, type RamMove } from '../src/sim/combat/hero-brain';
 import { initAct, stepAct, type ActOut, type ActState } from '../src/sim/combat/moves';
 import { NO_ORDERS, type ActorId, type Body } from '../src/sim/combat/actor';
 import { DEFAULT_SETTINGS } from '../src/sim/combat/controls';
-import { buildCover } from '../src/sim/combat/cover';
 import { coastDistance, MOVE } from '../src/sim/move';
 import { DT, springAngle, wrapAngle, type Radians, type Vec3 } from '../src/sim/math';
 import { input, type Pad } from './hero-fixture';
@@ -48,20 +47,18 @@ interface Row {
   readonly pos: Vec3;
 }
 
-const NO_COVER = buildCover([], []);
-
 function play(ticks: number, s: Script = {}): Row[] {
   const brain = createHeroBrain();
   let act: ActState<RamMove> = initAct<RamMove>();
-  let body: Body = { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, cover: null };
+  let body: Body = { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true };
   const rows: Row[] = [];
   for (let tick = 0; tick < ticks; tick += 1) {
     const yaw = s.cameraYaw?.(tick) ?? 0;
     const vitals = { health: 100, poise: 60, lastHit: -Infinity, state: { kind: 'up' } } as const;
     if (brain.kind !== 'hero') throw new Error('the hero brain');
     const intent = brain.decide({
-      self: 1 as ActorId, body, vitals, act, last: null, cover: NO_COVER, percept: { hostiles: [], threats: [] }, orders: NO_ORDERS, time: tick * DT,
-      input: input(tick, s.pad?.(tick)), settings: DEFAULT_SETTINGS, view: { yaw, pitch: -0.24, eye: [0, 2.6, -4.4] }, targets: [],
+      self: 1 as ActorId, body, vitals, act, last: null, percept: { hostiles: [], threats: [] }, orders: NO_ORDERS, time: tick * DT,
+      input: input(tick, s.pad?.(tick)), settings: DEFAULT_SETTINGS, view: { yaw, pitch: -0.24, eye: [0, 2.6, -4.4] }, targets: [], space: { ray: () => null, sweep: () => null },
     });
     const out = stepAct(act, { kit: ram, intent, incoming: [], vitals, body, dt: { body: DT, upper: DT }, time: tick * DT, tick, target: null, landed: [] });
     const [facing, facingVel] = out.facing.goal === null ? [body.facing, 0] : springAngle(body.facing, body.facingVel, out.facing.goal, out.facing.halflife, DT);

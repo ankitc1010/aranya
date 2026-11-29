@@ -1,7 +1,6 @@
 import type { Seconds, Vec2 } from '../math';
 import type { Stance } from '../anim/motion';
 import type { ActorId, Body, Faction, Orders, Percept, Vitals } from './actor';
-import type { CoverMap } from './cover';
 import { encounterEvents, restartEncounter, stepEncounter, type EncounterDef, type EncounterOut, type EncounterState } from './encounter';
 import type { ActState, Kit, MoveRef } from './moves';
 import { perceive } from './perceive';
@@ -32,7 +31,6 @@ export interface FoesIn {
   readonly projectiles: readonly Projectile[];
   /** Attacks that started last tick. */
   readonly started: readonly MoveRef[];
-  readonly cover: CoverMap;
   readonly space: CombatSpace;
   readonly percepts: ReadonlyMap<ActorId, Percept>;
   readonly squad: SquadState;
@@ -71,7 +69,6 @@ export function stepFoes(i: FoesIn): FoesOut {
     last: i.percepts,
     projectiles: i.projectiles,
     started: i.started,
-    cover: i.cover,
     space: i.space,
     tick: i.tick,
   });
@@ -82,7 +79,7 @@ export function stepFoes(i: FoesIn): FoesOut {
     const tokens = Object.values(a.kit.moves).map((m) => m.token);
     return { id: a.id, pos: [a.body.pos[0], a.body.pos[2]], percept: percepts.get(a.id)!, melee: tokens.includes('melee'), ranged: tokens.includes('ranged'), asking, done: held };
   });
-  const next = direct(i.squad, { time: i.time, hero: { id: i.hero, pos: heroAt, covered: heroActor?.body.cover != null }, squad, cover: i.cover });
+  const next = direct(i.squad, { time: i.time, hero: { id: i.hero, pos: heroAt, facing: heroActor?.body.facing ?? 0, speed: heroActor ? Math.hypot(heroActor.body.vel[0], heroActor.body.vel[2]) : 0 }, squad });
 
   return {
     encounter,

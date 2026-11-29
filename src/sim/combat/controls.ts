@@ -13,7 +13,6 @@ export const COMBAT_BUTTONS = {
   special1: { verb: 'special1', keys: ['KeyU'], pad: [4], slot: { corner: 'bottomRight', x: 186, y: 146, size: 'small' } },
   special2: { verb: 'special2', keys: ['KeyJ'], pad: [5], slot: { corner: 'bottomRight', x: 166, y: 222, size: 'small' } },
   focus: { verb: 'focus', keys: ['KeyF'], pad: [3], slot: { corner: 'topRight', x: 150, y: 62, size: 'medium' } },
-  crouch: { verb: 'crouch', keys: ['KeyC', 'ControlLeft'], pad: [2, 11], slot: { corner: 'bottomLeft', x: 270, y: 52, size: 'small' } },
   pause: { verb: 'pause', keys: ['Enter', 'Escape'], pad: [9], slot: { corner: 'topLeft', x: 50, y: 30, size: 'pill' } },
 } as const satisfies Record<string, { readonly verb: string; readonly keys: readonly string[]; readonly pad: readonly number[]; readonly slot: ControlSlot }>;
 

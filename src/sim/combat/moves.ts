@@ -51,8 +51,8 @@ export interface HitSpec {
   readonly reaction: Reaction;
   /** Knockback speed along the hit's direction, m/s. */
   readonly push: number;
-  /** Unblockable attacks cannot be stopped by cover. */
-  readonly throughCover?: boolean;
+  /** Passes walls, rocks and trees. */
+  readonly throughWalls?: boolean;
 }
 
 /** `lead` is seconds before the hit goes live. */
@@ -72,7 +72,7 @@ export interface MoveDef<M extends string> {
   readonly then?: NoInfer<M>;
   /** From here on the stick takes the body back to locomotion. Absent: only at the end. */
   readonly free?: Mark;
-  /** This phase lasts while the brain holds (a full draw) or until something cuts it (cover, a last stand). */
+  /** This phase lasts while the brain holds (a full draw) or until something cuts it (a last stand). */
   readonly holds?: PhaseName;
   /** Invulnerable inside this window: the dodge's iframes. */
   readonly iframes?: Window;
@@ -96,8 +96,11 @@ export type Drive =
   | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds }
   /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
-  | { readonly kind: 'vault'; readonly over: number; readonly height: number }
-  | { readonly kind: 'jump'; readonly up: number }
+  /**
+   * `up` is the take-off speed; gravity is up over the first phase. With `carry` it is a leap: the least ground speed
+   * it keeps along the way it started, until it lands. The stick no longer steers it.
+   */
+  | { readonly kind: 'jump'; readonly up: number; readonly carry?: number }
   | { readonly kind: 'rooted' };
 
 export interface Kit<M extends string = string> {
@@ -523,27 +526,21 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       const speed = fresh ? along : Math.max(0, along - k.friction * dt);
       return flat([r.dir[0] * speed, r.dir[1] * speed]);
     }
-    case 'vault': {
-      const [plant, over] = [d.phases[0], d.phases[1] ?? d.phases[0]];
-      const across = plant.dur + over.dur;
-      const lift = k.height + VAULT_CLEAR;
-      if (r.t < plant.dur - EPS) return [r.dir[0] * (0.2 * k.over) / plant.dur, lift / plant.dur, r.dir[1] * (0.2 * k.over) / plant.dur];
-      if (r.t < across - EPS) return [r.dir[0] * (0.8 * k.over) / over.dur, 0, r.dir[1] * (0.8 * k.over) / over.dur];
-      const exit = Math.max(intent.speed, 0.5 * m.run);
-      return [r.dir[0] * exit, ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt, r.dir[1] * exit];
-    }
     case 'jump': {
       const up = d.phases[0].dur;
       const g = k.up / up;
-      const fresh = sp !== null && sp[2];
-      const y = fresh ? k.up : ctx.body.grounded && r.t > up ? 0 : ctx.body.vel[1] - g * dt;
+      // The rise follows the move's own clock, not the capsule's measured speed: the controller climbing an edge it
+      // was pushed into adds upward speed, and feeding that back would carry it to the apex.
+      const y = ctx.body.grounded && r.t > up ? 0 : k.up - g * r.t;
+      if (k.carry !== undefined && r.t < startOf(d.phases, d.phases[d.phases.length - 1]!.name) - EPS) {
+        const speed = Math.max(r.speed ?? 0, k.carry);
+        return flat([r.dir[0] * speed, r.dir[1] * speed], y);
+      }
       return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, m.airControl, dt), y);
     }
   }
 }
 
-/** Metres a vault lifts the capsule above the height it clears, so the capsule's base passes over the edge. */
-const VAULT_CLEAR = 0.15;
 /** Below this ground speed he faces where the stick points rather than where he is going. */
 const FACE_STICK_BELOW = 0.3;
 /** Braking out of a reversal, below this ground speed he pivots on his planted feet to face the stick. */
@@ -566,7 +563,8 @@ function faceGoal<M extends string>(m: MoveTuning, run: { readonly r: Running<M>
     const k = d.drive?.kind;
     if (k === 'stick') return { goal: aimYaw ?? (moving >= FACE_STICK_BELOW ? Math.atan2(want[0], want[2]) : null), halflife: MOVE_TURN };
     if (d.upper === 'free' && aimYaw !== null && k !== 'slide') return { goal: aimYaw, halflife: MOVE_TURN };
-    if (k === 'lunge' || k === 'slide' || k === 'vault') return { goal: Math.atan2(r.dir[0], r.dir[1]), halflife: MOVE_TURN };
+    const leaping = d.drive?.kind === 'jump' && d.drive.carry !== undefined;
+    if (k === 'lunge' || k === 'slide' || leaping) return { goal: Math.atan2(r.dir[0], r.dir[1]), halflife: MOVE_TURN };
     return { goal: null, halflife: m.turnHalflife.still };
   }
   if (aimYaw !== null && (upperRunning || ctx.intent.holding)) return { goal: aimYaw, halflife: MOVE_TURN };

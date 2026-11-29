@@ -147,7 +147,7 @@ export function resolve(i: ResolveIn): ResolveOut {
         const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
         if (touch === null) continue;
         const eye: Vec3 = [a.body.pos[0], a.body.pos[1] + CHEST, a.body.pos[2]];
-        if (!live.hit.throughCover && i.space.ray(eye, touch.at) !== null) continue;
+        if (!live.hit.throughWalls && i.space.ray(eye, touch.at) !== null) continue;
         const dx = victim.body.pos[0] - a.body.pos[0], dz = victim.body.pos[2] - a.body.pos[2];
         const l = Math.hypot(dx, dz);
         const dir: Vec3 = l > 1e-6 ? [dx / l, 0, dz / l] : [Math.sin(a.body.facing), 0, Math.cos(a.body.facing)];
@@ -209,7 +209,7 @@ export function resolve(i: ResolveIn): ResolveOut {
 
 type Actor = ResolveIn['actors'][number];
 
-/** Height above the feet a melee hit is judged from for cover, and a missile without a bone aims from. */
+/** Height above the feet a melee hit is judged from for walls, and a missile without a bone aims from. */
 const CHEST = 1.35;
 /** The last stand's window in world time: FOCUS's real window at the slow motion it plays under. */
 const LAST_STAND: Seconds = FOCUS.lastStand.window * FOCUS.lastStand.world;

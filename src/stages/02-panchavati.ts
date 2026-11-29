@@ -1,4 +1,4 @@
-import { defineStage, edgeOf, hills } from '../sim/stage';
+import { defineStage, hills } from '../sim/stage';
 import { defineArena, type Box } from '../sim/combat/arena';
 import { defineEncounter } from '../sim/combat/encounter';
 import ram from '../heroes/ram';
@@ -40,11 +40,6 @@ export default defineStage({
   mechanics: [],
   arena: defineArena({
     blocks: [...LOGS, ...BOULDERS, ...LOW_RUINS, ...HIGH_WALLS],
-    cover: [
-      { kind: 'props', kinds: ['tree', 'rock'] },
-      ...[...LOGS, ...LOW_RUINS].map((b) => edgeOf(b, { height: 'low', vaultable: true })),
-      ...[...BOULDERS, ...HIGH_WALLS].map((b) => edgeOf(b, { height: 'high', vaultable: false })),
-    ],
   }),
   encounter: defineEncounter({
     waves: [

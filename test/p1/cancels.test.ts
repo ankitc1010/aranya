@@ -17,7 +17,7 @@ const DT = 1 / 60;
 
 function readTable(): { cols: string[]; rows: { from: string; cells: string[] }[] } {
   const doc = readFileSync(resolve(import.meta.dirname, '..', '..', 'docs', 'DESIGN_COMBAT.md'), 'utf8').split('\n');
-  const head = doc.findIndex((l) => l.startsWith('| From \\ into'));
+  const head = doc.map((l) => l.startsWith('| From \\ into')).lastIndexOf(true);
   const split = (l: string) => l.split('|').slice(1, -1).map((c) => c.trim());
   const cols = split(doc[head]!).slice(1);
   const rows: { from: string; cells: string[] }[] = [];
@@ -30,7 +30,6 @@ function readTable(): { cols: string[]; rows: { from: string; cells: string[] }[
 
 /** The row's running move: the first word, so "knockdown, then getUp" is knockdown and "staff, then staff2" is staff. */
 const rowMove = (from: string): Move | 'locomotion' => from.split(/[ ,(]/)[0] as Move | 'locomotion';
-const colMove = (col: string): Move => (col === 'cover' ? 'coverEnter' : (col as Move));
 
 const UP: Vitals = { health: 100, poise: 60, lastHit: -Infinity, state: { kind: 'up' } };
 const vitalsFor = (row: Move | 'locomotion'): Vitals =>
@@ -62,7 +61,7 @@ function step(x: Setup) {
   };
   const ctx: ActCtx<Move> = {
     kit: ram, intent, incoming: [], vitals: vitalsFor(row),
-    body: { pos: [0, 0, 0], vel: [0, 0, 7.8] as Vec3, facing: 0, facingVel: 0, grounded: row !== 'jump', cover: null },
+    body: { pos: [0, 0, 0], vel: [0, 0, 7.8] as Vec3, facing: 0, facingVel: 0, grounded: row !== 'jump' && row !== 'leap' },
     dt: { body: DT, upper: DT }, time: 10, tick: 600, target: null, landed: [],
   };
   return { before: s, out: stepAct(s, ctx) };
@@ -86,12 +85,12 @@ const { cols, rows } = readTable();
 
 describe('the cancel table, read from DESIGN_COMBAT.md', () => {
   it('has the rows and columns the kit names', () => {
-    expect(cols).toEqual(['roll', 'dive', 'slide', 'vault', 'jump', 'cover', 'draw', 'release', 'quickDraw', 'staff', 'free']);
+    expect(cols).toEqual(['roll', 'dive', 'slide', 'leap', 'jump', 'draw', 'release', 'quickDraw', 'staff', 'free']);
     for (const r of rows) {
       const m = rowMove(r.from);
       expect(m === 'locomotion' || m in ram.moves, r.from).toBe(true);
     }
-    expect(rows.length).toBe(16);
+    expect(rows.length).toBe(15);
   });
 
   it('the kit passes checkKit', () => {
@@ -107,11 +106,6 @@ describe('the cancel table, read from DESIGN_COMBAT.md', () => {
       if (col === 'free') {
         if (row === 'locomotion' || isUpper(row) || cell === '-') return;
         it(label, () => {
-          if (cell === 'leave') {
-            expect(ram.moves.cover.cancels.coverLeave).toBe('any');
-            expect(startedMove(step({ row, t: 0, want: 'coverLeave' }), 'coverLeave')).toBe(true);
-            return;
-          }
           if (cell === 'forced by vitals') {
             const held = step({ row, t: 0.3, want: null, pushed: true });
             expect(held.out.state.body?.move).toBe('lastStand');
@@ -130,7 +124,7 @@ describe('the cancel table, read from DESIGN_COMBAT.md', () => {
         return;
       }
 
-      const want: Move = row === 'staff' && col === 'staff' ? 'staff2' : colMove(col);
+      const want: Move = row === 'staff' && col === 'staff' ? 'staff2' : col as Move;
       it(label, () => {
         if (row === 'locomotion') {
           if (cell === '') return expect(startedMove(step({ row, t: 0, want }), want)).toBe(false);

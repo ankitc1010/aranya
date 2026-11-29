@@ -1,11 +1,9 @@
 import type { Radians, Vec2, Vec3 } from '../../src/sim/math';
 import type { ActorId, Body } from '../../src/sim/combat/actor';
 import type { Box } from '../../src/sim/combat/arena';
-import type { CoverId, CoverMap, CoverPoint } from '../../src/sim/combat/cover';
 import type { CombatSpace } from '../../src/sim/combat/space';
 
 export const id = (n: number) => n as ActorId;
-export const cid = (n: number) => n as CoverId;
 
 function enter(box: Box, a: Vec3, b: Vec3, pad = 0): number | null {
   const c = Math.cos(box.yaw), s = Math.sin(box.yaw);
@@ -62,35 +60,6 @@ export function boxSpace(boxes: readonly Box[]): CombatSpace & { readonly rays: 
 
 export const wall = (at: Vec2, size: Vec3, yaw: Radians = 0): Box => ({ at: [at[0], size[1] / 2, at[1]], size, yaw, art: 'wall' });
 
-export function coverMap(points: readonly CoverPoint[], space: CombatSpace): CoverMap {
-  const byId = new Map(points.map((p) => [p.id, p]));
-  const protects = (point: CoverId, from: Vec3) => {
-    const p = byId.get(point);
-    if (!p) return false;
-    const body: Vec3 = [p.at[0], p.height === 'low' ? 0.9 : 1.4, p.at[2]];
-    return space.ray(from, body) !== null;
-  };
-  return {
-    points,
-    protects,
-    best: (from, radius, threat, occupied) => {
-      let best: CoverPoint | null = null, bestD = Infinity;
-      for (const p of points) {
-        if (occupied.has(p.id)) continue;
-        const d = Math.hypot(p.at[0] - from[0], p.at[2] - from[1]);
-        if (d > radius) continue;
-        if (threat && !protects(p.id, threat)) continue;
-        if (d < bestD) { best = p; bestD = d; }
-      }
-      return best;
-    },
-  };
-}
-
-export function point(n: number, at: Vec2, out: Radians, height: 'low' | 'high' = 'low', links: readonly number[] = []): CoverPoint {
-  return { id: cid(n), at: [at[0], 0, at[1]], out, height, edges: [], vaultable: height === 'low', links: links.map(cid) };
-}
-
-export const body = (at: Vec2, facing: Radians = 0, cover: CoverId | null = null): Body => ({ pos: [at[0], 0, at[1]], vel: [0, 0, 0], facing, facingVel: 0, grounded: true, cover });
+export const body = (at: Vec2, facing: Radians = 0): Body => ({ pos: [at[0], 0, at[1]], vel: [0, 0, 0], facing, facingVel: 0, grounded: true });
 
 export const yawTo = (a: Vec2, b: Vec2): Radians => Math.atan2(b[0] - a[0], b[1] - a[1]);

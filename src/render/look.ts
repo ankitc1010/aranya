@@ -66,7 +66,7 @@ async function main(): Promise<void> {
       events: [],
       hud: {
         health: 100, maxHealth: 100, meter: 0, lastStand: null, ready: {},
-        label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' },
+        label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
         reticle: { aiming: false, target: null, zone: null },
       },
     };

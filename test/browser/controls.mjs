@@ -47,7 +47,7 @@ try {
   const layout = await L();
   check(layout.kind === 'landscape', 'landscape layout at 844x390');
 
-  const BUTTONS = ['fire', 'aim', 'dodge', 'jump', 'special1', 'special2', 'focus', 'crouch', 'pause'];
+  const BUTTONS = ['fire', 'aim', 'dodge', 'jump', 'special1', 'special2', 'focus', 'pause'];
   const closePanel = async () => {
     if (await page.js('!document.querySelector("#panel").hidden')) {
       await page.js('document.querySelector("#panel .done").click()');

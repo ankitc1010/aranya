@@ -20,13 +20,13 @@ export { decideFoe } from './foe-brain';
  *   dodgeThrough  roll through it: the roll's iframes cover its live window
  *   dodgeOut      leave its area: it lingers past any iframes (a ring, a sweep)
  *   interrupt     hit the user during the windup: it takes extra poise damage there, so a hit staggers it
- *   cover         break line of sight: a ranged attack that cover stops
+ *   breakSight    break line of sight by stepping behind a tree, rock or wall, which a ranged attack cannot pass
  *   headshot      the windup is long and still, and only a headshot breaks its poise in time
  *   sidestep      strafe off its line: fast and straight, it cannot turn once live
- *   jump          a low sweep a jump or vault clears
+ *   jump          a low sweep he can jump or leap over
  *   close         get inside its reach: a long weapon's dead zone
  */
-export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'headshot' | 'sidestep' | 'jump' | 'close';
+export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'breakSight' | 'headshot' | 'sidestep' | 'jump' | 'close';
 
 export type TelegraphCue = 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
 
@@ -91,7 +91,7 @@ export interface CategoryDef<Id extends string> {
   readonly hurtboxes: readonly HurtboxDef[];
   readonly senses: Senses;
   readonly locomotion: Partial<MoveTuning>;
-  /** Roles the director may give it. A category without a ranged attack never gets `suppress` or `hold`. */
+  /** Roles the director may give it. A category without a ranged attack never gets `hold`. */
   readonly roles: readonly Role[];
   /** How close it likes to stand when not attacking, metres. */
   readonly spacing: readonly [min: number, max: number];
@@ -127,7 +127,7 @@ const BLADE_ARM_REACH = 0.9;
 
 /**
  * "Shape" is a hit's kind and what a player reads from it (a hollow centre, ankle height, centred on the user, carried by a
- * lunge, a missile's aim and spread, whether it pierces cover); "reach" is how far it threatens, drive included. Pass the
+ * lunge, a missile's aim and spread, whether it passes walls); "reach" is how far it threatens, drive included. Pass the
  * model's bone roles to check every bone the category names against its rig.
  */
 export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<string>): readonly CategoryError[] {
@@ -153,7 +153,7 @@ export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<stri
     }
   });
   if (!capabilities(def).ranged) {
-    for (const role of def.roles) if (role === 'suppress' || role === 'hold') out.push({ kind: 'roleNeedsRanged', category, role });
+    for (const role of def.roles) if (role === 'hold') out.push({ kind: 'roleNeedsRanged', category, role });
   }
   if (roles) {
     const bones = new Set<string>(def.hurtboxes.map((h) => h.bone));
@@ -191,7 +191,7 @@ function shapeKey(a: AttackDef, h: AttackHit): string {
     case 'arc': return `arc ${s.angle < 1.6 ? 'narrow' : s.angle < 3.5 ? 'wide' : 'round'} ${s.height[1] <= 0.8 ? 'low' : 'high'} ${s.inner > 0 ? 'hollow' : 'solid'}`;
     case 'ring': return `ring ${s.ahead < 0.5 ? 'centred' : 'ahead'} ${s.inner > 0 ? 'hollow' : 'solid'} ${driven}`;
     case 'blade': return `blade ${s.bone} ${driven}`;
-    case 'missile': return `missile ${s.aim} ${(s.count ?? 1) > 1 ? 'spread' : 'single'} ${h.throughCover ? 'piercing' : 'blocked'}`;
+    case 'missile': return `missile ${s.aim} ${(s.count ?? 1) > 1 ? 'spread' : 'single'} ${h.throughWalls ? 'piercing' : 'blocked'}`;
   }
 }
 

@@ -10,6 +10,7 @@ import { FOE_CLIPS } from '../../src/sim/combat/foe';
 import { defineStage, type StageDef } from '../../src/sim/stage';
 import type { WorldFrame } from '../../src/sim/combat/world';
 import type { Vec2 } from '../../src/sim/math';
+import type { Box } from '../../src/sim/combat/arena';
 
 /** Ram's kit on the real world, C1's models, driven only through the buttons a player has. */
 const dir = resolve(import.meta.dirname, '..', '..', 'public', 'chars');
@@ -52,30 +53,76 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     archer = await load('rk_archer', FOE_CLIPS);
   });
 
-  it('vaults the waist-high ruin from a run with Jump, landing on the far side', async () => {
-    const p = await play(without(gymStage, (i) => i < 4));
-    p.stick([0, 1]);
-    p.run(200, () => {
-      if (p.hero().pos[2] > 6.4 && p.hero().move === 'loco' && !p.frames.some((f) => f.actors[0]!.move === 'vault')) p.tap('jump');
+  /**
+   * Runs north from the spawn at whatever the stick asks, taps Jump once he is within `at` of z, and reads the leap off
+   * the frames: the move Jump started, how high he was while over the obstacle's line at z `over`, his ground speed
+   * through the air and as he lands, and where he ends.
+   */
+  const leapAt = async (stage: StageDef, at: number, over: number, sprint: 'off' | 'held' = 'off') => {
+    const p = await play(stage);
+    p.stick([0, 1], sprint);
+    let pressed = -1, label: string | null = null;
+    p.run(240, (i) => {
+      if (pressed < 0 && p.hero().pos[2] > at && p.hero().move === 'loco') {
+        label = p.body().hud.label.jump;
+        p.tap('jump');
+        pressed = i;
+      }
     });
-    expect(p.frames.some((f) => heroOf(f).move === 'vault')).toBe(true);
-    expect(p.hero().pos[2]).toBeGreaterThan(9);
+    const hero = p.frames.map(heroOf);
+    const speed = (i: number) => Math.hypot(hero[i]!.pos[0] - hero[i - 1]!.pos[0], hero[i]!.pos[2] - hero[i - 1]!.pos[2]) * 60;
+    const first = hero.findIndex((h) => h.move === 'leap' || h.move === 'jump');
+    const last = hero.map((h) => h.move === hero[first]?.move).lastIndexOf(true);
+    const airborne = hero.map((_, i) => i).filter((i) => i > first && i <= last && hero[i]!.pos[1] > 0.05);
+    const overLine = hero.filter((h) => Math.abs(h.pos[2] - over) < 0.3);
+    return {
+      move: first < 0 ? null : hero[first]!.move,
+      label,
+      farLabel: p.frames[10]!.hud.label.jump,
+      leaps: hero.filter((h) => h.move === 'leap').length,
+      takeoff: speed(Math.max(1, first)),
+      airSpeeds: airborne.map(speed),
+      landing: speed(Math.min(hero.length - 1, last + 6)),
+      heightOver: overLine.length === 0 ? 0 : Math.min(...overLine.map((h) => h.pos[1])),
+      maxZ: Math.max(...hero.map((h) => h.pos[2])),
+      end: hero.at(-1)!.pos,
+    };
+  };
+  const withBlock = (block: Box): StageDef => defineStage({ ...without(gymStage, (i) => i < 4), arena: { blocks: [block] } });
+
+  it('leaps the low ruin from a run with Jump, over its top and on running past it', async () => {
+    const l = await leapAt(without(gymStage, (i) => i < 4), 6.3, 8);
+    expect(l.farLabel).toBe('jump');
+    expect(l.label).toBe('leap');
+    expect(l.move).toBe('leap');
+    expect(l.heightOver).toBeGreaterThan(1.1);
+    expect(l.end[2]).toBeGreaterThan(9);
+    expect(l.landing).toBeGreaterThan(4.5);
   });
 
-  it('enters cover by pushing into the ruin, peeks over it with Aim, and leaves by pushing away', async () => {
-    const p = await play(without(gymStage, (i) => i < 4));
-    p.stick([0, 1]);
-    p.run(150);
-    const covered = p.frames.findIndex((f) => heroOf(f).move === 'cover');
-    expect(covered).toBeGreaterThan(0);
-    p.latch.press('touch', 'aim');
-    p.run(40);
-    expect(heroOf(p.body()).move).toBe('cover');
-    expect(heroOf(p.body()).upper).toBe('draw');
-    p.latch.release('touch', 'aim');
-    p.stick([0, -1]);
-    p.run(40);
-    expect(p.frames.slice(-40).some((f) => heroOf(f).move === 'coverLeave')).toBe(true);
+  it('leaps a log from a run, holding his run speed through the air', async () => {
+    const l = await leapAt(withBlock({ at: [0, 0, 6], size: [4, 0.7, 0.6], yaw: 0, art: 'log' }), 4.2, 6);
+    expect(l.move).toBe('leap');
+    expect(l.heightOver).toBeGreaterThan(0.7);
+    expect(l.end[2]).toBeGreaterThan(8);
+    expect(Math.min(...l.airSpeeds)).toBeGreaterThan(5.4);
+  });
+
+  it('leaps from a sprint at sprint speed and lands sprinting', async () => {
+    const l = await leapAt(without(gymStage, (i) => i < 4), 5.4, 8, 'held');
+    expect(l.move).toBe('leap');
+    expect(l.takeoff).toBeGreaterThan(7.5);
+    expect(Math.min(...l.airSpeeds)).toBeGreaterThan(7.5);
+    expect(l.heightOver).toBeGreaterThan(1.1);
+    expect(l.landing).toBeGreaterThan(7);
+  });
+
+  it('jumps, and never leaps, at a wall too tall to clear, and stays in front of it', async () => {
+    const l = await leapAt(withBlock({ at: [0, 0, 6], size: [4, 2.4, 0.7], yaw: 0, art: 'wall' }), 4, 6);
+    expect(l.label).toBe('jump');
+    expect(l.move).toBe('jump');
+    expect(l.leaps).toBe(0);
+    expect(l.maxZ).toBeLessThan(5.65);
   });
 
   it('slides from a sprint with Dodge, and slides farther from a faster entry', async () => {
@@ -180,7 +227,7 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   it('the HUD labels follow context and Dodge shows its cooldown', async () => {
     const p = await play(without(gymStage, (i) => i === 0));
     p.run(10);
-    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' });
+    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump' });
     p.latch.press('touch', 'aim');
     p.run(30);
     expect(p.body().hud.label.fire).toBe('fire');
@@ -190,16 +237,6 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
     p.stick([0, 1], 'held');
     p.run(30);
     expect(p.body().hud.label.dodge).toBe('slide');
-    expect(p.body().hud.label.crouch).toBe('slide');
-    p.stick([0, 1]);
-    for (let i = 0; i < 180 && p.hero().pos[2] < 6.6; i += 1) p.run(1);
-    p.stick([0, 0]);
-    p.run(10);
-    expect(p.body().hud.label.jump).toBe('vault');
-    p.stick([0, 0]);
-    p.tap('crouch');
-    p.run(10);
-    expect(p.body().hud.label.crouch).toBe('stand');
     p.stick([-1, 0]);
     p.tap('dodge');
     p.run(40);

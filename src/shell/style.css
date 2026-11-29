@@ -102,7 +102,6 @@ body {
 .btn[data-c='aim'] { --c: var(--x); }
 .btn[data-c='dodge'] { --c: var(--b); }
 .btn[data-c='jump'] { --c: var(--y); }
-.btn[data-c='crouch'] { --c: #6a5aa8; }
 .btn[data-c='pause'] {
   border-radius: 999px;
   border: 2px solid #fffffff2;

@@ -1,11 +1,10 @@
-import { DT, springAngle, wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
+import { DT, springAngle, wrapAngle, type Radians, type Seconds, type Vec2, type Vec3 } from '../math';
 import { hasVerb, type InputFrame } from '../input';
 import { copyPose, createPose, forward, rotateVec, type Pose } from '../pose';
 import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic';
 import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals, type VitalState } from './actor';
 import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
-import { buildCover, type CoverId, type CoverMap, type CoverPoint } from './cover';
 import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
 import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
@@ -18,7 +17,7 @@ import { OWNER_CALLS } from './hero-calls';
 import { initSquad, type Role, type SquadState } from './squad';
 import type { CameraView } from '../camera';
 import type { Character, Joint, SeamWarning } from '../character';
-import { heightAt, PROP_BODIES, seeded, type Heightfield, type Placement } from '../stage';
+import { heightAt, seeded, type Heightfield, type Placement } from '../stage';
 import { createProbe, type Probe, type SlideGroup, type TickRecord } from '../probe';
 import { createPhysics, type Physics } from '../physics';
 import { clipSource, createAnimator, type PoseAnimator } from '../anim/animator';
@@ -68,7 +67,7 @@ export type WorldEvent =
   /** A move instance with hits ended without landing one. */
   | { readonly kind: 'miss'; readonly ref: MoveRef }
   | { readonly kind: 'role'; readonly actor: ActorId; readonly role: Role }
-  | { readonly kind: 'flank'; readonly actor: ActorId; readonly cover: CoverId }
+  | { readonly kind: 'flank'; readonly actor: ActorId; readonly at: Vec2 }
   | { readonly kind: 'wave'; readonly name: string };
 
 /** Its pose buffer is written in place. */
@@ -115,8 +114,7 @@ export interface Hud {
   readonly label: {
     readonly fire: 'fire' | 'quickDraw' | 'staff';
     readonly dodge: 'roll' | 'dive' | 'slide';
-    readonly jump: 'jump' | 'vault';
-    readonly crouch: 'crouch' | 'stand' | 'slide';
+    readonly jump: 'jump' | 'leap';
   };
   readonly reticle: { readonly aiming: boolean; readonly target: ActorId | null; readonly zone: HurtZone | null };
 }
@@ -131,7 +129,6 @@ export interface World {
   tick(input: InputFrame): void;
   configure(settings: ControlSettings): void;
   readonly frames: { readonly prev: WorldFrame; readonly cur: WorldFrame };
-  readonly cover: CoverMap;
   /** The hero's animation and input measurements, tick by tick. */
   readonly probe: Probe;
   /** Load-time warnings: a missing optional clip, an unmet motion need. */
@@ -151,7 +148,7 @@ export interface WorldSetup {
 }
 
 /**
- * Builds the world: Rapier with the stage's props and the arena's blocks, the cover map, and the hero; then ticks every
+ * Builds the world: Rapier with the stage's props and the arena's blocks, and the hero; then ticks every
  * system in SYSTEMS order. Each system returns only its own table, and nothing reads a table before the system that
  * writes it has run this tick, except as last tick's value.
  *
@@ -170,12 +167,6 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   const onGround = (x: number, z: number) => heightAt(ground, x, z);
   const arena = setup.arena;
   for (const b of arena?.blocks ?? []) physics.addStatic({ ...b, at: [b.at[0], onGround(b.at[0], b.at[2]) + b.at[1], b.at[2]] });
-  const kinds = new Set(arena?.cover.flatMap((c) => (c.kind === 'props' ? c.kinds : [])) ?? []);
-  const solids = placements
-    .filter((p) => (kinds as ReadonlySet<string>).has(p.kind) && PROP_BODIES[p.kind] !== null)
-    .map((p) => ({ at: p.at, radius: PROP_BODIES[p.kind]!.radius * p.scale, height: PROP_BODIES[p.kind]!.height * p.scale }));
-  const cover = buildCover(arena?.cover ?? [], solids, onGround);
-  const coverGrid = gridOf(cover);
 
   const warnings: SeamWarning[] = [];
   const live = new Map<ActorId, Live>();
@@ -208,7 +199,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   const hero = setup.hero;
   const spawnAt: Vec3 = [setup.spawn.at[0], onGround(setup.spawn.at[0], setup.spawn.at[2]), setup.spawn.at[2]];
   let heroLive = join(hero, spawnAt, setup.spawn.yaw);
-  const heroBody: Body = { pos: spawnAt, vel: [0, 0, 0], facing: setup.spawn.yaw, facingVel: 0, grounded: true, cover: null };
+  const heroBody: Body = { pos: spawnAt, vel: [0, 0, 0], facing: setup.spawn.yaw, facingVel: 0, grounded: true };
 
   // Mechanics' actors join after the hero, in stage order, with ids from 2.
   const placed: [ActorSpec, Live][] = [];
@@ -219,7 +210,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       placed.push([spec, join(spec, [x.at[0], onGround(x.at[0], x.at[1]), x.at[1]], x.yaw ?? 0)]);
     }
   }
-  const bodyAt = (a: Live): Body => ({ pos: a.root.pos, vel: [0, 0, 0], facing: a.root.yaw, facingVel: 0, grounded: true, cover: null });
+  const bodyAt = (a: Live): Body => ({ pos: a.root.pos, vel: [0, 0, 0], facing: a.root.yaw, facingVel: 0, grounded: true });
 
   let settings = setup.settings;
   const probe = createProbe();
@@ -280,7 +271,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     live.delete(hero.id);
     const a = join(hero, at, yaw);
     heroLive = a;
-    const body: Body = { pos: at, vel: [0, 0, 0], facing: yaw, facingVel: 0, grounded: true, cover: null };
+    const body: Body = { pos: at, vel: [0, 0, 0], facing: yaw, facingVel: 0, grounded: true };
     return {
       ...s,
       bodies: new Map([...s.bodies, [hero.id, body]]),
@@ -384,7 +375,6 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
   const world: World = {
     frames,
-    cover,
     probe,
     warnings,
     configure(s) {
@@ -405,9 +395,9 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
           time, tick, hero: hero.id,
           actors: [...prior.roster.values()].map((spec) => {
             const stance = prior.intents.get(spec.id)?.move.stance ?? 'stand';
-            return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height * (stance === 'crouch' ? CROUCH_HEIGHT : 1), stance };
+            return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height, stance };
           }),
-          projectiles: prior.projectiles, started, cover, space: physics, percepts: prior.percepts, squad: prior.squad,
+          projectiles: prior.projectiles, started, space: physics, percepts: prior.percepts, squad: prior.squad,
           encounter: { def: setup.encounter, state: prior.encounter }, heroDied,
         });
         events.push(...fo.events);
@@ -433,10 +423,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       for (const [id, spec] of prior.roster) {
         const base: BrainCtx = {
           self: id, body: prior.bodies.get(id)!, vitals: prior.vitals.get(id)!, act: prior.acts.get(id)!, last: prior.intents.get(id) ?? null,
-          cover, percept: percepts.get(id) ?? NO_PERCEPT, orders: orders.get(id) ?? NO_ORDERS, time,
+          percept: percepts.get(id) ?? NO_PERCEPT, orders: orders.get(id) ?? NO_ORDERS, time,
         };
         const brain = spec.brain;
-        intents.set(id, brain.kind === 'hero' ? brain.decide({ ...base, input, settings, view: { yaw: yawNow, pitch, eye }, targets }) : brain.decide(base));
+        intents.set(id, brain.kind === 'hero' ? brain.decide({ ...base, input, settings, view: { yaw: yawNow, pitch, eye }, targets, space: physics }) : brain.decide(base));
       }
 
       // 4 focus, on real time, from last tick's facts and this tick's input.
@@ -476,7 +466,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt], id === hero.id);
         const vel: Vec3 = [(c.pos[0] - b.pos[0]) / dt, (c.pos[1] - b.pos[1]) / dt, (c.pos[2] - b.pos[2]) / dt];
         const [facing, facingVel] = out.facing.goal === null ? spinDown(b.facing, b.facingVel, out.facing.halflife, dt) : springAngle(b.facing, b.facingVel, out.facing.goal, out.facing.halflife, dt);
-        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(coverGrid, c.pos, vel) });
+        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded });
       }
       physics.settle();
 
@@ -591,7 +581,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const victim = followed === null ? null : bodies.get(followed.victim) ?? null;
       const lens = stepLens(prior.lens, {
         hero: { pos: heroBodyNow.pos, vel: heroBodyNow.vel, facing: heroBodyNow.facing, height: heroLive.ch.height },
-        aim: steer?.view ?? null, aiming: steer?.aiming ?? false, cover: steer?.cover ?? null, focus: focus.mode,
+        aim: steer?.view ?? null, aiming: steer?.aiming ?? false, focus: focus.mode,
         projectile: arrow?.pos ?? null, projectileVel: arrow?.vel ?? null, victim: victim === null ? null : [victim.pos[0], victim.pos[1] + 0.9, victim.pos[2]],
       }, physics, LENS, realDt);
       finishing = r.finishing;
@@ -639,8 +629,6 @@ function inView(v: CameraView, p: Vec3): boolean {
 
 /** World seconds a dead hero lies before he comes back at the checkpoint. */
 const RESPAWN: Seconds = 2.5;
-/** A crouched capsule's height, as a share of the standing one, for sight. */
-const CROUCH_HEIGHT = 0.65;
 
 /**
  * The telegraphs whose moment this tick crossed: each fires `lead` seconds before its move's first hit goes live, so
@@ -668,8 +656,6 @@ const RADIUS_PER_HEIGHT = 0.165;
 const KNOCKBACK = 5;
 /** His head turns to a look offer only inside this angle of his facing. */
 const LOOK_CONE: Radians = (100 * Math.PI) / 180;
-/** An actor this close to a cover point, and slower than this, holds it. */
-const HOLD = { reach: 0.5, speed: 2.5 } as const;
 const NO_PERCEPT: Percept = { hostiles: [], threats: [] };
 const HURT: readonly Cue[] = [{ kind: 'vibrate', ms: 40 }, { kind: 'shake', amp: 0.12, ms: 220 }];
 
@@ -714,37 +700,6 @@ function fullVitals(kit: ActorSpec['kit']): Vitals {
 /** The move system's facing with nothing to face: it coasts to where its spin carries it rather than stopping dead. */
 function spinDown(a: Radians, v: number, halflife: Seconds, dt: Seconds): readonly [Radians, number] {
   return springAngle(a, v, a + (v * halflife) / (2 * Math.LN2), halflife, dt);
-}
-
-/** The cover points by 1 m ground cell, built once: the map never changes, and a hold looks only round the actor. */
-type CoverGrid = ReadonlyMap<number, readonly CoverPoint[]>;
-const cell = (x: number, z: number) => Math.floor(x) * 4096 + Math.floor(z);
-
-function gridOf(cover: CoverMap): CoverGrid {
-  const grid = new Map<number, CoverPoint[]>();
-  for (const p of cover.points) {
-    const k = cell(p.at[0], p.at[2]);
-    const list = grid.get(k);
-    if (list) list.push(p);
-    else grid.set(k, [p]);
-  }
-  return grid;
-}
-
-/** The nearest cover point within HOLD.reach of a slow actor, from the 3x3 cells round it (HOLD.reach is under a cell). */
-function holding(grid: CoverGrid, pos: Vec3, vel: Vec3): CoverId | null {
-  if (Math.hypot(vel[0], vel[2]) > HOLD.speed) return null;
-  let best: CoverId | null = null, d: number = HOLD.reach;
-  const cx = Math.floor(pos[0]), cz = Math.floor(pos[2]);
-  for (let i = -1; i <= 1; i += 1) {
-    for (let j = -1; j <= 1; j += 1) {
-      for (const p of grid.get((cx + i) * 4096 + cz + j) ?? []) {
-        const e = Math.hypot(p.at[0] - pos[0], p.at[2] - pos[2]);
-        if (e <= d) [best, d] = [p.id, e];
-      }
-    }
-  }
-  return best;
 }
 
 /** Not an actor: a mechanic's look point the crosshair may take, as a training post is. */
@@ -834,7 +789,7 @@ function initLens(b: Body, height: number): LensState {
 function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look: HeroLook | null, time: Seconds): Hud {
   const v = s.vitals.get(hero.id)!;
   const ls = s.focus.mode.kind === 'lastStand' ? Math.max(0, s.focus.mode.until - s.focus.real) : null;
-  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' };
+  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump' };
   const share = (move: string) => {
     const cd = hero.kit.moves[move]?.cooldown ?? 0;
     const at = out?.state.ready[move];

@@ -1,7 +1,7 @@
 import type { Radians, Vec2, Vec3 } from './math';
 import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
-import type { ArenaDef, Box, CoverSpec } from './combat/arena';
+import type { ArenaDef } from './combat/arena';
 import type { EncounterDef } from './combat/encounter';
 
 /**
@@ -168,24 +168,6 @@ export function seeded(seed: number): () => number {
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * The run of cover along a block's long axis, from end to end through its centre, so a stage names each wall once and its
- * cover follows it. Yaw turns the block's local +x toward -z, as it turns +z toward +x.
- */
-export function edgeOf(b: Box, o: { readonly height: 'low' | 'high'; readonly vaultable: boolean; readonly every?: number }): CoverSpec {
-  const long = b.size[0] >= b.size[2];
-  const half = (long ? b.size[0] : b.size[2]) / 2;
-  const axis: Vec2 = long ? [Math.cos(b.yaw), -Math.sin(b.yaw)] : [Math.sin(b.yaw), Math.cos(b.yaw)];
-  return {
-    kind: 'edge',
-    from: [b.at[0] - axis[0] * half, b.at[2] - axis[1] * half],
-    to: [b.at[0] + axis[0] * half, b.at[2] + axis[1] * half],
-    height: o.height,
-    every: o.every ?? 1.2,
-    vaultable: o.vaultable,
   };
 }
 
