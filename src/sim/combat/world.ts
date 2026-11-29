@@ -1,8 +1,8 @@
 import { DT, springAngle, wrapAngle, type Radians, type Seconds, type Vec3 } from '../math';
-import type { InputFrame } from '../input';
+import { hasVerb, type InputFrame } from '../input';
 import { copyPose, createPose, forward, rotateVec, type Pose } from '../pose';
 import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic';
-import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals } from './actor';
+import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals, type VitalState } from './actor';
 import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
 import { buildCover, type CoverId, type CoverMap } from './cover';
@@ -10,11 +10,13 @@ import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
 import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
 import { stepFoes } from './foe-systems';
-import { projectileStep, resolve, type Hit, type PlacedHurtbox, type Projectile } from './resolve';
+import { projectileStep, resolve, type Hit, type PlacedHurtbox, type Projectile, type ResolveOut } from './resolve';
 import { initFocus, stepFocus, type FocusEvent, type FocusState } from './time';
-import type { LensState } from './lens';
+import { LENS, initLens as initLensState, lensView, stepLens, type LensState } from './lens';
+import { heroLook, type HeroLook } from './hero-brain';
+import { OWNER_CALLS } from './hero-calls';
 import { initSquad, type Role, type SquadState } from './squad';
-import { CAMERA, initCamera, stepCamera, viewOf, type CameraView } from '../camera';
+import type { CameraView } from '../camera';
 import type { Character, Joint, SeamWarning } from '../character';
 import { heightAt, PROP_BODIES, seeded, type Heightfield, type Placement } from '../stage';
 import { createProbe, type Probe, type SlideGroup, type TickRecord } from '../probe';
@@ -230,6 +232,42 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   const flying = new Map<number, MoveRef>();
   let telegraphCues: CombatCue[] = [];
   let lastDemon: ActorId | null = null;
+  let finishing: ResolveOut['finishing'] = null;
+  let lastStandUsed = false;
+
+  /**
+   * The focus step's own inputs this tick: the Divya Drishti button (a tap toggles, or a hold runs it, by
+   * OWNER_CALLS.focus); last tick's shoot-dodge (a hero body move that lunges into the air with the bow free); the
+   * kill cam's prediction; the arrow it rides gone; the hero up again from a last stand.
+   */
+  const heroFocus = (input: InputFrame, s: WorldState): FocusEvent[] => {
+    const out: FocusEvent[] = [];
+    const press = hasVerb(input.pressed, 'focus'), lift = hasVerb(input.released, 'focus');
+    if (press || (OWNER_CALLS.focus === 'hold' && lift)) out.push({ kind: 'toggle' });
+    const last = lastActs.get(hero.id);
+    for (const e of last?.events ?? []) {
+      if (e.kind !== 'started') continue;
+      const d = hero.kit.moves[e.ref.move];
+      if (d?.track === 'body' && d.upper === 'free' && d.drive?.kind === 'lunge' && d.drive.air !== undefined) out.push({ kind: 'dive' });
+    }
+    if (finishing !== null && s.focus.mode.kind !== 'killcam') out.push({ kind: 'finishing', projectile: finishing.projectile, victim: finishing.victim });
+    const m = s.focus.mode;
+    if (m.kind === 'killcam' && !s.projectiles.some((q) => q.id === m.projectile)) out.push({ kind: 'landed', projectile: m.projectile });
+    const before = lastVitals, now = s.vitals.get(hero.id)!.state.kind;
+    if (before === 'lastStand' && now === 'up') out.push({ kind: 'recovered' });
+    lastVitals = now;
+    return out;
+  };
+  let lastVitals: VitalState['kind'] = 'up';
+
+  /** The hero's kit as resolve sees it: no last stand when the owner's call rules one out now. */
+  const heroKit = (meter: number) => {
+    const call = OWNER_CALLS.lastStand;
+    const ok = meter >= call.minMeter && (call.every || !lastStandUsed);
+    if (ok) return hero.kit;
+    const { lastStand: _, ...without } = hero.kit;
+    return without;
+  };
 
   /** The hero back at the encounter's checkpoint, or the spawn, at full health with the meter as it was. */
   const respawn = (s: WorldState): WorldState => {
@@ -337,8 +375,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   let time = 0;
 
   const frame = (): FrameBuffer => ({
-    tick: -1, hero: hero.id, actors: [actorFrame(heroLive, heroBody, state.vitals.get(hero.id)!, null)], projectiles: [], camera: viewOf(state.lens.rig, CAMERA),
-    focus: { scale: 1, meter: state.focus.meter, mode: 'real' }, cues: [], props: new Map(), events: [], hud: hudOf(state, hero, null, n),
+    tick: -1, hero: hero.id, actors: [actorFrame(heroLive, heroBody, state.vitals.get(hero.id)!, null)], projectiles: [], camera: lensView(state.lens),
+    focus: { scale: 1, meter: state.focus.meter, mode: 'real' }, cues: [], props: new Map(), events: [], hud: hudOf(state, hero, null, null, 0),
   });
   const frames = { prev: frame(), cur: frame() };
 
@@ -359,6 +397,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const heroV = state.vitals.get(hero.id)!;
       const heroDied = heroV.state.kind === 'dead' && time - heroV.state.at >= RESPAWN;
       let prior = heroDied ? respawn(state) : state;
+      if (heroDied) lastStandUsed = false;
       if (setup.encounter !== null && prior.encounter !== null) {
         const fo = stepFoes({
           time, tick, hero: hero.id,
@@ -370,6 +409,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
           encounter: { def: setup.encounter, state: prior.encounter }, heroDied,
         });
         events.push(...fo.events);
+        if (fo.events.some((e) => e.kind === 'checkpoint')) lastStandUsed = false;
         prior = { ...prior, percepts: fo.percepts, orders: new Map([...prior.orders, ...fo.orders]), squad: fo.squad, encounter: fo.encounter?.state ?? prior.encounter };
         if (fo.encounter !== null) {
           lastDemon = fo.encounter.last;
@@ -380,10 +420,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const orders = prior.orders;
 
       // 3 decide.
-      const view = viewOf(prior.lens.rig, CAMERA);
+      const view = lensView(prior.lens);
       const yawNow = prior.lens.rig.yaw;
       const eye = view.eye;
-      const pitch = Math.atan2(view.target[1] - eye[1], Math.hypot(view.target[0] - eye[0], view.target[2] - eye[2]));
+      const pitch = prior.lens.rig.pitch;
       const hostileBoxes = placeBoxes([...live.values()].filter((a) => a.spec.faction !== hero.faction && prior.vitals.get(a.spec.id)?.state.kind !== 'dead'));
       const aimView = { yaw: yawNow, pitch, eye, fovY: view.fovY };
       const targets = [...aimTargets(aimView, hostileBoxes, hero.faction, physics), ...propTargets(aimView, lookOffers, physics)].sort((x, y) => Math.hypot(x.off[0], x.off[1]) - Math.hypot(y.off[0], y.off[1]));
@@ -398,7 +438,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       }
 
       // 4 focus, on real time, from last tick's facts and this tick's input.
-      const focusEvents = focusFrom(prior.events, prior, hero.id);
+      const focusEvents = [...focusFrom(prior.events, hero.id), ...heroFocus(input, prior)];
       const focus = stepFocus(prior.focus, focusEvents, realDt);
       const worldDt = realDt * focus.scales.world;
       const dtOf = (id: ActorId, track: 'body' | 'upper'): Seconds => (id === hero.id ? realDt * (track === 'body' ? focus.scales.heroBody : focus.scales.heroUpper) : worldDt);
@@ -461,7 +501,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
       // 8 resolve, then the mechanics.
       const vitalsNow = prior.vitals;
-      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: spec.kit, intent: intents.get(spec.id)! }));
+      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: spec.id === hero.id ? heroKit(focus.meter) : spec.kit, intent: intents.get(spec.id)! }));
       const r = resolve({
         time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: lastDemon,
         bone: (id, role, local, when) => {
@@ -478,7 +518,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         events.push({ kind: 'hit', hit: h });
         const v = r.vitals.get(h.to)!;
         if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: h.to === lastDemon });
-        if (v.state.kind === 'lastStand' && prior.vitals.get(h.to)!.state.kind === 'up') events.push({ kind: 'heroDown', by: h.by.actor });
+        if (v.state.kind === 'lastStand' && prior.vitals.get(h.to)!.state.kind === 'up') {
+          events.push({ kind: 'heroDown', by: h.by.actor });
+          lastStandUsed = true;
+        }
       }
       for (const d of r.dodges) events.push({ kind: 'perfectDodge', actor: d.to });
       for (const h of r.hits) struckBy.add(h.by.instance);
@@ -533,8 +576,16 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       look = nearestOffer(offers, heroBodyNow);
 
       // 9 lens, on real time.
-      const rig = stepCamera(prior.lens.rig, { pos: heroBodyNow.pos, vel: heroBodyNow.vel, facing: heroBodyNow.facing, height: heroLive.ch.height }, input, physics, CAMERA, realDt);
-      const lens: LensState = { ...prior.lens, rig };
+      const steer = heroLook(hero.brain);
+      const followed = focus.mode.kind === 'killcam' ? focus.mode : null;
+      const arrow = followed === null ? null : r.projectiles.find((q) => q.id === followed.projectile) ?? null;
+      const victim = followed === null ? null : bodies.get(followed.victim) ?? null;
+      const lens = stepLens(prior.lens, {
+        hero: { pos: heroBodyNow.pos, vel: heroBodyNow.vel, facing: heroBodyNow.facing, height: heroLive.ch.height },
+        aim: steer?.view ?? null, aiming: steer?.aiming ?? false, cover: steer?.cover ?? null, focus: focus.mode,
+        projectile: arrow?.pos ?? null, projectileVel: arrow?.vel ?? null, victim: victim === null ? null : [victim.pos[0], victim.pos[1] + 0.9, victim.pos[2]],
+      }, physics, LENS, realDt);
+      finishing = r.finishing;
 
       units += focus.scales.world;
       time = units * DT;
@@ -550,13 +601,13 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       out.tick = tick;
       out.actors = [...state.roster.keys()].map((id) => actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)));
       out.projectiles = r.projectiles.map((p) => ({ id: p.id, owner: p.owner, faction: p.faction, kind: p.spec.kind, pos: p.pos, vel: p.vel }));
-      out.camera = viewOf(rig, CAMERA);
+      out.camera = lensView(lens);
       out.focus = { scale: focus.scales.world, meter: focus.meter, mode: focus.mode.kind };
       out.cues = cues;
       out.props.clear();
       for (const [k, p] of propPoses) out.props.set(k, p);
       out.events = events;
-      out.hud = hudOf(state, hero, acts.get(hero.id)!, tick);
+      out.hud = hudOf(state, hero, acts.get(hero.id)!, steer, time);
 
       const a = heroLive.anim.sample;
       const lastVel = prior.bodies.get(hero.id)!.vel;
@@ -703,8 +754,8 @@ function stamp(out: ActOut<string>, id: ActorId): ActOut<string> {
   };
 }
 
-/** What the focus step hears from last tick: the hero's dive, his hits and kills, his dodges, his going down. */
-function focusFrom(events: readonly WorldEvent[], prior: WorldState, hero: ActorId): FocusEvent[] {
+/** What the focus step hears from last tick's events: the hero's hits and kills, his perfect dodges, his going down. */
+function focusFrom(events: readonly WorldEvent[], hero: ActorId): FocusEvent[] {
   const out: FocusEvent[] = [];
   for (const e of events) {
     if (e.kind === 'hit' && e.hit.by.actor === hero) out.push({ kind: 'hit', headshot: e.hit.zone === 'head' });
@@ -712,7 +763,6 @@ function focusFrom(events: readonly WorldEvent[], prior: WorldState, hero: Actor
     else if (e.kind === 'perfectDodge' && e.actor === hero) out.push({ kind: 'perfectDodge' });
     else if (e.kind === 'heroDown') out.push({ kind: 'heroDown', by: e.by });
   }
-  void prior;
   return out;
 }
 
@@ -733,18 +783,27 @@ function actorFrame(a: Live, b: Body, v: Vitals, out: ActOut<string> | null, reu
 }
 
 function initLens(b: Body, height: number): LensState {
-  const rig = initCamera({ pos: b.pos, vel: b.vel, facing: b.facing, height }, CAMERA);
-  return { rig, mode: { kind: 'follow' }, eased: { arm: CAMERA.arm, shoulder: 0, fovY: CAMERA.fovY } };
+  return initLensState({ pos: b.pos, vel: b.vel, facing: b.facing, height });
 }
 
-function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, tick: number): Hud {
+/**
+ * The HUD from the hero's tables and his brain's look: health, the meter, the last stand's real seconds left, each
+ * button's share of its cooldown (a button absent is always ready), and what the contextual buttons do now.
+ */
+function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look: HeroLook | null, time: Seconds): Hud {
   const v = s.vitals.get(hero.id)!;
   const ls = s.focus.mode.kind === 'lastStand' ? Math.max(0, s.focus.mode.until - s.focus.real) : null;
-  void tick;
+  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' };
+  const share = (move: string) => {
+    const cd = hero.kit.moves[move]?.cooldown ?? 0;
+    const at = out?.state.ready[move];
+    return cd <= 0 || at === undefined ? 1 : Math.max(0, Math.min(1, 1 - (at - time) / cd));
+  };
   return {
-    health: v.health, maxHealth: hero.kit.vitals.health, meter: s.focus.meter, lastStand: ls, ready: {},
-    label: { fire: out?.state.upper !== null && out?.state.upper?.move === 'draw' ? 'fire' : 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' },
-    reticle: { aiming: out?.state.upper?.move === 'draw', target: null, zone: null },
+    health: v.health, maxHealth: hero.kit.vitals.health, meter: s.focus.meter, lastStand: ls,
+    ready: { dodge: share(label.dodge), focus: s.focus.meter > 0 || s.focus.mode.kind === 'focus' ? 1 : 0 },
+    label,
+    reticle: look?.reticle ?? { aiming: false, target: null, zone: null },
   };
 }
 

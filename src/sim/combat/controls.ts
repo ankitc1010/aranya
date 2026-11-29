@@ -1,4 +1,3 @@
-import { stickOfThumb } from '../input';
 import type { Vec2 } from '../math';
 
 /**
@@ -52,6 +51,8 @@ export interface FloatingStick {
 }
 
 export const STICK_RING = {
+  /** Below this share of full the stick reads zero. */
+  deadzone: 0.15,
   /** Thumb distance as a share of the stick radius at which it reads full. */
   full: 0.75,
   /** Past this share, pushed forward within `lockCone` of straight up, it sprints; released there, it locks. */
@@ -92,3 +93,13 @@ export interface ControlSettings {
 }
 
 export const DEFAULT_SETTINGS: ControlSettings = { look: 150, aimLook: 70, invertY: false, aimAssist: 'moderate', leftHanded: false };
+
+/** Thumb offset in CSS px from the stick's origin (screen y grows down) to a stick (z forward): radial deadzone, full at STICK_RING.full of the radius. */
+export function stickOfThumb(dx: number, dy: number, radius: number): Vec2 {
+  const full = radius * STICK_RING.full;
+  const m = Math.min(1, Math.hypot(dx, dy) / full);
+  if (m < STICK_RING.deadzone) return [0, 0];
+  const gain = (m - STICK_RING.deadzone) / (1 - STICK_RING.deadzone);
+  const len = Math.hypot(dx, dy);
+  return [(dx / len) * gain + 0, (-dy / len) * gain + 0];
+}

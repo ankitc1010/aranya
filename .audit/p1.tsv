@@ -18,3 +18,5 @@ ts	phase	decision	why	evidence	result
 2026-11-29T03:04:05Z	rules	upper reactions cut only the upper track; zone scales poise	coordinator decided both from F1's reading: an arrow must not cancel an armoured charge	3b360e4	tests green
 2026-11-29T03:10:16Z	wiring	wired F1's stepFoes into systems 0-2, spawns, despawns, respawn; telegraph fires lead before the hit; encounter view gets the film light	coordinator: F1 is on main, wire it as part of p1.0	8086960 test/p1/demons.test.ts out/drive/p10-panchavati.json	618 tests green; Panchavati 16.7 ms frames at 4x with wave 1
 2026-11-29T03:10:16Z	wiring	made Running.speed and ActorFrame.upper optional	after merging main, F1's fixtures failed to compile on my required additions	73bd901	check green
+2026-11-29T03:11:11Z	tag	tagged p1.0 at 349cc49 and told the coordinator	brief hand-off: F1 waits on the tag	git tag p1.0	check clean, 618 tests, owners 0
+2026-11-29T03:15:34Z	miss	miss events: on instance end without a hit; missiles wait for their last projectile	coordinator: F1's brute ledger showed 0 misses; an arrow can land after its release ends	b2dce6f	619 tests green; told the coordinator
