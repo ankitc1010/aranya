@@ -452,7 +452,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
 
       for (const mesh of missiles.values()) mesh.count = 0;
       for (const pr of cur.projectiles) {
-        if (pr.owner === cur.hero) continue;
+        if (pr.faction === 'ayodhya') continue;
         const mesh = missiles.get(pr.kind) ?? missiles.get('dart')!;
         if (mesh.count >= MISSILE_CAP) continue;
         const was = prev.projectiles.find((x) => x.id === pr.id) ?? pr;

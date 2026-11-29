@@ -3,12 +3,12 @@ import lights from '../look/lights.json';
 import type { Character } from '../sim/character';
 import type { CombatCue, WorldFrame } from '../sim/combat/world';
 import type { Cue, PropPose } from '../sim/mechanic';
-import { createPose } from '../sim/pose';
+import { createPose, type Pose } from '../sim/pose';
 import { seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
 import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
-import { loadHero } from './hero';
+import { loadHero, type HeroView } from './hero';
 import { createArrowView } from './arrows';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
@@ -143,6 +143,8 @@ export async function createRenderer(
   world: { readonly ground: Heightfield; readonly placements: readonly Placement[] },
   hero: { readonly glb: ArrayBuffer; readonly character: Character },
   demons: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }> = new Map(),
+  /** The stage's other heroes, by file: each brother is drawn as a hero, as the first is. */
+  brothers: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }> = new Map(),
 ): Promise<Renderer> {
   const light = parseFilmLight(lights, stage.light);
   const shared = toonShared(light);
@@ -192,14 +194,18 @@ export async function createRenderer(
   scene.add(flash);
 
   const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
+  /** Every brother's view by his file, each with its own pose buffer. */
+  const heroViews = new Map<string, { view: HeroView; pose: Pose }>([[stage.heroes[0].file, { view: heroView, pose: createPose(hero.character.rig.names.length) }]]);
+  for (const [file, b] of brothers) heroViews.set(file, { view: await loadHero(b.glb, b.character, filmLook(b.character.look), light), pose: createPose(b.character.rig.names.length) });
   // Every other actor, their projectiles and the arena's blocks, under the hero's film light: F1's view, on any stage
   // with an encounter, an arena or a mechanic's actors (a gym's targets).
   const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
   const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
-  scene.add(heroView.root);
+  for (const { view } of heroViews.values()) {
+    scene.add(view.root);
+    for (const t of view.textures) extraTextures.add(t);
+  }
   const arrows = createArrowView(scene, (actor, role) => encounter?.bone(actor, role) ?? null);
-  for (const t of heroView.textures) extraTextures.add(t);
-  const pose = createPose(hero.character.rig.names.length);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
   let fovY = -1;
@@ -271,15 +277,27 @@ export async function createRenderer(
       }
 
       const { prev, cur } = frames;
-      const a = prev.actors.find((x) => x.id === prev.hero)!, b = cur.actors.find((x) => x.id === cur.hero)!;
-      lerpPose(a.pose, b.pose, alpha, pose);
-      heroView.setPose(pose);
-      heroView.setFace(b.face);
-      lerpVec3(a.pos, b.pos, alpha, hp);
-      heroView.root.position.set(hp[0], hp[1], hp[2]);
-      heroView.root.rotation.y = lerpYaw(a.yaw, b.yaw, alpha);
-      heroView.root.updateMatrix();
-      heroView.root.updateMatrixWorld(true);
+      let led: HeroView | null = null;
+      for (const [file, h] of heroViews) {
+        const b = cur.actors.find((x) => x.file === file && x.faction === 'ayodhya');
+        h.view.root.visible = b !== undefined;
+        if (b === undefined) continue;
+        const a = prev.actors.find((x) => x.id === b.id) ?? b;
+        lerpPose(a.pose, b.pose, alpha, h.pose);
+        h.view.setPose(h.pose);
+        h.view.setFace(b.face);
+        lerpVec3(a.pos, b.pos, alpha, VIEW_AT);
+        h.view.root.position.set(VIEW_AT[0], VIEW_AT[1], VIEW_AT[2]);
+        h.view.root.rotation.y = lerpYaw(a.yaw, b.yaw, alpha);
+        h.view.root.updateMatrix();
+        h.view.root.updateMatrixWorld(true);
+        if (b.id === cur.hero) {
+          led = h.view;
+          hp[0] = VIEW_AT[0];
+          hp[1] = VIEW_AT[1];
+          hp[2] = VIEW_AT[2];
+        }
+      }
 
       const propsMoved = poseProps(frames, alpha);
       encounter?.draw(prev, cur, alpha);
@@ -308,8 +326,8 @@ export async function createRenderer(
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       const chest = Math.hypot(camera.position.x - hp[0], camera.position.y - (hp[1] + CHEST), camera.position.z - hp[2]);
-      heroView.root.visible = !(chest < EYE_INSIDE || (cur.focus.mode === 'killcam' && chest < KILLCAM_INSIDE));
-      heroView.update(camera, shared.res.value.y);
+      if (led !== null) led.root.visible = !(chest < EYE_INSIDE || (cur.focus.mode === 'killcam' && chest < KILLCAM_INSIDE));
+      for (const { view } of heroViews.values()) if (view.root.visible) view.update(camera, shared.res.value.y);
       arrows.draw(prev, cur, alpha, camera, size.h);
 
       const k = (now - flashAt) / FLASH_MS;
@@ -365,7 +383,7 @@ export async function createRenderer(
         drawCalls: gl.info.render.calls,
         triangles: gl.info.render.triangles,
         gpuBytes: count.geometry + count.textures + morphs + shadowMapBytes(SHADOW.size) + framebufferBytes(buf.x, buf.y, samples),
-        heroBytes: heroView.bytes(maxTex),
+        heroBytes: [...heroViews.values()].reduce((n, h) => n + h.view.bytes(maxTex), 0),
         scale,
       };
     },
@@ -374,6 +392,7 @@ export async function createRenderer(
 }
 
 const AXIS_X = new THREE.Vector3();
+const VIEW_AT: [number, number, number] = [0, 0, 0];
 
 /** The key light: white at intensity 1, so a toon material reads only its shadow factor from it. */
 export function createSun(): THREE.DirectionalLight {

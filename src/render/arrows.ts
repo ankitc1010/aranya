@@ -143,6 +143,12 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
   marker.matrixAutoUpdate = false;
   marker.renderOrder = 20;
   scene.add(marker);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.82, 0.35), transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+  ring.frustumCulled = false;
+  ring.visible = false;
+  ring.matrixAutoUpdate = false;
+  ring.renderOrder = 19;
+  scene.add(ring);
 
   const stuck: Stuck[] = Array.from({ length: STUCK_CAP }, () => ({ used: false, until: 0, actor: 0 as ActorId, role: 'chest', bone: null, local: new THREE.Matrix4() }));
   let stuckNext = 0;
@@ -216,11 +222,11 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         // The shell may run two ticks between draws; the first of them is still `prev`.
         for (const f of fresh && seen >= 0 && prev.tick > seen ? [prev, cur] : [cur]) {
           for (const e of f.events) {
-            if (e.kind !== 'impact' || e.impact.owner !== f.hero) continue;
+            if (e.kind !== 'impact' || !brothers(f, e.impact.owner)) continue;
             addStuck(e, clock);
             if (e.impact.into === null) continue;
             const target = e.impact.into.actor;
-            const head = f.events.some((h) => h.kind === 'hit' && h.hit.to === target && h.hit.zone === 'head' && h.hit.by.actor === f.hero);
+            const head = f.events.some((h) => h.kind === 'hit' && h.hit.to === target && h.hit.zone === 'head' && h.hit.by.actor === e.impact.owner);
             addSpark(e.impact.at, head ? 0.9 : 0.6, clock);
           }
         }
@@ -234,7 +240,7 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
       let trailsN = 0;
       let inst = 0;
       for (const pr of cur.projectiles) {
-        if (pr.owner !== cur.hero || n >= FLY_CAP) continue;
+        if (pr.faction !== 'ayodhya' || n >= FLY_CAP) continue;
         let was = pr;
         for (const x of prev.projectiles) if (x.id === pr.id) was = x;
         p.set(was.pos[0] + (pr.pos[0] - was.pos[0]) * alpha, was.pos[1] + (pr.pos[1] - was.pos[1]) * alpha, was.pos[2] + (pr.pos[2] - was.pos[2]) * alpha);
@@ -351,7 +357,17 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
       counts.sparks = sp;
 
       const target = cur.focus.mode === 'killcam' ? null : cur.hud.reticle.target;
-      const head = target === null ? null : boneOf(target, 'head');
+      // Laxman's target shows as a ring under its feet; Ram's as the marker over its head.
+      const feet = target === null || cur.hud.label.hero !== 'laxman' ? null : cur.actors.find((a) => a.id === target) ?? null;
+      const was = feet === null ? null : prev.actors.find((a) => a.id === feet.id) ?? feet;
+      ring.visible = feet !== null;
+      if (feet !== null) {
+        ring.position.set(was!.pos[0] + (feet.pos[0] - was!.pos[0]) * alpha, feet.pos[1] + 0.04, was!.pos[2] + (feet.pos[2] - was!.pos[2]) * alpha);
+        ring.scale.setScalar(1 + Math.sin(now * 6) * 0.04);
+        ring.updateMatrix();
+        ring.matrixWorld.copy(ring.matrix);
+      }
+      const head = target === null || feet !== null ? null : boneOf(target, 'head');
       if (head === null) {
         markerOn = false;
         marker.visible = false;
@@ -381,4 +397,9 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
       trails.matrixWorld.identity();
     },
   };
+}
+
+/** Whether an actor in this frame is one of the brothers: their arrows are the heroes' arrows. */
+function brothers(f: WorldFrame, id: number): boolean {
+  return f.actors.find((a) => a.id === id)?.faction === 'ayodhya';
 }

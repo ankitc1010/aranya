@@ -698,6 +698,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       frames.prev = frames.cur;
       frames.cur = out;
       out.tick = tick;
+      out.hero = hero.id;
       out.actors = [...state.roster.keys()].map((id) => actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)));
       out.projectiles = r.projectiles.map((p) => ({ id: p.id, owner: p.owner, faction: p.faction, kind: p.spec.kind, pos: p.pos, vel: p.vel }));
       out.camera = lensView(lens);

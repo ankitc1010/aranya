@@ -14,9 +14,16 @@ import { LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
 const BUTTONS = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
 const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'Dodge', jump: 'Jump', special1: 'S1', special2: 'S2', focus: 'Drishti', pause: 'Pause', swap: 'Swap' };
 const LABEL = {
-  fire: { fire: 'Fire', quickDraw: 'Quick', staff: 'Staff' },
-  dodge: { roll: 'Roll', dive: 'Dive', slide: 'Slide' },
+  fire: { fire: 'Fire', quickDraw: 'Quick', staff: 'Staff', strike: 'Strike', counter: 'Counter', finish: 'Finish' },
+  dodge: { roll: 'Roll', dive: 'Dive', slide: 'Slide', evade: 'Evade' },
   jump: { jump: 'Jump', leap: 'Leap' },
+} as const;
+/** Laxman's buttons that Ram's leave as they are. */
+const LAXMAN = { aim: 'Block', special1: 'Lunge', special2: 'Rekha' } as const;
+/** The swap button's face: the other brother's emblem, a bow for Ram and a sword for Laxman. */
+const EMBLEM = {
+  ram: '<svg viewBox="0 0 24 24"><path d="M7 3c6 3 6 15 0 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7 3v18" stroke="currentColor" stroke-width="1.2"/><path d="M4 12h15m-3-3 3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  laxman: '<svg viewBox="0 0 24 24"><path d="M18 3 8.5 12.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6 11l7 7M8 16l-3 3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18 3l-.6 2.4L15.6 6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
 } as const;
 const NO_VERB: readonly CombatButton[] = ['special1', 'special2'];
 
@@ -102,6 +109,11 @@ export function createView(): View {
   vignette.hidden = stand.hidden = true;
   const cross = el('div', 'cross', hudEl);
   el('i', 'head', cross);
+  const brotherBar = el('div', 'bar brother', hudEl);
+  const brotherFill = el('i', '', brotherBar);
+  brotherBar.hidden = true;
+  const fade = el('div', 'fade', hudEl);
+  let shakeUntil = 0;
 
   const box = (e: HTMLElement, r: Rect) => {
     e.style.left = `${r.x}px`;
@@ -166,6 +178,8 @@ export function createView(): View {
       box(readoutEl, { x: l.safe.x + 296 * u, y: l.safe.y + 60 * u, w: l.safe.w - 522 * u, h: 170 * u });
       bar(health, l.bars, 8 * u);
       bar(meterBar, { ...l.bars, y: l.bars.y + l.bars.h - 5 * u }, 5 * u);
+      bar(brotherBar, { ...l.bars, y: l.bars.y + l.bars.h + 5 * u, w: l.bars.w * 0.6 }, 5 * u);
+      box(fade, l.screen);
       readoutEl.hidden = readoutEl.dataset.on !== 'true';
     },
 
@@ -212,7 +226,38 @@ export function createView(): View {
       label('fire', h.label.fire);
       label('dodge', h.label.dodge);
       label('jump', h.label.jump);
+      const lax = h.label.hero === 'laxman';
+      for (const b of ['aim', 'special1', 'special2'] as const) {
+        const text = lax ? LAXMAN[b] : NAME[b];
+        put(`label.${b}`, text, () => {
+          els[b].textContent = text;
+          fit(b);
+        });
+        if (b !== 'aim') els[b].dataset.idle = lax ? 'false' : 'true';
+        if (b !== 'aim') els[b].hidden = !lax;
+      }
+      els.aim.classList.toggle('parry', h.label.hero === 'laxman' && h.label.parry);
       els.swap.hidden = h.brother === null;
+      if (h.brother !== null) {
+        const other = h.brother.hero;
+        put('swap.face', other, () => {
+          els.swap.innerHTML = EMBLEM[other];
+          els.swap.dataset.hero = other;
+        });
+        const life = (h.brother.state === 'down' ? h.brother.revive : Math.max(0, Math.min(1, h.brother.health / h.brother.maxHealth))).toFixed(3);
+        put('swap.life', `${life}${h.brother.state}`, () => {
+          els.swap.style.setProperty('--life', life);
+          els.swap.classList.toggle('down', h.brother!.state === 'down');
+          brotherFill.style.transform = `scaleX(${life})`;
+          brotherBar.classList.toggle('down', h.brother!.state === 'down');
+        });
+      }
+      brotherBar.hidden = h.brother === null;
+      const now = performance.now();
+      if (h.refused) shakeUntil = now + 320;
+      els.swap.classList.toggle('shake', now < shakeUntil);
+      put('fade', h.fade.toFixed(2), () => { fade.style.opacity = h.fade.toFixed(2); });
+      cross.hidden = lax;
       for (const b of BUTTONS) {
         const share = (h.ready[b] ?? 1).toFixed(2);
         put(`ready.${b}`, share, () => els[b].style.setProperty('--ready', share));
