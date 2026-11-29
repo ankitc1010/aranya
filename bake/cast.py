@@ -54,6 +54,7 @@ class Motion:
     link: dict = field(default_factory=dict)  # where the clip joins a cycle: {'exitClip': 'run', 'exitPhase': 0..1} or entry
     gear: Callable[[float], dict] = None   # what the props do by t: {'bow': 'hand' | 'drawn', 'arrow': bool, 'release': 0..1}
     curves: Callable[[float], dict] = None # film uniforms the runtime animates by t, written per frame to the sidecar: {'gild': 0..1}
+    dir: float = 0.                      # with plant: degrees from forward (+z) toward the figure's left (+x) the clip travels in; a strafe left is 90
 
 
 def keys(t, K):

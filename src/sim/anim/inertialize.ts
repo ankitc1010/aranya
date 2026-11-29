@@ -26,6 +26,12 @@ export interface Inertializer {
 /** Halflife by the source being entered. Short into actions (a dash reads at once), longer into the gait cycle. */
 export const BLEND_HALFLIFE = { cycle: 0.1, start: 0.06, stop: 0.08, turn: 0.07, act: 0.05 } as const satisfies Record<Loco['kind'] | 'act', Seconds>;
 
+/**
+ * A still pose has no natural motion to judge a jump by, and float32 angles carry about 0.04 degrees of noise, so
+ * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
+ */
+export const NATURAL_FLOOR_DEG = 0.25;
+
 /** Below these the offset is invisible and the inertializer copies the source through. */
 const DEAD = { rad: 1e-4, radPerS: 1e-3, m: 1e-5, mPerS: 1e-4 };
 

@@ -245,6 +245,21 @@ describe('seam: every character in public/chars, as the game will load it', () =
   });
 });
 
+describe("seam: Ram's MotionBricks clips", () => {
+  it("measures each loop's sole motion along its own travel direction, which a forward-only rule gets wrong", async () => {
+    const f = files(PUBLIC, 'rama')!;
+    const r = await load(f.glb, f.sidecar);
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    const sideways = (Object.values(r.value.clips) as (Clip | null | undefined)[]).filter((c): c is Clip => !!c && c.loop && c.speed > 0 && Math.abs(c.dir ?? 0) > 1);
+    expect(sideways.length).toBeGreaterThanOrEqual(15);
+    for (const clip of sideways) {
+      const along = measureGait(r.value.rig, clip).speed, forward = measureGait(r.value.rig, { ...clip, dir: 0 }).speed;
+      expect([clip.name, Math.abs(along.offset) < 0.05 * clip.speed]).toEqual([clip.name, true]);
+      expect([clip.name, Math.abs(forward.offset) > 0.3 * clip.speed]).toEqual([clip.name, true]);
+    }
+  });
+});
+
 describe('seam: the placeholder Ram that public/chars ships', () => {
   const f = files(PUBLIC, 'rama')!;
   const sidecar = f.sidecar as { film?: { figure?: string } };
@@ -318,7 +333,7 @@ describe("seam: C1's Ram as it stands", () => {
     if (!r.ok) return;
     const { clips, look } = r.value as Character<typeof hero>;
     const unpinned = (Object.entries(clips) as [string, Clip | null][]).filter(([, c]) => c && !c.locksFeet).map(([n]) => n).sort();
-    expect(unpinned).toEqual(['bow_draw', 'bow_release', 'idle', 'turn_l', 'turn_r']);
+    expect(unpinned).toEqual(['bow_aim', 'bow_draw', 'bow_release', 'fall', 'idle', 'kneel', 'turn_l', 'turn_r']);
     expect([clips.dash.face, clips.hurt!.face, clips.run.face]).toEqual(['set', 'hurt', 'neutral']);
     expect(Object.keys(look.face.mouth)).toEqual(Object.keys(look.face.cells));
     expect(look.face.mouth.shout).toBeGreaterThan(0);

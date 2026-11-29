@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>aim check</title>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// The arrow bone's world direction at every frame of a clip, read from the packed glb by three.js as the game loads it.
+addEventListener('error', (e) => { document.title = 'error: ' + e.message; });
+addEventListener('unhandledrejection', (e) => { document.title = 'error: ' + e.reason; });
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search);
+const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(q.get('glb'));
+const side = await (await fetch(q.get('sidecar'))).json();
+const name = q.get('clip'), c = side.clips[name];
+const mixer = new THREE.AnimationMixer(gltf.scene);
+mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name)).play();
+const arrow = gltf.scene.getObjectByName('arrow'), z = new THREE.Vector3();
+const out = [];
+for (let k = 0; k < c.frames; k++) {
+  mixer.setTime(k / c.fps); gltf.scene.updateMatrixWorld(true);
+  z.setFromMatrixColumn(arrow.matrixWorld, 2).normalize();
+  out.push([z.x, z.y, z.z]);
+}
+window.result = { clip: name, frames: c.frames, dirs: out };
+document.title = 'done';
+</script>
