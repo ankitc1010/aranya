@@ -42,7 +42,7 @@ async function sweep(dir: string) {
     const x = 0.8 * Math.sin(0.7 * k) / 0.75, z = 0.7 / 0.75, l = Math.max(1, Math.hypot(x, z));
     latch.stick('touch', [x / l, z / l]);
     steps.push(tick);
-    run(24, (i) => { if (k % 6 === 5 && i === 0) latch.press('touch', 'b'); if (k % 6 === 5 && i === 1) latch.release('touch', 'b'); });
+    run(24, (i) => { if (k % 6 === 5 && i === 0) latch.press('touch', 'dodge'); if (k % 6 === 5 && i === 1) latch.release('touch', 'dodge'); });
   }
   return { metrics: game.probe.read(), recs: [...records], steps, actions };
 }

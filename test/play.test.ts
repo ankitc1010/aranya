@@ -24,19 +24,21 @@ import { heightAt } from '../src/sim/stage';
 
 /** The browser driver's script (test/browser/drive.mjs) as ticks: what a thumb does, in order. */
 const TAP_TICKS = 4;
-type Beat = { readonly name: string; readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button };
+type Beat = { readonly name: string; readonly ticks: number; readonly stick?: Vec2; readonly tap?: Button; readonly hold?: Button; readonly drag?: Vec2 };
+/** The slice's orbit, 2.6 rad/s, as a look drag a tick at the default 150 degrees per screen height. */
+const ORBIT_DRAG = 2.6 / 60 / ((150 * Math.PI) / 180);
 const SCRIPT: readonly Beat[] = [
   { name: 'stand', ticks: 30 },
   { name: 'run', ticks: 90, stick: [0, 0.9] },
   { name: 'swerve right', ticks: 42, stick: [0.8, 0.5] },
   { name: 'swerve left', ticks: 42, stick: [-0.8, 0.5] },
-  { name: 'dash', ticks: 6, stick: [0, 0.9], tap: 'b' },
+  { name: 'roll', ticks: 6, stick: [0, 0.9], tap: 'dodge' },
   { name: 'run on', ticks: 54, stick: [0, 0.9] },
   { name: 'reverse', ticks: 54, stick: [0, -0.9] },
   { name: 'stop', ticks: 54 },
-  { name: 'draw', ticks: 7, tap: 'a' },
-  { name: 'dash out of the draw', ticks: 36, tap: 'b' },
-  { name: 'orbit', ticks: 30, hold: 'r' },
+  { name: 'quick-draw', ticks: 7, tap: 'fire' },
+  { name: 'roll out of the shot', ticks: 36, tap: 'dodge' },
+  { name: 'turn the view', ticks: 30, drag: [ORBIT_DRAG, 0] },
   { name: 'stand', ticks: 60 },
 ];
 
@@ -58,6 +60,7 @@ async function play(dir: string) {
       // A thumb's tap holds the button about 70 ms, as the browser driver's does: four ticks, not one.
       if (beat.tap && i === 0) latch.press('touch', beat.tap);
       if (beat.tap && i === TAP_TICKS) latch.release('touch', beat.tap);
+      if (beat.drag) latch.drag(beat.drag[0], beat.drag[1]);
       game.tick(latch.frame(tick++));
       beats.push(beat.name);
       at.push([...heroOf(game.frames.cur).pos]);

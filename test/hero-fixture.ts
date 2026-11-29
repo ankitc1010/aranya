@@ -1,4 +1,5 @@
-import { BUTTONS, type Button, type ButtonSet, type InputFrame } from '../src/sim/input';
+import { type Button, type ButtonSet, type InputFrame } from '../src/sim/input';
+import { COMBAT_BUTTONS, type StickReading } from '../src/sim/combat/controls';
 import type { Character, Clip, Joint, Leg, Rig } from '../src/sim/character';
 import { createPose } from '../src/sim/pose';
 import type { Vec2 } from '../src/sim/math';
@@ -6,18 +7,22 @@ import type ram from '../src/heroes/ram';
 
 /* Shared by the hero, camera, probe and game tests: a character with C1's real clip timings, and input frames. */
 
-const NAMES = Object.keys(BUTTONS) as Button[];
+const NAMES = Object.keys(COMBAT_BUTTONS) as Button[];
 
-/** input.ts's documented contract: bit i of a ButtonSet is the i-th key of BUTTONS. */
+/** input.ts's documented contract: bit i of a ButtonSet is the i-th key of COMBAT_BUTTONS. */
 export function bits(...bs: readonly Button[]): ButtonSet {
   return bs.reduce((m, b) => m | (1 << NAMES.indexOf(b)), 0) as ButtonSet;
 }
 
 export interface Pad {
   readonly stick?: Vec2;
+  readonly sprint?: StickReading['sprint'];
   readonly held?: readonly Button[];
   readonly pressed?: readonly Button[];
-  readonly look?: number;
+  readonly released?: readonly Button[];
+  /** The look drag this tick, CSS px over the viewport's height. */
+  readonly drag?: Vec2;
+  readonly rate?: Vec2;
 }
 
 /** One tick's input. A pressed button is also held, as the latch reports it. */
@@ -26,10 +31,11 @@ export function input(tick: number, p: Pad = {}): InputFrame {
   return {
     tick,
     stick: p.stick ?? [0, 0],
-    look: p.look ?? 0,
+    sprint: p.sprint ?? 'off',
+    look: { drag: p.drag ?? [0, 0], rate: p.rate ?? [0, 0] },
     held: bits(...(p.held ?? []), ...pressed),
     pressed: bits(...pressed),
-    released: bits(),
+    released: bits(...(p.released ?? [])),
   };
 }
 

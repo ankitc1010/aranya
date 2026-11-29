@@ -83,10 +83,10 @@ describe('the hero answers on the tick the input arrives', () => {
   });
 
   it('B rolls and A quick-draws on the tick they are pressed', () => {
-    const b = play(12, { pad: (t) => ({ pressed: t === 10 ? ['b'] : [] }) });
+    const b = play(12, { pad: (t) => ({ pressed: t === 10 ? ['dodge'] : [] }) });
     expect(b[10]!.out.state.body?.move).toBe('roll');
     expect(speedOf(b[10]!.want)).toBeGreaterThan(RAM.move.sprint);
-    const a = play(12, { pad: (t) => ({ pressed: t === 10 ? ['a'] : [] }) });
+    const a = play(12, { pad: (t) => ({ pressed: t === 10 ? ['fire'] : [] }) });
     expect(a[10]!.out.state.upper?.move).toBe('quickDraw');
   });
 });
@@ -101,7 +101,7 @@ describe('running', () => {
 
   it('runs at 5.6 m/s and sprints at 7.8 m/s', () => {
     expect(speedOf(play(90, { pad: () => forward }).at(-1)!.want)).toBeCloseTo(5.6, 3);
-    const held = play(120, { pad: (t) => ({ ...forward, pressed: t === 0 ? ['b'] : [], held: ['b'] }) });
+    const held = play(120, { pad: () => ({ ...forward, sprint: 'held' }) });
     expect(held.at(-1)!.out.state.body).toBeNull();
     expect(held.at(-1)!.out.motion.body).toMatchObject({ kind: 'loco', stance: 'sprint' });
     expect(speedOf(held.at(-1)!.want)).toBeCloseTo(7.8, 3);
@@ -160,7 +160,7 @@ describe('running', () => {
     const nudged = play(120, { pad: (t) => ({ stick: t < 90 ? [0, 1] : [Math.sin(deg(40)), Math.cos(deg(40))] }), cameraYaw: swing });
     expect(wrapAngle(Math.atan2(nudged.at(-1)!.want[0], nudged.at(-1)!.want[2]) - (deg(60) - deg(40)))).toBeCloseTo(0, 2);
 
-    const orbit = play(120, { pad: (t) => ({ ...forward, held: t >= 30 ? ['r'] : [] }), cameraYaw: swing });
+    const orbit = play(120, { pad: (t) => ({ ...forward, drag: t >= 30 ? [0.001, 0] : [0, 0] }), cameraYaw: swing });
     expect(Math.atan2(orbit.at(-1)!.want[0], orbit.at(-1)!.want[2])).toBeCloseTo(deg(60), 2);
   });
 });

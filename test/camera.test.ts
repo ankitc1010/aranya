@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 
-import { CAMERA, initCamera, stepCamera, viewOf, type CameraRig, type CameraSubject, type CameraView } from '../src/sim/camera';
+import { CAMERA, initCamera, shapeOf, stepCamera, viewOf, type CameraControl, type CameraRig, type CameraShape, type CameraSubject, type CameraView } from '../src/sim/camera';
+import { LENS } from '../src/sim/combat/lens';
 import { DT, wrapAngle, type Vec3 } from '../src/sim/math';
 import type { Sweep } from '../src/sim/physics';
-import { input, type Pad } from './hero-fixture';
 
 const HEIGHT = 1.8225;
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -51,8 +51,15 @@ interface Tick {
   readonly hero: CameraSubject;
 }
 
+/** What the player does to the view on a tick: turn it by this many radians a second (positive turns left), or nothing. */
+type Turn = (t: number, rig: CameraRig) => CameraControl;
+const still: Turn = () => ({ look: null });
+const turning = (rate: number, until = Infinity): Turn => (t, rig) => (t < until ? { look: { yaw: rig.yaw + rate * DT, pitch: rig.pitch } } : { look: null });
+/** The slice's orbit rate, 2.6 rad/s: the look drag of a quick thumb. */
+const ORBIT = 2.6;
+
 /** The camera following a hero that moves as `move` says, one 60 Hz tick at a time. */
-function follow(ticks: number, move: (t: number) => { vel: Vec3; facing?: number }, pad: (t: number) => Pad = () => ({}), sweep: Sweep = open, start: Vec3 = [0, 0, 0], rig0Yaw = 0): Tick[] {
+function follow(ticks: number, move: (t: number) => { vel: Vec3; facing?: number }, turn: Turn = still, sweep: Sweep = open, start: Vec3 = [0, 0, 0], rig0Yaw = 0, shape: CameraShape = shapeOf(CAMERA)): Tick[] {
   let pos = start;
   let rig = initCamera({ pos, vel: [0, 0, 0], facing: rig0Yaw, height: HEIGHT }, CAMERA);
   const out: Tick[] = [];
@@ -60,8 +67,8 @@ function follow(ticks: number, move: (t: number) => { vel: Vec3; facing?: number
     const m = move(t);
     pos = [pos[0] + m.vel[0] * DT, pos[1] + m.vel[1] * DT, pos[2] + m.vel[2] * DT];
     const hero: CameraSubject = { pos, vel: m.vel, facing: m.facing ?? Math.atan2(m.vel[0], m.vel[2]), height: HEIGHT };
-    rig = stepCamera(rig, hero, input(t, pad(t)), sweep, CAMERA, DT);
-    out.push({ rig, view: viewOf(rig, CAMERA), hero });
+    rig = stepCamera(rig, hero, turn(t, rig), sweep, CAMERA, shape, DT);
+    out.push({ rig, view: viewOf(rig, CAMERA, shape), hero });
   }
   return out;
 }
@@ -102,7 +109,7 @@ describe('the camera', () => {
     const ticks = follow(150, (t) => {
       walls = t >= 30 && t < 60 ? [{ min: [-3, 0, -3.2], max: [3, 4, -2.9] }] : [];
       return { vel: [0, 0, 0], facing: 0 };
-    }, () => ({}), sweep);
+    }, still, sweep);
     const arm = ticks.map((k) => dist(k.view.eye, shoulder(k.hero)));
     expect(arm[29]).toBeCloseTo(CAMERA.arm, 2);
     expect(arm[30]).toBeLessThan(2.9);
@@ -113,10 +120,10 @@ describe('the camera', () => {
     expect((back - 60) * DT).toBeLessThan(1.2);
   });
 
-  it('never has a wall between his shoulder and the lens while he runs past one and the player orbits through it', () => {
-    // A long wall on his left. He runs along it, then stops, while R swings the arm round through it twice.
+  it('never has a wall between his shoulder and the lens while he runs past one and the player turns the view through it', () => {
+    // A long wall on his left. He runs along it, then stops, while a look drag swings the arm round through it twice.
     const walls: Box[] = [{ min: [0.8, 0, -20], max: [1.3, 5, 40] }];
-    const ticks = follow(300, (t) => ({ vel: t < 120 ? [0, 0, 4] : [0, 0, 0], facing: 0 }), (t) => ({ held: t > 20 ? ['r'] : [] }), boxes(() => walls), [0, 0, -2]);
+    const ticks = follow(300, (t) => ({ vel: t < 120 ? [0, 0, 4] : [0, 0, 0], facing: 0 }), (t, rig) => (t > 20 ? turning(-ORBIT)(t, rig) : { look: null }), boxes(() => walls), [0, 0, -2]);
     let pulled = 0;
     for (const k of ticks) {
       expect(blocked(shoulder(k.hero), k.view.eye, walls)).toBe(false);
@@ -137,29 +144,34 @@ describe('the camera', () => {
     expect(Math.abs(wrapAngle(lookYaw(ticks.at(-1)!.view)))).toBeLessThan(deg(1));
   });
 
-  it('R swings the view right and L left, at about 150° a second, and an orbit holds off the recentre for 0.8 s', () => {
-    const r = follow(60, () => ({ vel: [0, 0, 0], facing: 0 }), () => ({ held: ['r'] })).at(-1)!.view;
-    const before = { eye: [0, 0, -1] as Vec3, target: [0, 0, 0] as Vec3, fovY: 1 };
-    const right = norm(cross(norm(sub(before.target, before.eye)), [0, 1, 0]));
-    const turned = norm(sub(r.target, r.eye));
-    expect(dot(turned, right)).toBeGreaterThan(0.5);
-    expect(Math.abs(wrapAngle(lookYaw(r)))).toBeGreaterThan(deg(120));
-    expect(Math.abs(wrapAngle(lookYaw(r)))).toBeLessThan(deg(150));
-    const l = follow(60, () => ({ vel: [0, 0, 0], facing: 0 }), () => ({ held: ['l'] })).at(-1)!.view;
+  it('turns the view exactly as the player steers it, right and left, and a turn holds off the recentre for 0.8 s', () => {
+    const r = follow(60, () => ({ vel: [0, 0, 0], facing: 0 }), turning(-ORBIT)).at(-1)!.view;
+    const right = norm(cross([0, 0, 1], [0, 1, 0]));
+    expect(dot(norm(sub(r.target, r.eye)), right)).toBeGreaterThan(0.5);
+    expect(wrapAngle(lookYaw(r))).toBeCloseTo(wrapAngle(-ORBIT * 60 * DT), 6);
+    const l = follow(60, () => ({ vel: [0, 0, 0], facing: 0 }), turning(ORBIT)).at(-1)!.view;
     expect(wrapAngle(lookYaw(l))).toBeCloseTo(-wrapAngle(lookYaw(r)), 6);
 
     // He runs to the camera's right; the player swings the view a little and lets go. The recentre waits 0.8 s.
-    const held = follow(150, () => ({ vel: [-5.6, 0, 0] }), (t) => ({ held: t < 10 ? ['l'] : [] }));
+    const held = follow(150, () => ({ vel: [-5.6, 0, 0] }), turning(ORBIT, 10));
     const yawAt = (t: number) => lookYaw(held[t]!.view);
     expect(Math.abs(wrapAngle(yawAt(56) - yawAt(40)))).toBeLessThan(deg(0.5));
     expect(Math.abs(wrapAngle(yawAt(80) - yawAt(60)))).toBeGreaterThan(deg(5));
     expect(Math.abs(wrapAngle(yawAt(149) + Math.PI / 2))).toBeLessThan(deg(15));
   });
 
-  it('Select swings the view behind his facing in under 0.4 s', () => {
-    const ticks = follow(60, () => ({ vel: [0, 0, 0], facing: deg(120) }), (t) => ({ pressed: t === 0 ? ['select'] : [] }));
-    const done = ticks.findIndex((k) => Math.abs(wrapAngle(lookYaw(k.view) - deg(120))) < deg(3));
-    expect(done * DT).toBeLessThan(0.4);
+  it('the shoulder lens sits the eye 0.45 m to the right on a 2.2 m arm, looking along the aim with no lag', () => {
+    const s = LENS.modes.shoulder;
+    const aim = { yaw: deg(30), pitch: deg(-5) };
+    const k = follow(30, () => ({ vel: [0, 0, 0], facing: 0 }), () => ({ look: aim }), open, [0, 0, 0], 0, s).at(-1)!;
+    const f = norm(sub(k.view.target, k.view.eye));
+    expect(Math.atan2(f[0], f[2])).toBeCloseTo(aim.yaw, 6);
+    expect(Math.asin(f[1])).toBeCloseTo(aim.pitch, 6);
+    const right = norm(cross(f, [0, 1, 0]));
+    const d = sub(shoulder(k.hero), k.view.eye);
+    expect(-dot(d, right)).toBeCloseTo(s.shoulder, 2);
+    expect(dot(d, f)).toBeCloseTo(s.arm, 1);
+    expect(k.view.fovY).toBe(s.fovY);
   });
 
   it('leads him when he runs across the view: he sits back from the centre, on the side he comes from', () => {

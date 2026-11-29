@@ -89,7 +89,7 @@ describe('combat world (P1)', () => {
 
     // Ram (actor 1, first) swats the dummy back with the staff: A beside a hostile.
     const back = await createGame(gym([[0, 1.4]]), character(), []);
-    const shots = play(back, 30, (t) => ({ pressed: t === 3 ? ['a'] : [] }));
+    const shots = play(back, 30, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
     const landed = shots.findIndex((f) => f.events.some((e) => e.kind === 'hit' && e.hit.to === (2 as ActorId)));
     expect(landed).toBeGreaterThan(3);
     expect(actor(shots[landed]!, 2).move).toBe('loco');
@@ -104,14 +104,14 @@ describe('combat world (P1)', () => {
     const lands = play(await createGame(gym([[0, 1.2]], 60), character(), []), 75);
     expect([count(lands, 'miss', 2), count(lands, 'hit', 2)]).toEqual([0, 1]);
     // Ram's quick-draw at a dummy 12 m off: the arrow lands after the shot's nock ends, so no miss is logged.
-    const shot = play(await createGame(gym([[0, 12]]), character(), []), 60, (t) => ({ pressed: t === 3 ? ['a'] : [] }));
+    const shot = play(await createGame(gym([[0, 12]]), character(), []), 60, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
     expect([count(shot, 'miss', 1), count(shot, 'hit', 1)]).toEqual([0, 1]);
-    const wide = play(await createGame(gym([[6, 12]]), character(), []), 240, (t) => ({ pressed: t === 3 ? ['a'] : [] }));
+    const wide = play(await createGame(gym([[6, 12]]), character(), []), 240, (t) => ({ pressed: t === 3 ? ['fire'] : [] }));
     expect([count(wide, 'miss', 1), count(wide, 'hit', 1)]).toEqual([1, 0]);
   });
 
   it('gives identical frames for the same inputs, and a quick-draw kills a dummy with an arrow', async () => {
-    const pad = (t: number): Pad => ({ pressed: t % 40 === 5 ? ['a'] : [], stick: t > 200 && t < 260 ? [0.5, 0.5] : [0, 0] });
+    const pad = (t: number): Pad => ({ pressed: t % 40 === 5 ? ['fire'] : [], stick: t > 200 && t < 260 ? [0.5, 0.5] : [0, 0] });
     const a = play(await createGame(gym([[0, 8]]), character(), []), 300, pad);
     const b = play(await createGame(gym([[0, 8]]), character(), []), 300, pad);
     expect(JSON.stringify(b.map((f) => ({ ...f, props: [...f.props] })))).toBe(JSON.stringify(a.map((f) => ({ ...f, props: [...f.props] }))));
