@@ -113,18 +113,15 @@ function motion(recs: readonly TickRecord[], beats: readonly string[]) {
   return rows;
 }
 
-const C1_DIR = process.env.ARANYA_C1_DIR ?? '/home/ankit-chauhan/Projects/Games/aranya-chars/assets/chars';
-const CHARACTERS = [
-  { name: 'placeholder', dir: process.env.ARANYA_PLAY_DIR ?? resolve(import.meta.dirname, '..', 'public', 'chars') },
-  { name: 'C1 Ram', dir: C1_DIR },
-];
+/** Ram as he ships: public/chars/rama.glb and rama.json, M1's file with the combat clips. Another dir can be played by setting ARANYA_PLAY_DIR. */
+const CHARACTERS = [{ name: 'Ram', dir: process.env.ARANYA_PLAY_DIR ?? resolve(import.meta.dirname, '..', 'public', 'chars') }];
 
 /** The slice's bar for the body, on the driver's script (FRAME.md, the AAA bar; sim/probe.ts defines each number). */
 const GATES = { slideMaxCm: 5, slideP95Cm: 2, jumpRatio: 1.5, inputTicks: 0, leanRmsDeg: 3, leanLagTicks: 6 };
 
 describe.each(CHARACTERS)('a scripted session on the $name', ({ name, dir }) => {
   const present = existsSync(resolve(dir, 'rama.glb')) && existsSync(resolve(dir, 'rama.json'));
-  if (!present) console.log(`skipping ${name}: no rama.glb and rama.json in ${dir} (set ARANYA_C1_DIR to point elsewhere)`);
+  if (!present) console.log(`skipping ${name}: no rama.glb and rama.json in ${dir} (set ARANYA_PLAY_DIR to point elsewhere)`);
   let session: Awaited<ReturnType<typeof play>>;
   beforeAll(async () => {
     if (present) session = await play(dir);

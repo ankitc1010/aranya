@@ -132,7 +132,8 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   });
 
   it('the kill cam rides the arrow that kills the last target, then gives the view back', async () => {
-    const one = defineStage({ ...without(gymStage, () => false), mechanics: [trainingTarget({ at: [0, 16], health: 30 })] });
+    // 20 health: any arrow kills, limb (24), body (34) or head, so the test is the kill cam's, not the aim's.
+    const one = defineStage({ ...without(gymStage, () => false), mechanics: [trainingTarget({ at: [0, 16], health: 20 })] });
     const p = await play(one);
     p.latch.press('touch', 'aim');
     p.run(60);

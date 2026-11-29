@@ -21,10 +21,10 @@ import type { Character, Joint, SeamWarning } from '../character';
 import { heightAt, PROP_BODIES, seeded, type Heightfield, type Placement } from '../stage';
 import { createProbe, type Probe, type SlideGroup, type TickRecord } from '../probe';
 import { createPhysics, type Physics } from '../physics';
-import { createAnimator, type AnimDrive, type Animator } from '../anim/animator';
+import { clipSource, createAnimator, type PoseAnimator } from '../anim/animator';
+import type { PoseDrive } from '../anim/motion';
 import { coastDistance, MOVE } from '../move';
 import { aimTargets, type AimTarget, type AimView } from './aim';
-import { createClipBridge, type ClipBridge } from './hero-clips';
 
 export interface Clock {
   /** Real ticks since the stage began. */
@@ -159,7 +159,7 @@ export interface WorldSetup {
  *   decide    the hero brain reads the input against last tick's camera; demons' brains read percepts and orders
  *   act       stepAct per actor on its own dt (Clock.dtOf), so slow motion slows the world and Ram's upper track less
  *   move      physics moves each capsule by want · body dt; the facing springs toward its goal on the same dt
- *   pose      the animator, through the clip bridge until M1's motion source lands; hurtboxes placed from the pose
+ *   pose      the animator on M1's motion source (createAnimator(ch, clipSource(ch, needs))); hurtboxes from the pose
  *   resolve   hits, projectiles and vitals; then the stage's mechanics, whose strikes reach the hero next tick
  *   lens      the camera on real dt
  * A gym (an arena and no encounter) runs no demon code: encounter, perceive and direct run only with an encounter.
@@ -199,7 +199,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     const model = createPose(joints), lastModel = createPose(joints);
     forward(ch.rig, ch.rig.rest, model);
     forward(ch.rig, ch.rig.rest, lastModel);
-    const a: Live = { spec, ch, anim: createAnimator(ch), bridge: createClipBridge(ch, spec.kit), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw }, held: false };
+    const needs = Object.values(spec.kit.moves).map((m) => m.motion);
+    const a: Live = { spec, ch, anim: createAnimator(ch, clipSource(ch, needs)), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw }, held: false };
     live.set(spec.id, a);
     return a;
   };
@@ -493,14 +494,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         }
         const dt = dtOf(id, 'body') * (a.held ? 2 : 1);
         a.held = false;
-        const loco = out.motion.body.kind === 'loco' ? out.motion.body : null;
-        const drive: AnimDrive = {
-          root: { pos: b.pos, vel: b.vel, push: [out.want[0], out.want[2]], facing: b.facing, facingVel: b.facingVel, grounded: b.grounded },
-          intent: loco !== null ? loco.intent : { dir: intent.move.dir, speed: intent.move.speed },
-          act: a.bridge.act(out.motion, dt),
+        const drive: PoseDrive = {
+          motion: { ...out.motion, root: { pos: b.pos, vel: b.vel, facing: b.facing, facingVel: b.facingVel, grounded: b.grounded }, dt },
           look: id === hero.id ? look : null,
           aim: out.state.upper !== null ? intent.aim : null,
-          stopDistance: coastDistance(MOVE, Math.hypot(b.vel[0], b.vel[2])),
         };
         a.anim.step(drive, physics, dt);
         const t = a.lastModel;
@@ -682,8 +679,7 @@ const instanceBase = (id: ActorId) => id * 1_000_000 + 1;
 interface Live {
   readonly spec: ActorSpec;
   readonly ch: Character;
-  readonly anim: Animator;
-  readonly bridge: ClipBridge;
+  readonly anim: PoseAnimator;
   readonly radius: number;
   readonly boxes: readonly (HurtboxDef & { readonly joint: Joint })[];
   model: Pose;

@@ -524,7 +524,7 @@ Ram's kit, as built (P1, after p1.0):
 - **The lens.** `stepLens` adds shoulder (the brain's aim exactly), cover (shoulder to the peek side), kill cam (pivot on the arrow, then an orbit of the victim) and last stand to the slice's spring arm, which now takes the view the player steered and the lens's eased arm, shoulder and field of view.
 - **The Max Payne layer.** The world feeds `stepFocus` from the focus button (`OWNER_CALLS.focus`), the hero's shoot-dodge (a body move that lunges into the air with the upper track free), resolve's `finishing`, the ridden arrow going, and a recovery. The owner's six open calls are `OWNER_CALLS` in `combat/hero-calls.ts`, one line each, at the coordinator's defaults.
 - **The gym.** Stage `50-gym` has no encounter. Its training targets are actors a mechanic places (`MechanicSpec.actors`), wearing the rakshasa archer's model and hurtboxes as data; the renderer draws them, and the gym's blocks, through F1's encounter view, which it now creates on any stage with an encounter, an arena or placed actors. With no encounter the kill cam watches the last hostile standing.
-- **Until M1's motion source lands**, `combat/hero-clips.ts` shows each move with the clips Ram declares: a drawn bow plays `bow_draw` over the whole body, so the legs do not strafe yet, and the floor moves borrow `hurt` and `dash`.
+- **The motion seam.** Since M1's merge the world builds each body as `createAnimator(ch, clipSource(ch, needs))` and hands it a `PoseDrive`; P1.0's move-to-clip table is deleted. On Ram as shipped the slice's gates hold (pose-jump ratio 1.01) and the aim gate settles in 83 ms to within 0.27 degrees with the legs strafing in eight directions.
 
 ### F1
 
