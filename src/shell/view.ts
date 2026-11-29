@@ -12,12 +12,11 @@ import { ASSIST_LEVELS, LOOK_RANGE, OPACITY_RANGE, type Settings } from './setti
  */
 
 const BUTTONS = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
-const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'Dodge', jump: 'Jump', special1: 'S1', special2: 'S2', focus: 'Drishti', crouch: 'Crouch', pause: 'Pause' };
+const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'Dodge', jump: 'Jump', special1: 'S1', special2: 'S2', focus: 'Drishti', pause: 'Pause' };
 const LABEL = {
   fire: { fire: 'Fire', quickDraw: 'Quick', staff: 'Staff' },
   dodge: { roll: 'Roll', dive: 'Dive', slide: 'Slide' },
-  jump: { jump: 'Jump', vault: 'Vault' },
-  crouch: { crouch: 'Crouch', stand: 'Stand', slide: 'Slide' },
+  jump: { jump: 'Jump', leap: 'Leap' },
 } as const;
 const NO_VERB: readonly CombatButton[] = ['special1', 'special2'];
 
@@ -121,7 +120,7 @@ export function createView(): View {
   let stickRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
   const rects = new Map<Control, Rect>();
   // A label's size: its share of the button's height, then smaller if the word would spill past the button's width
-  // (a bold glyph runs about 0.62 em), so a long word on a small phone ("Crouch" at 667x375) stays inside.
+  // (a bold glyph runs about 0.62 em), so a long word on a small phone ("Drishti" at 667x375) stays inside.
   const fit = (c: Control): void => {
     const r = rects.get(c);
     if (r === undefined) return;
@@ -213,7 +212,6 @@ export function createView(): View {
       label('fire', h.label.fire);
       label('dodge', h.label.dodge);
       label('jump', h.label.jump);
-      label('crouch', h.label.crouch);
       for (const b of BUTTONS) {
         const share = (h.ready[b] ?? 1).toFixed(2);
         put(`ready.${b}`, share, () => els[b].style.setProperty('--ready', share));

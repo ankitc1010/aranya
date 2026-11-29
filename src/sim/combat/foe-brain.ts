@@ -12,9 +12,6 @@ const MOMENTUM = 0.15;
 const FAVOUR = 1.25;
 const STRAFE_SWAP: Seconds = 3;
 const GOAL_RADIUS = 1;
-const PEEK_RADIUS = 0.3;
-/** With no hostile known, a demon in cover watches this far out across it. */
-const WATCH = 10;
 const LOB_FRESH: Seconds = 4;
 const WAIT_RING = 1.5;
 const CHEST = 1.2;
@@ -47,28 +44,19 @@ function lastEnd(a: AttackDef, ctx: BrainCtx): Seconds | null {
   return ready === undefined ? null : ready - a.cooldown;
 }
 
-function versusCover(a: AttackDef, t: Known, role: string): number {
-  if (!t.covered) return 1;
-  const missile = a.hits[0].shape.kind === 'missile' ? a.hits[0].shape : null;
-  if (a.hits.every((h) => h.throughCover)) return 2.4;
-  if (missile?.aim === 'lob') return 1.5;
-  if (missile) return role === 'suppress' ? 0.8 : 0.15;
-  return 1;
-}
-
 function scoreAttack(def: CategoryDef<string>, a: AttackDef, ctx: BrainCtx, t: Known, d: number): number {
   const ready = ctx.act.ready[a.id];
   if (ready !== undefined && ready > ctx.time) return 0;
   if (a.token && !ctx.orders.tokens.includes(a.token)) return 0;
   if (d < a.range[0] || d > a.range[1]) return 0;
   const lob = isRanged(a) && a.hits.some((h) => h.shape.kind === 'missile' && h.shape.aim === 'lob');
-  const pierces = a.hits.every((h) => h.throughCover);
+  const pierces = a.hits.every((h) => h.throughWalls);
   if (!t.visible && !((lob || pierces) && t.seen <= LOB_FRESH)) return 0;
   const since = lastEnd(a, ctx);
   const novelty = since === null ? NOVELTY.fresh : clamp(NOVELTY.used + (ctx.time - since) / NOVELTY_REGROW, NOVELTY.used, NOVELTY.fresh);
   const favour = a.favours?.includes(ctx.orders.role) ? FAVOUR : 1;
   const hurt = ctx.vitals.health / def.vitals.health < 0.3 && !isRanged(a) ? 0.7 : 1;
-  return a.weight * novelty * favour * hurt * versusCover(a, t, ctx.orders.role);
+  return a.weight * novelty * favour * hurt;
 }
 
 function free(def: CategoryDef<string>, ctx: BrainCtx): boolean {
@@ -98,20 +86,6 @@ function wide(me: Vec2, goal: Vec2, hero: Vec2): Vec2 {
   return unit([toGoal[0] + a[0] * push * 1.5, toGoal[1] + a[1] * push * 1.5]);
 }
 
-/** Behind low cover a demon stands up while a shot is running or ready, to see over it, and ducks while it reloads. */
-function peeking(def: CategoryDef<string>, ctx: BrainCtx): boolean {
-  if (ctx.act.upper !== null || (ctx.act.body !== null && def.attacks.some((a) => a.id === ctx.act.body!.move))) return true;
-  return def.attacks.some((a) => isRanged(a) && (ctx.act.ready[a.id] ?? -Infinity) <= ctx.time && (!a.token || ctx.orders.tokens.includes(a.token))) && free(def, ctx);
-}
-
-/** A demon holding cover with no hostile known looks out across the cover, the side threats come from. */
-function watching(ctx: BrainCtx): Vec3 | null {
-  const id = ctx.orders.goal?.cover;
-  const p = id == null ? undefined : ctx.cover.points.find((q) => q.id === id);
-  if (!p || len(sub(ground(p.at), ground(ctx.body.pos))) > GOAL_RADIUS * 2) return null;
-  return [p.at[0] - Math.sin(p.out) * WATCH, p.at[1] + 1.5, p.at[2] - Math.cos(p.out) * WATCH];
-}
-
 function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | null): Option[] {
   const sp = speeds(def);
   const me = ground(ctx.body.pos);
@@ -120,20 +94,10 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
   const toGoal = goal ? sub(goal.at, me) : null;
   const atGoal = toGoal !== null && len(toGoal) <= GOAL_RADIUS;
 
-  const point = goal?.cover != null && ctx.orders.role !== 'flank' ? ctx.cover.points.find((p) => p.id === goal.cover) ?? null : null;
-  if (goal && point) {
-    const peek = peeking(def, ctx);
-    const toward = t ? ground(t.pos) : goal.at;
-    const stands = point.height === 'high' && peek ? point.edges.map((e) => ground(e.at)) : [];
-    const stand = stands.sort((a, b) => len(sub(a, toward)) - len(sub(b, toward)))[0] ?? null;
-    const go = sub(stand ?? goal.at, me);
-    if (len(go) > (stand ? PEEK_RADIUS : GOAL_RADIUS)) out.push({ name: 'takeCover', score: 1.2, move: { dir: unit(go), speed: sp.run, stance: 'stand' } });
-    else out.push({ name: 'holdCover', score: 1.1, move: { ...STILL, stance: point.height === 'low' && !peek ? 'crouch' : 'stand' } });
-  } else if (goal && !atGoal) {
-    const role = ctx.orders.role;
-    const score = role === 'flank' ? 2 : role === 'hold' || role === 'suppress' ? 1.2 : 0.6;
-    const heading = role === 'flank' && t ? wide(me, goal.at, ground(t.pos)) : unit(toGoal!);
-    out.push({ name: role === 'flank' ? 'flank' : goal.cover === null ? 'search' : 'takeCover', score, move: { dir: heading, speed: role === 'flank' ? sp.sprint : sp.run, stance: role === 'flank' ? 'sprint' : 'stand' } });
+  if (goal && !atGoal) {
+    const flank = ctx.orders.role === 'flank';
+    const heading = flank && t ? wide(me, goal.at, ground(t.pos)) : unit(toGoal!);
+    out.push({ name: flank ? 'flank' : 'search', score: flank ? 2 : 0.6, move: { dir: heading, speed: flank ? sp.sprint : sp.run, stance: flank ? 'sprint' : 'stand' } });
   }
   if (!t) return out;
 
@@ -154,17 +118,14 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
   return out;
 }
 
-/** `holding` is set whenever the demon has somewhere to look: the act turns a body to its aim in locomotion only while held. */
+/** `holding` is set whenever the demon has something to look at: the act turns a body to its aim in locomotion only while held. */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
   if (ctx.vitals.state.kind === 'dead') return { move: STILL, aim: null, want: null, holding: false, target: null };
   const t = ctx.percept.hostiles[0] ?? null;
   const lastDir = ctx.last?.move.dir ?? [0, 0];
   const moves = movementOptions(def, ctx, t).map((o) => ({ ...o, score: o.score + MOMENTUM * Math.max(0, dot(o.move.dir, lastDir)) }));
   const move = moves.reduce((a, b) => (b.score > a.score ? b : a)).move;
-  if (!t) {
-    const watch = watching(ctx);
-    return { move, aim: watch, want: null, holding: watch !== null, target: null };
-  }
+  if (!t) return { move, aim: null, want: null, holding: false, target: null };
 
   const d = len(sub(ground(t.pos), ground(ctx.body.pos)));
   let want: string | null = null, best = ATTACK_FLOOR;

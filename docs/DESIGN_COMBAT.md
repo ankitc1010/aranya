@@ -601,6 +601,80 @@ A throwaway check over 40,814 viewports (heights 320 to 1024, widths to 2560, fo
 - **Not done here.** `index.html` is the coordinator's, so its `#col-l` and `#col-r` divs stay. No style or script reads them any more.
 - **The F1 gates move with the camera.** `world.ts` poses a demon beyond 15 m, or outside the view's cone, every second tick. So the eye's place changes demon poses, and so hits. With the follow shoulder, the sword gate's stab ends a run with one attack still open, against none before; the gate fails above one.
 
+### G1 (no crouch or cover, the leap)
+
+The owner, after playing the full-screen build on 2026-11-29: "i want to abandon the crouch system and the cover system in the gamplay. in gameplay the protagonist can leap over obstacles and the enemies can also dodge the attackes." This section replaces what sections 3, 5, 6 and 7, the reconciliation entries above and L1's slot table say about crouch, cover and the vault (FRAME_COMBAT's evening section, BRIEF_G1). The demons' dodge is A1's.
+
+**Crouch is gone.** That covers the Crouch button, with its keys (C, left Ctrl) and pad buttons (2, 11), and its bottom-left slot, which stays empty for X1's Ram and Laxman swap. The crouch stance and walk, Crouch while sprinting as a slide (Dodge while sprinting still slides), the HUD's crouch label and the crouched sight height go too. The hero's stance is `stand` or `sprint`, which `Intent.move.stance` now enforces.
+
+**Cover is gone.** That covers the cover map (`combat/cover.ts`) and the arena's cover specs, the moves `coverEnter`, `cover` and `coverLeave` (entering by a push, shuffling, peeking, leaving), the lens's cover mode (the shoulder mode lost its side, which only cover set), `OWNER_CALLS.cover`, and `edgeOf`. Open questions 4 and 5 fall with them. Trees, rocks, walls, ruins and logs stay as physics statics. They stop the hero and the demons, block sight, and stop arrows and melee hits. `HitSpec.throughWalls` (was `throughCover`) still lets the grab, the two leaping strikes and the pin shot past them, and the counter `breakSight` (was `cover`) is stepping behind one.
+
+**Contract changes, in files G1 does not own.** `node tools/owners.mjs P1,F1 main` lists exactly these five as foreign; every other changed file is P1's, F1's or this shared page.
+- `combat/actor.ts` (coordinator): `Body.cover`, `BrainCtx.cover`, `Known.covered` and `Orders.goal.cover` go, and `Orders.goal` is `{ at } | null`. `Intent.move.stance` excludes `crouch` as well as `cover`. `HeroBrainCtx` gains `space: Pick<CombatSpace, 'ray' | 'sweep'>`, the static geometry the leap probe reads; the world passes its physics.
+- `combat/arena.ts` (coordinator): `CoverSpec` and `ArenaDef.cover` go.
+- `test/m1/gates.test.ts` (M1): the row for cover enter, shuffle and leave goes, and the vault row becomes a leap row (pose-jump ratio 0.60; the jump row is 0.58).
+- `test/m1/bench/main.ts` (M1): the cover line goes and its vault becomes a leap.
+- `test/m1/harness.ts` (M1): `case 'vault'` goes, since that drive variant is gone.
+
+**The leap replaces the vault.**
+- **Trigger.** On every grounded tick the stick is pushed, the hero brain asks `leapable` (`combat/hero-leap.ts`) what lies ahead along the stick. Jump starts the leap when it finds something, and the Jump button reads Leap then; otherwise Jump is the plain jump.
+- **The probe.** A knee-height sweep (0.45 m, radius 0.25) finds a face within 2.5 m. Three rays down, just inside the face at the centre and a probe radius either side, read its top. A sweep 0.35 m above the top checks 2.5 m of room beyond.
+- **Heights.** It leaps tops from 0.3 to 1.25 m: logs (0.7 m), rocks (1.1 m) and the ruins' low walls (1.1 to 1.2 m), more than the vault's 1.1 m. Boulders (1.8 m), walls (2.4 m and up) and trees are refused. So is anything a ray starts inside, or anything with no room behind it.
+- **The drive.** `leap` is a `jump` drive with `carry: 5.6`: until it lands it keeps at least 5.6 m/s along the way it started, or the sprint's own 7.8, whatever the stick does. It lands into locomotion at that speed. Take-off at 8.9 m/s over the 0.36 s up phase puts the capsule's apex at 1.6 m, 0.35 m over the clear height, for about 0.72 s of air: about 4 m at a run and 5.6 m at a sprint.
+- **The rise follows the move's own clock.** It is `up - g t`, no longer the capsule's measured speed less g dt. A leap carried into a log's face gets climbed over its edge by the character controller, which added 2.6 m/s of rise in one tick and lifted the apex from 1.7 to 2.8 m in a gym drive. The plain jump shares the law.
+- **Upper track.** The leap frees it, as the jump does, so Ram can draw and loose in the air. It cancels into a roll, a slide or another leap from its land phase.
+- **Motion.** The kit asks M1 for `ram.leap`, its need written in `src/heroes/ram-combat.ts`: a one-foot take-off without breaking stride, knees tucked high, the bow held ready across the chest, landing on the lead foot and running on. Until M1 bakes it, the `jump` clip plays phase-synced, since the leap's phases (up, fall, land) are the jump clip's events.
+
+**The demons without cover.**
+- **Roles** are `pressure`, `flank`, `hold` and `free`; `suppress` is gone. A `hold` demon is a ranged one that keeps its spacing band and moves (approach, retreat, strafe), with no goal while it knows where the hero is. A demon that has lost him searches his last sighting, as before.
+- **Flanking** no longer needs cover. The hero is pinned while he moves under 1 m/s or a melee-capable demon is within 3.5 m of him. Pinned for `SQUAD.flankAfter` (3 s), he draws one flanker (two for a squad of five or more), never the melee demon nearest him. The flanker's goal is the nearest free point at his facing plus 90, plus 180 or minus 90 degrees: 3.5 m out for a melee-only demon, 8 m for the rest. The points are recomputed each beat while he stays pinned, and the flank ends when he is no longer pinned.
+- **Events.** The `flank` event carries the flanker and where it is sent: `{ kind: 'flank', actor, at }`.
+- **Brain.** The demons' takeCover, holdCover, peeking, watching across cover and attack scoring against a covered hero are deleted. A lob or a wall-piercing attack may still fire at a last known place up to 4 s old, since walls still block sight.
+
+**Gates.**
+- **Flank.** The flank gate (`test/f1/gates.test.ts`) now stands the hero still in the open, with a sword demon on him and an archer. A `flank` event must fire between `flankAfter` and `flankAfter` plus two beats and 0.5 s, its goal at least 60 degrees off his facing, and the flanker must come within 1.5 m of it. A squad test shows a hero who keeps moving with nobody on him is never flanked.
+- **Kit tests** (`test/p1/kit.test.ts`) drive the leap on the real world through the buttons alone. At a run he leaps the 1.1 m ruin and a 0.7 m log at 5.6 m/s through the air, more than 1.5 m above each. From a sprint he holds 7.8 m/s from take-off to landing. At a 2.4 m wall Jump is a plain jump and he stays in front of it.
+- **The browser drive** (`test/browser/drive.mjs`, gym, 844x390) loses its cover step and gains four leaps: over the log at a run and at a sprint, at the high wall (a plain jump that does not go over), and over the ruin at a run. Its stills freeze the sim while the page reads as hidden.
+
+**Drive numbers.** These are before (main 8253f7b, vault and cover steps) and after (nocover, leaps), one run each at the gym, 844x390, dpr 3, no throttle and no frame-rate sweep:
+
+| Measure | Gate | Before | After |
+| --- | --- | --- | --- |
+| Input to motion, max ticks | at most 1 | 0 | 0 |
+| Loco foot slide, max cm | at most 2 | 3.91 | 11.97 |
+| Pose jump, worst ratio | at most 1.5 | 1.99 | 1.91 |
+
+Both gates missed before and after. A Node replay of the after run (`test/p1/replay.test.ts`, which matches the browser to the last digit) places both outside the leaps. The pose jump is a loco blend just after the second slide, tick 1616 (shin_R, 9.3 degrees against 4.8 natural). The foot slide is a planted foot during the slow, turning start from rest after the dive, ticks 5092 to 5151. Both sit in M1's feet and lean layers on manoeuvres the old drive also made. Across six after runs, which took different paths through the gym, the worst ratio ranged from 1.52 to 6.23 and the slide from 3.90 to 12.4 cm. Every worst tick was a stop, a start, a slide exit or a collision with a block, never a leap. The leaps' own contacts are the jump clip's two-tick take-off plant, 4 to 22 cm at 5.6 to 7.8 m/s, in the ungated move group beside the roll's 17 cm.
+
+**Left for M1.** M1's motion source still carries crouch and cover, though nothing in gameplay asks for them now: `Stance` keeps `crouch` and `cover`, `source-clips.ts` builds their blend spaces and transitions, rama.json carries the `crouch_*` and `cover_*` clips, and test/m1 keeps its crouch rows.
+
+The cancel table, as it now stands. It replaces section 3's, and `test/p1/cancels.test.ts` reads the last table of this form in the page.
+
+| From \ into | roll | dive | slide | leap | jump | draw | release | quickDraw | staff | free |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| locomotion | any | any | sprint | any | any | any | | any | any | - |
+| roll (iframes go 0.3 to roll end) | rise 0.5 | | | rise 0.5 | rise 0.5 | rise 0 | | rise 0 | rise 0 | rise 0.5 |
+| dive (upper free; getUp from land 0.3) | land 0 | | | | | upper free | upper free | upper free | upper free | land 0.7 |
+| slide (upper free) | any | | | any | any | upper free | upper free | upper free | upper free | slide 0.3 |
+| leap (upper free) | land 0 | | land 0 | land 0 | | upper free | upper free | upper free | upper free | land 0 |
+| jump (upper free) | land 0 | | land 0 | | | upper free | upper free | upper free | upper free | land 0 |
+| hurt | recover 0 | | | | | recover 0.3 | | recover 0.3 | | recover 0.5 |
+| stagger | recover 0.3 | | | | | | | | | recover 0.7 |
+| knockdown, then getUp | ground 0.5 | | | | | | | | | |
+| lastStand (upper free) | | | | | | any | any | any | | forced by vitals |
+| death | | | | | | | | | | |
+| draw (upper) | body | body | body | body | body | | pull 0.35 | | any | |
+| release (upper) | body | body | body | body | body | nock 0.5 | | nock 0.5 | any | |
+| quickDraw (upper) | body | body | body | body | body | nock 0.4 | | nock 0.4 | any | |
+| staff, then staff2 (upper) | body | body | body | body | body | recover 0.4 | | recover 0.4 | staff2 at recover 0 | |
+
+The input table's rows for Jump, Crouch and the stick now read:
+
+| Input | In this context | Asks for |
+| --- | --- | --- |
+| Jump | grounded, the stick pushed toward a face within 2.5 m whose top is 0.3 to 1.25 m up, with room over it | `leap` |
+| Jump | otherwise | `jump` |
+
 ## Budget
 
 FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.

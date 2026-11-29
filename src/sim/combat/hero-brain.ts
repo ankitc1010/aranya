@@ -1,10 +1,10 @@
-import { DT, wrapAngle, type Radians, type Seconds, type Vec2, type Vec3 } from '../math';
+import { DT, wrapAngle, type Radians, type Vec2, type Vec3 } from '../math';
 import { hasVerb } from '../input';
 import { CENTRED, MOVE, speedFor } from '../move';
 import type { ActorId, Brain, HeroBrainCtx, Intent } from './actor';
 import type { Hud } from './world';
 import { ASSIST, assistAim, lookDelta, type AimTarget } from './aim';
-import type { CoverPoint } from './cover';
+import { leapable } from './hero-leap';
 import { OWNER_CALLS } from './hero-calls';
 import type ram from '../../heroes/ram-combat';
 
@@ -15,12 +15,9 @@ import type ram from '../../heroes/ram-combat';
  *   Fire     drawing: release   a hostile inside STAFF_REACH, on his feet: staff (staff2 in its recovery)   else: quickDraw
  *   Aim      held: draw, holding at full draw; let go without Fire, the draw eases off
  *   Dodge    aiming: dive (the shoot-dodge)   sprinting: slide   else: roll toward the stick
- *   Jump     vaultable low cover ahead within VAULT_REACH, or in low cover: vault   else: jump
- *   Crouch   sprinting: slide   else: toggles the crouch stance
- *   stick    pushed into a cover wall for COVER_IN: coverEnter; in cover, pushed away for COVER_OUT: coverLeave
+ *   Jump     running at a log, rock or low wall that `leapable` finds ahead along the stick: leap   else: jump
  *
- * Its state is the stick's camera basis, the view the player steers, the crouch, and the cover it is entering or
- * holding. After `decide`, `look` holds the view this tick asks the lens for.
+ * Its state is the stick's camera basis and the view the player steers. After `decide`, `look` holds the view this tick asks the lens for.
  *
  * The basis: the stick is read against a camera yaw latched while the stick is held, re-read when the stick swings
  * more than RELATCH from where it was latched or the player turns the view. So an auto-recentring camera never bends
@@ -32,8 +29,6 @@ export interface HeroLook {
   /** The view the player steered to this tick, or null: the follow camera may recentre. Always set while aiming. */
   readonly view: { readonly yaw: Radians; readonly pitch: Radians } | null;
   readonly aiming: boolean;
-  /** In cover, the shoulder the lens puts the camera over: the side he peeks round. */
-  readonly cover: { readonly side: 1 | -1 } | null;
   /** What each contextual button does now, and what the crosshair is on: the HUD's. */
   readonly label: Hud['label'];
   readonly reticle: Hud['reticle'];
@@ -52,15 +47,8 @@ const BOW = 1.45;
 const STAFF_REACH = 2.2;
 /** A hostile within this angle of the view is what hip fire flies at. */
 const HIP_CONE: Radians = 0.25;
-/** Cover: how near a point must be, how square the push into it, and how long the push lasts, to go in or out. */
-const COVER = { reach: 1.1, square: Math.cos((50 * Math.PI) / 180), in: 0.15, out: 0.2 } as const;
-/** A vault takes a vaultable point this near, ahead within this angle. */
-const VAULT_REACH = 1.2;
-const VAULT_CONE: Radians = (60 * Math.PI) / 180;
 /** A stick within 60 degrees of the slide's way keeps it sliding. */
 const SLIDE_KEEP = Math.cos(Math.PI / 3);
-/** Crouched, he walks at this speed. */
-const CROUCH_SPEED = 2;
 /** The pitch the aim starts at when Aim is pressed: level, whatever the follow camera's framing. */
 const AIM_PITCH: Radians = 0;
 /** Ram's arrow, for OWNER_CALLS.assistDrop. */
@@ -73,11 +61,7 @@ export function createHeroBrain(): HeroBrain {
   let latched: Radians | null = null;
   let aimPitch: Radians = AIM_PITCH;
   let wasAiming = false;
-  let crouched = false;
-  let pushIn: { point: CoverPoint; for: Seconds } | null = null;
-  let pushOut: Seconds = 0;
-  let holdPoint: CoverPoint | null = null;
-  let look: HeroLook = { view: null, aiming: false, cover: null, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump', crouch: 'crouch' }, reticle: { aiming: false, target: null, zone: null } };
+  let look: HeroLook = { view: null, aiming: false, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
 
   const brain: HeroBrain = {
     kind: 'hero',
@@ -86,10 +70,9 @@ export function createHeroBrain(): HeroBrain {
     },
     decide(ctx: HeroBrainCtx): Intent<RamMove> {
       const input = ctx.input;
-      const body = ctx.body, p = body.pos;
+      const p = ctx.body.pos;
       const upper = ctx.act.upper?.move ?? null;
       const bodyMove = ctx.act.body?.move ?? null;
-      const inCover = bodyMove === 'cover' || bodyMove === 'coverEnter';
       const aimHeld = hasVerb(input.held, 'aim');
       const aiming = aimHeld || upper === 'draw';
       const aimPressed = hasVerb(input.pressed, 'aim');
@@ -117,51 +100,11 @@ export function createHeroBrain(): HeroBrain {
       else if (steered || latched === null || Math.abs(wrapAngle(angle - latched)) > RELATCH) [basis, latched] = [yaw, angle];
       const heading = basis - angle;
       let dir: Vec2 = push > CENTRED ? [Math.sin(heading), Math.cos(heading)] : [0, 0];
-      const sprinting = !aiming && !crouched && push > CENTRED && input.sprint !== 'off';
+      const sprinting = !aiming && push > CENTRED && input.sprint !== 'off';
       let speed = speedFor(MOVE, push, sprinting);
+      const over = push > CENTRED && ctx.body.grounded ? leapable(ctx.space, p, dir) : null;
 
-      // Cover: pushing into a wall enters it; in it, the stick shuffles along the wall and pushing away leaves it.
-      const points = ctx.cover.points;
       let want: RamMove | null = null;
-      let side: 1 | -1 = 1;
-      if (inCover && holdPoint !== null) {
-        const out: Vec2 = [Math.sin(holdPoint.out), Math.cos(holdPoint.out)];
-        const away = dir[0] * out[0] + dir[1] * out[1];
-        pushOut = push > CENTRED && away > COVER.square ? pushOut + DT : 0;
-        if (pushOut >= COVER.out) want = 'coverLeave';
-        const along: Vec2 = [out[1], -out[0]];
-        const lateral = dir[0] * along[0] + dir[1] * along[1];
-        const near = holdPoint.edges.reduce<CoverPoint['edges'][number] | null>((a, e) => (a === null || dist(e.at, p) < dist(a.at, p) ? e : a), null);
-        side = near?.side === 'left' ? -1 : 1;
-        const peek = aiming && holdPoint.height === 'high' && near !== null && dist(near.at, holdPoint.at) < 1.5 ? near.at : null;
-        const goal = peek ?? holdPoint.at;
-        const to: Vec2 = [goal[0] - p[0], goal[2] - p[2]];
-        const off = Math.hypot(to[0], to[1]);
-        if (Math.abs(lateral) > 0.2 && peek === null) {
-          dir = [along[0] * Math.sign(lateral), along[1] * Math.sign(lateral)];
-          speed = 1.6;
-          const next = nearestAlong(points, holdPoint, dir, p);
-          if (next !== null) holdPoint = next;
-        } else if (off > 0.12) {
-          dir = [to[0] / off, to[1] / off];
-          speed = Math.min(1.6, off * 6);
-        } else {
-          dir = [0, 0];
-          speed = 0;
-        }
-      } else {
-        holdPoint = null;
-        pushOut = 0;
-        const target = OWNER_CALLS.cover === 'push' && push > CENTRED ? pointPushedInto(points, p, dir) : null;
-        pushIn = target === null ? null : pushIn?.point.id === target.id ? { point: target, for: pushIn.for + DT } : { point: target, for: 0 };
-        if (pushIn !== null && pushIn.for >= COVER.in && bodyMove === null) {
-          want = 'coverEnter';
-          holdPoint = pushIn.point;
-          pushIn = null;
-        }
-      }
-      if (bodyMove === 'coverEnter' && holdPoint === null) holdPoint = nearestPoint(points, p);
-
       // Presses, by context. A press outranks a held verb; the act system buffers what cannot start yet.
       const near = ctx.targets.find((t) => {
         const at = aimAt(ctx, t.off, t.dist);
@@ -170,18 +113,8 @@ export function createHeroBrain(): HeroBrain {
       const grounded = bodyMove === 'lastStand';
       if (hasVerb(input.pressed, 'fire')) want = upper === 'draw' ? 'release' : near !== null && !grounded ? (upper === 'staff' ? 'staff2' : 'staff') : 'quickDraw';
       else if (hasVerb(input.pressed, 'dodge')) want = aiming ? 'dive' : sprinting || bodyMove === 'slide' ? 'slide' : 'roll';
-      else if (hasVerb(input.pressed, 'jump')) {
-        const over = vaultable(points, p, dir, body.facing, holdPoint);
-        if (over !== null) {
-          want = 'vault';
-          dir = over;
-          speed = Math.max(speed, MOVE.run);
-        } else want = 'jump';
-      } else if (hasVerb(input.pressed, 'crouch')) {
-        if (sprinting) want = 'slide';
-        else crouched = !crouched;
-      } else if (want === null && aimHeld && upper !== 'draw') want = 'draw';
-      if (want === 'slide' || want === 'roll' || want === 'dive' || sprinting) crouched = false;
+      else if (hasVerb(input.pressed, 'jump')) want = over !== null ? 'leap' : 'jump';
+      else if (aimHeld && upper !== 'draw') want = 'draw';
       // A stick held along a slide lets it run its length, as a thumb still on the sprint would; one pushed elsewhere
       // takes over at the slide's free mark.
       const slideDir = bodyMove === 'slide' ? ctx.act.body!.dir : null;
@@ -189,7 +122,6 @@ export function createHeroBrain(): HeroBrain {
         dir = [0, 0];
         speed = 0;
       }
-      if (crouched && !inCover) speed = Math.min(speed, CROUCH_SPEED);
 
       // Where the upper body points: along the crosshair ray when aiming, at a hip target, or level along the view.
       const hip = ctx.targets.find((t) => Math.hypot(t.off[0], t.off[1]) <= HIP_CONE) ?? null;
@@ -200,21 +132,18 @@ export function createHeroBrain(): HeroBrain {
           ? aimAt(ctx, hip.off, hip.dist)
           : [p[0] + Math.sin(yaw) * HIP_RANGE, p[1] + BOW, p[2] + Math.cos(yaw) * HIP_RANGE];
 
-      const vaultNow = vaultable(points, p, dir, body.facing, holdPoint) !== null;
       look = {
         view,
         aiming: aiming || (upper !== null && UPPER_DRAWING.has(upper) && aimHeld),
-        cover: inCover ? { side } : null,
         label: {
           fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
-          jump: vaultNow ? 'vault' : 'jump',
-          crouch: sprinting ? 'slide' : crouched ? 'stand' : 'crouch',
+          jump: over !== null ? 'leap' : 'jump',
         },
         reticle: { aiming, target: under !== null && under.id !== (0 as ActorId) ? under.id : null, zone: under === null ? null : under.zone },
       };
       return {
-        move: { dir, speed, stance: sprinting ? 'sprint' : crouched || (inCover && holdPoint?.height === 'low' && !aiming) ? 'crouch' : 'stand' },
+        move: { dir, speed, stance: sprinting ? 'sprint' : 'stand' },
         aim,
         want,
         holding: aimHeld,
@@ -228,10 +157,6 @@ export function createHeroBrain(): HeroBrain {
 /** The world reads the lens's steer through this: a hero brain's look, or none for any other brain. */
 export function heroLook(b: Brain<string>): HeroLook | null {
   return 'look' in b ? (b as HeroBrain).look : null;
-}
-
-function dist(a: Vec3, b: Vec3): number {
-  return Math.hypot(a[0] - b[0], a[2] - b[2]);
 }
 
 /** A point `d` along the ray from `eye` at this yaw and pitch. */
@@ -258,49 +183,4 @@ function withDrop(t: AimTarget): AimTarget {
   const flight = t.dist / ARROW.speed;
   const lift = (0.5 * ARROW.gravity * flight * flight) / Math.max(t.dist, 1);
   return { ...t, off: [t.off[0], t.off[1] + lift], head: [t.head[0], t.head[1] + lift] };
-}
-
-/** The cover point the stick pushes into: near, and the push square against its wall (into the point, against `out`). */
-function pointPushedInto(points: readonly CoverPoint[], p: Vec3, dir: Vec2): CoverPoint | null {
-  let best: CoverPoint | null = null, d: number = COVER.reach;
-  for (const c of points) {
-    const e = dist(c.at, p);
-    if (e > d) continue;
-    const into = -(dir[0] * Math.sin(c.out) + dir[1] * Math.cos(c.out));
-    if (into < COVER.square) continue;
-    [best, d] = [c, e];
-  }
-  return best;
-}
-
-function nearestPoint(points: readonly CoverPoint[], p: Vec3): CoverPoint | null {
-  let best: CoverPoint | null = null, d: number = COVER.reach;
-  for (const c of points) {
-    const e = dist(c.at, p);
-    if (e <= d) [best, d] = [c, e];
-  }
-  return best;
-}
-
-/** Shuffling along a wall: the linked point the move heads to once he is nearer it than his own. */
-function nearestAlong(points: readonly CoverPoint[], from: CoverPoint, dir: Vec2, p: Vec3): CoverPoint | null {
-  for (const id of from.links) {
-    const c = points[id];
-    if (c === undefined) continue;
-    const to: Vec2 = [c.at[0] - from.at[0], c.at[2] - from.at[2]];
-    if (to[0] * dir[0] + to[1] * dir[1] > 0 && dist(c.at, p) < dist(from.at, p)) return c;
-  }
-  return null;
-}
-
-/** The way over vaultable low cover ahead, or over the low cover he holds; null without any. */
-function vaultable(points: readonly CoverPoint[], p: Vec3, dir: Vec2, facing: Radians, held: CoverPoint | null): Vec2 | null {
-  if (held !== null && held.vaultable) return [-Math.sin(held.out), -Math.cos(held.out)];
-  const ahead = Math.hypot(dir[0], dir[1]) > 0 ? Math.atan2(dir[0], dir[1]) : facing;
-  for (const c of points) {
-    if (!c.vaultable || dist(c.at, p) > VAULT_REACH) continue;
-    const over = c.out + Math.PI;
-    if (Math.abs(wrapAngle(over - ahead)) <= VAULT_CONE) return [Math.sin(over), Math.cos(over)];
-  }
-  return null;
 }

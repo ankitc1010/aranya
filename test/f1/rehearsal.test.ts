@@ -5,15 +5,10 @@ import brute from '../../src/foes/brute';
 import archer from '../../src/foes/archer';
 import spear from '../../src/foes/spear';
 import sword from '../../src/foes/sword';
-import { boxSpace, cid, coverMap, point, wall } from './fixtures';
+import { boxSpace, wall } from './fixtures';
 import { rehearse, type Hero, type Log } from './harness';
 
 const space = boxSpace([wall([0, 1.2], [4, 1, 0.4]), wall([6, 13], [1.2, 1.2, 1.2]), wall([-6, 13], [1.2, 1.2, 1.2])]);
-const cover = coverMap([
-  point(1, [0, 0], Math.PI, 'low', [2]), point(2, [1.5, 0], Math.PI, 'low', [1]),
-  point(5, [6.4, 14], 0), point(6, [-6.4, 14], 0),
-  point(7, [9, 0.5], -Math.PI / 2), point(8, [-9, -1], Math.PI / 2), point(9, [0, -7], Math.PI),
-], space);
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const step = (from: Vec2, to: Vec2, speed: number, stop = 0): Vec2 => {
@@ -33,11 +28,8 @@ function busyHero(): (t: number, demons: readonly Vec2[]) => Hero {
     else if (phase < 14) {
       const away: Vec2 = [at[0] * 2 - near[0], at[1] * 2 - near[1]];
       at = Math.hypot(...at) < 28 ? step(at, away, 6) : at;
-    } else {
-      at = step(at, [0, 0], 6);
-      return { at, cover: dist(at, [0, 0]) < 0.3 ? cid(1) : null, stance: 'crouch' };
-    }
-    return { at, cover: null, stance: 'stand' };
+    } else at = step(at, [0, 0], 6);
+    return { at };
   };
 }
 
@@ -47,7 +39,7 @@ const counts = (log: readonly Log[], def: CategoryDef<string>) =>
 
 describe('rehearsal on the stand-in world', () => {
   it.each([brute, archer, spear, sword].map((d) => [d.id, d] as const))('a pair of %s fires every attack, and each instance lands or misses', (_, def) => {
-    const { log } = rehearse({ squad: [{ def, at: [-3, 20] }, { def, at: [3, 22] }], hero: busyHero(), seconds: 180, space, cover });
+    const { log } = rehearse({ squad: [{ def, at: [-3, 20] }, { def, at: [3, 22] }], hero: busyHero(), seconds: 180, space });
     const c = counts(log, def);
     console.log(def.id, JSON.stringify(c));
     expect(Object.entries(c).filter(([, n]) => n.fired === 0).map(([a]) => a)).toEqual([]);
@@ -57,18 +49,17 @@ describe('rehearsal on the stand-in world', () => {
     expect(log.some((e) => e.kind === 'hit')).toBe(true);
   });
 
-  it('a mixed squad flanks a hero who holds his cover: the flanker reaches ground his cover does not protect him from', () => {
+  it('a mixed squad flanks a hero who stands still: the flanker reaches a point beside or behind him', () => {
     const squad = [{ def: brute, at: [-2, 18] as Vec2 }, { def: sword, at: [2, 18] as Vec2 }, { def: archer, at: [-6, 24] as Vec2 }, { def: spear, at: [6, 22] as Vec2 }];
-    const pinned = (t: number): Hero => (t < 2 ? { at: [0, 0], cover: null, stance: 'stand' } : { at: [0, 0], cover: cid(1), stance: 'crouch' });
-    const { log, path } = rehearse({ squad, hero: pinned, seconds: 12, space, cover });
-    const flanks = log.filter((e) => e.kind === 'flank');
-    expect(flanks.length).toBeGreaterThanOrEqual(1);
-    const f = flanks[0]!;
-    expect(f.t).toBeGreaterThanOrEqual(2 + 3);
-    const trail = path(f.actor).slice(Math.round(f.t * 60));
-    const exposed = trail.findIndex((p) => !cover.protects(cid(1), [p[0], 1.5, p[1]]) && dist(p, [0, 0]) > 2);
-    console.log('flank', JSON.stringify({ actor: f.actor, at: f.t.toFixed(2), exposedAfter: (exposed / 60).toFixed(2), roles: log.filter((e) => e.kind === 'role').map((e) => `${(e as { actor: number }).actor}:${(e as { role: string }).role}@${e.t.toFixed(2)}`) }));
-    expect(exposed).toBeGreaterThanOrEqual(0);
-    expect(log.some((e) => e.kind === 'role' && e.role === 'suppress')).toBe(true);
+    const { log, path } = rehearse({ squad, hero: () => ({ at: [0, 0] }), seconds: 14, space });
+    const flank = log.find((e) => e.kind === 'flank');
+    expect(flank).toBeDefined();
+    if (flank?.kind !== 'flank') return;
+    expect(flank.t).toBeGreaterThanOrEqual(3);
+    const facing = Math.PI;
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(flank.at[0], flank.at[1]) - facing), Math.cos(Math.atan2(flank.at[0], flank.at[1]) - facing)));
+    expect(off).toBeGreaterThanOrEqual(Math.PI / 3);
+    const trail = path(flank.actor).slice(Math.round(flank.t * 60));
+    expect(trail.some((p) => dist(p, flank.at) <= 1.5)).toBe(true);
   });
 });

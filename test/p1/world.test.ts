@@ -52,7 +52,7 @@ function gym(at: readonly (readonly [number, number])[], every = 1e9, yaw = Math
   return defineStage({
     hero: ram, light: 'morning', seed: 5, ground: { size: 60, height: () => 0, pathWidth: 1 }, path: [[-20, -20], [-19, -20]],
     spawn: { at: [0, 0], yaw: 0 }, scatter: [], mechanics: [dummies({ at, every, yaw })],
-    arena: { blocks: [{ at: [4, 0, 6], size: [3, 1.1, 0.6], yaw: 0, art: 'ruin' }], cover: [{ kind: 'edge', from: [2.5, 6], to: [5.5, 6], height: 'low', every: 1.2, vaultable: true }] },
+    arena: { blocks: [{ at: [4, 0, 6], size: [3, 1.1, 0.6], yaw: 0, art: 'ruin' }] },
   });
 }
 
@@ -74,7 +74,6 @@ describe('combat world (P1)', () => {
     const frames = play(game, 120);
     expect(f1.calls).toEqual([]);
     expect(frames.at(-1)!.actors.map((a) => [a.id, a.faction])).toEqual([[1, 'ayodhya'], [2, 'rakshasa']]);
-    expect(game.cover.points.length).toBe(6);
   });
 
   it('a hit landed on tick n plays its reaction on tick n+1, whichever actor comes first', async () => {

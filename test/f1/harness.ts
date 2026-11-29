@@ -1,6 +1,5 @@
 import { DT, wrapAngle, type Vec2, type Vec3 } from '../../src/sim/math';
 import type { ActorId, Body, Intent, Percept } from '../../src/sim/combat/actor';
-import type { CoverId, CoverMap } from '../../src/sim/combat/cover';
 import { capabilities, kitOf, reachOf, type AttackDef, type CategoryDef } from '../../src/sim/combat/foe';
 import { decideFoe } from '../../src/sim/combat/foe';
 import { initAct, type ActState, type MoveRef } from '../../src/sim/combat/moves';
@@ -15,7 +14,7 @@ import type { CombatSpace } from '../../src/sim/combat/space';
  * leaves, when no static blocks it, unless it pierces). It is not the engine; the gates on the real world replace it.
  */
 
-export interface Hero { readonly at: Vec2; readonly cover: CoverId | null; readonly stance: 'stand' | 'crouch' }
+export interface Hero { readonly at: Vec2 }
 export type Log =
   | { readonly kind: 'attack'; readonly actor: ActorId; readonly move: string; readonly instance: number; readonly t: number }
   | { readonly kind: 'hit' | 'miss'; readonly actor: ActorId; readonly move: string; readonly instance: number; readonly t: number }
@@ -53,7 +52,7 @@ function inside(a: AttackDef, at: Vec2, yaw: number, p: Vec2, space: CombatSpace
     case 'blade': return Math.hypot(ahead, side) <= reachOf(a);
     case 'missile': {
       const blocked = space.ray([at[0], 1.5, at[1]], [p[0], 1.2, p[1]]) !== null;
-      return Math.hypot(ahead, side) <= reachOf(a) && (!blocked || a.hits[0].throughCover === true);
+      return Math.hypot(ahead, side) <= reachOf(a) && (!blocked || a.hits[0].throughWalls === true);
     }
   }
 }
@@ -75,29 +74,30 @@ export function rehearse(o: {
   readonly hero: (t: number, demons: readonly Vec2[]) => Hero;
   readonly seconds: number;
   readonly space: CombatSpace;
-  readonly cover: CoverMap;
 }): { readonly log: readonly Log[]; readonly path: (who: ActorId) => readonly Vec2[] } {
   const demons: Demon[] = o.squad.map((s, k) => {
     const id = (100 + k) as ActorId;
     const h: Vec2 = [0, 0];
-    return { id, def: s.def, body: { pos: [s.at[0], 0, s.at[1]], vel: [0, 0, 0], facing: Math.atan2(h[0] - s.at[0], h[1] - s.at[1]), facingVel: 0, grounded: true, cover: null }, act: initAct(), last: null, percept: { hostiles: [], threats: [] }, landed: false };
+    return { id, def: s.def, body: { pos: [s.at[0], 0, s.at[1]], vel: [0, 0, 0], facing: Math.atan2(h[0] - s.at[0], h[1] - s.at[1]), facingVel: 0, grounded: true }, act: initAct(), last: null, percept: { hostiles: [], threats: [] }, landed: false };
   });
   const paths = new Map<ActorId, Vec2[]>(demons.map((d) => [d.id, []]));
   let squad = initSquad();
+  let heroAt: Vec2 | null = null;
   const log: Log[] = [];
   let started: MoveRef[] = [];
   let ended = new Map<ActorId, number[]>();
   for (let tick = 0; tick * DT < o.seconds; tick += 1) {
     const time = tick * DT;
     const hero = o.hero(time, demons.map((d) => ground(d.body.pos)));
-    const heroBody: Body = { pos: [hero.at[0], 0, hero.at[1]], vel: [0, 0, 0], facing: Math.PI, facingVel: 0, grounded: true, cover: hero.cover };
+    const vel: Vec3 = heroAt === null ? [0, 0, 0] : [(hero.at[0] - heroAt[0]) / DT, 0, (hero.at[1] - heroAt[1]) / DT];
+    heroAt = hero.at;
+    const heroBody: Body = { pos: [hero.at[0], 0, hero.at[1]], vel, facing: Math.PI, facingVel: 0, grounded: true };
     const percepts = perceive({
       time,
-      actors: [{ id: HERO, faction: 'ayodhya', body: heroBody, senses: { sight: 0, fov: 0, hearing: 0, memory: 0 }, height: hero.stance === 'crouch' ? 1.1 : 1.8, stance: hero.stance }, ...demons.map((d) => ({ id: d.id, faction: 'rakshasa' as const, body: d.body, senses: d.def.senses, height: 1.85, stance: 'stand' as const }))],
+      actors: [{ id: HERO, faction: 'ayodhya', body: heroBody, senses: { sight: 0, fov: 0, hearing: 0, memory: 0 }, height: 1.8, stance: 'stand' as const }, ...demons.map((d) => ({ id: d.id, faction: 'rakshasa' as const, body: d.body, senses: d.def.senses, height: 1.85, stance: 'stand' as const }))],
       last: new Map(demons.map((d) => [d.id, d.percept])),
       projectiles: [],
       started,
-      cover: o.cover,
       space: o.space,
       tick,
     });
@@ -105,18 +105,17 @@ export function rehearse(o: {
     started = [];
     squad = direct(squad, {
       time,
-      hero: { id: HERO, pos: hero.at, covered: hero.cover !== null },
+      hero: { id: HERO, pos: hero.at, facing: heroBody.facing, speed: Math.hypot(vel[0], vel[2]) },
       squad: demons.map((d) => {
         const run = d.act.body ?? d.act.upper;
         const token = run ? d.def.attacks.find((a) => a.id === run.move)?.token : undefined;
         return { id: d.id, pos: ground(d.body.pos), percept: percepts.get(d.id)!, ...capabilities(d.def), asking: run && token ? { kind: token as TokenKind, instance: run.instance } : null, done: ended.get(d.id) ?? [] };
       }),
-      cover: o.cover,
     });
     for (const e of squadEvents(squad)) log.push({ ...e, t: time });
     for (const d of demons) {
       d.percept = percepts.get(d.id)!;
-      const intent = decideFoe(d.def, { self: d.id, body: d.body, vitals: { health: d.def.vitals.health, poise: d.def.vitals.poise, lastHit: -10, state: { kind: 'up' } }, act: d.act, last: d.last, cover: o.cover, percept: d.percept, orders: ordersOf(squad).get(d.id)!, time });
+      const intent = decideFoe(d.def, { self: d.id, body: d.body, vitals: { health: d.def.vitals.health, poise: d.def.vitals.poise, lastHit: -10, state: { kind: 'up' } }, act: d.act, last: d.last, percept: d.percept, orders: ordersOf(squad).get(d.id)!, time });
       d.last = intent;
       const kit = kitOf(d.def);
       if (intent.want && kit.moves[intent.want]) {

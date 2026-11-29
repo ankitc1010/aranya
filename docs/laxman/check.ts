@@ -114,7 +114,6 @@ const drive = (d: LxMoveDef<string>): string => {
     case 'slide': return `slide, friction ${k.friction}`;
     case 'jump': return `jump ${k.up} m/s`;
     case 'rooted': return 'rooted';
-    default: return k.kind;
   }
 };
 

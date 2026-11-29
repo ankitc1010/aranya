@@ -45,7 +45,7 @@ describe('checkCategory refuses', () => {
 
   it('two lines of one kind whose reaches are within a quarter, and not two a long way apart', () => {
     const grab = brute.attacks.find((a) => a.id === 'grab')!;
-    const shapeOf = (length: number): AttackDef => ({ ...grab, id: 'shove', telegraph: { cue: 'glint', lead: 0.3 }, counter: 'cover', range: [0, length], hits: [{ ...grab.hits[0], shape: { kind: 'line', length, width: 1, height: [0, 2] } }] });
+    const shapeOf = (length: number): AttackDef => ({ ...grab, id: 'shove', telegraph: { cue: 'glint', lead: 0.3 }, counter: 'breakSight', range: [0, length], hits: [{ ...grab.hits[0], shape: { kind: 'line', length, width: 1, height: [0, 2] } }] });
     const near = bruteWith((a, i) => (i === 4 ? shapeOf(1.9) : a));
     const far = bruteWith((a, i) => (i === 4 ? shapeOf(2.4) : a));
     expect(checkCategory(near)).toEqual([{ kind: 'sharedShape', category: 'brute', attacks: ['grab', 'shove'] }]);
@@ -80,7 +80,7 @@ describe('checkCategory refuses', () => {
   });
 
   it('a ranged role on a category with no ranged attack', () => {
-    expect(checkCategory({ ...brute, roles: ['pressure', 'suppress'] })).toEqual([{ kind: 'roleNeedsRanged', category: 'brute', role: 'suppress' }]);
+    expect(checkCategory({ ...brute, roles: ['pressure', 'hold'] })).toEqual([{ kind: 'roleNeedsRanged', category: 'brute', role: 'hold' }]);
   });
 
   it('a bone the model rig lacks, named once', () => {

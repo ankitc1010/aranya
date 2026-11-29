@@ -250,7 +250,7 @@ export function attachKeys(target: Window, latch: Latch): () => void {
   };
 
   const onDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.altKey || (e.ctrlKey && e.code !== 'ControlLeft')) return;
+    if (e.metaKey || e.altKey || e.ctrlKey) return;
     if (buttonOfKey(e.code) === null && !stickKey(e.code)) return;
     e.preventDefault();
     if (e.repeat || downKeys.has(e.code)) return;

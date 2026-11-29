@@ -71,7 +71,7 @@ export default defineCategory({
       id: 'grab', range: [0.6, 1.6],
       telegraph: { cue: 'redFlash', lead: 0.5 },
       windup: 0.55, active: 0.15, recover: 1,
-      hits: [{ shape: { kind: 'line', length: 1.6, width: 0.9, height: [0.6, 1.9] }, damage: 35, poise: 200, reaction: 'grab', push: 0, throughCover: true }],
+      hits: [{ shape: { kind: 'line', length: 1.6, width: 0.9, height: [0.6, 1.9] }, damage: 35, poise: 200, reaction: 'grab', push: 0, throughWalls: true }],
       poise: { window: [['windup', 0], ['windup', 1]], scale: 5 },
       counter: 'interrupt', cooldown: 8, token: 'melee', tracking: 4, weight: 0.6,
       motion: attack('grab', 'one-handed throat grab with the free left hand, lift and throw; the reaching hand is open and glowing in the windup',

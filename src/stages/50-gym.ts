@@ -5,7 +5,7 @@ import { trainingTarget } from '../mechanics/training-target';
 
 /**
  * The gym: flat ground where every move of Ram's can be driven and measured before the demons arrive. A waist-high
- * ruin to vault and crouch behind, a high wall to peek round, a log, rocks and trees, four targets at 22 to 38 m, and
+ * ruin and a log to leap, a high wall too tall to clear, rocks and trees, four targets at 22 to 38 m, and
  * a sparring target that swats on a beat. No encounter, so no demon code runs.
  */
 export default defineStage({
@@ -33,12 +33,6 @@ export default defineStage({
       { at: [0, 0, 8], size: [6, 1.1, 0.6], yaw: 0, art: 'ruin' },
       { at: [8, 0, 13], size: [4, 2.4, 0.7], yaw: 0, art: 'wall' },
       { at: [-8, 0, 14], size: [4, 0.7, 0.6], yaw: 0.3, art: 'log' },
-    ],
-    cover: [
-      { kind: 'edge', from: [-3, 8], to: [3, 8], height: 'low', every: 1.2, vaultable: true },
-      { kind: 'edge', from: [6, 13], to: [10, 13], height: 'high', every: 1.2, vaultable: false },
-      { kind: 'edge', from: [-9.9, 13.4], to: [-6.1, 14.6], height: 'low', every: 1.2, vaultable: true },
-      { kind: 'props', kinds: ['tree', 'rock'] },
     ],
   }),
 });

@@ -1,35 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec2, Vec3 } from '../../src/sim/math';
+import type { Radians, Vec2 } from '../../src/sim/math';
 import type { Percept } from '../../src/sim/combat/actor';
-import { direct, flankPoints, initSquad, ordersOf, SQUAD, squadEvents, type DirectIn, type SquadState } from '../../src/sim/combat/squad';
-import { boxSpace, cid, coverMap, id, point, wall } from './fixtures';
+import { direct, initSquad, ordersOf, SQUAD, squadEvents, type DirectIn, type SquadState } from '../../src/sim/combat/squad';
+import { id } from './fixtures';
 
 const HERO = id(1);
-const space = boxSpace([wall([0, 1.2], [4, 1, 0.4]), wall([6, 13], [1.2, 1.2, 1.2]), wall([-6, 13], [1.2, 1.2, 1.2])]);
-const cover = coverMap([
-  point(1, [0, 0], Math.PI, 'low', [2]),
-  point(2, [1.5, 0], Math.PI, 'low', [1]),
-  point(5, [6.4, 14], 0),
-  point(6, [-6.4, 14], 0),
-  point(7, [9, 0.5], -Math.PI / 2),
-  point(8, [-9, -1], Math.PI / 2),
-  point(9, [0, 16], 0),
-], space);
-const hero3: Vec3 = [0, 1.4, 0];
 
-const seesHero: Percept = { hostiles: [{ id: HERO, pos: [0, 0, 0], visible: true, seen: 0, stance: 'crouch', covered: true }], threats: [] };
+const seesHero: Percept = { hostiles: [{ id: HERO, pos: [0, 0, 0], visible: true, seen: 0, stance: 'stand' }], threats: [] };
 type Spec = { n: number; at: Vec2; melee?: boolean; ranged?: boolean; asking?: { kind: 'melee' | 'ranged'; instance: number } | null; done?: number[]; sees?: boolean };
 const squad = (specs: readonly Spec[]): DirectIn['squad'] =>
   specs.map((s) => ({ id: id(s.n), pos: s.at, percept: s.sees === false ? { hostiles: [], threats: [] } : seesHero, melee: s.melee ?? false, ranged: s.ranged ?? false, asking: s.asking ?? null, done: s.done ?? [] }));
-const input = (time: number, specs: readonly Spec[], covered = false, hero: Vec2 = [0, 0]): DirectIn => ({ time, hero: { id: HERO, pos: hero, covered }, squad: squad(specs), cover });
+type Hero = { pos?: Vec2; facing?: Radians; speed?: number };
+const input = (time: number, specs: readonly Spec[], hero: Hero = {}): DirectIn => ({ time, hero: { id: HERO, pos: hero.pos ?? [0, 0], facing: hero.facing ?? 0, speed: hero.speed ?? 0 }, squad: squad(specs) });
 
 const role = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.role;
 const tokens = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.tokens ?? [];
 const holding = (s: SquadState, kind: 'melee' | 'ranged') => [...ordersOf(s)].filter(([, o]) => o.tokens.includes(kind)).map(([who]) => who as number).sort();
 
-function run(s: SquadState, from: number, to: number, specs: (t: number) => readonly Spec[], covered: (t: number) => boolean): SquadState[] {
+function run(s: SquadState, from: number, to: number, specs: (t: number) => readonly Spec[], hero: (t: number) => Hero = () => ({})): SquadState[] {
   const out: SquadState[] = [];
-  for (let t = from; t <= to + 1e-9; t += 1 / 60) out.push((s = direct(s, input(t, specs(t), covered(t)))));
+  for (let t = from; t <= to + 1e-9; t += 1 / 60) out.push((s = direct(s, input(t, specs(t), hero(t)))));
   return out;
 }
 
@@ -75,13 +65,17 @@ describe('the director: tokens', () => {
 describe('the director: roles', () => {
   const mixed: Spec[] = [...brutes.slice(0, 2), { n: 31, at: [5, 18], ranged: true }, { n: 32, at: [-5, 18], ranged: true }];
 
-  it('sends ranged demons to cover that protects them from the hero, one demon to a point', () => {
+  it('holds ranged demons with no goal while they know where the hero is', () => {
     const s = direct(initSquad(), input(0, mixed));
-    const goals = [31, 32].map((n) => ordersOf(s).get(id(n))!.goal!);
     expect([role(s, 31), role(s, 32)]).toEqual(['hold', 'hold']);
-    expect(goals.every((g) => g.cover !== null && cover.protects(g.cover, hero3))).toBe(true);
-    expect(new Set(goals.map((g) => g.cover)).size).toBe(2);
+    expect([31, 32].map((n) => ordersOf(s).get(id(n))!.goal)).toEqual([null, null]);
     expect(holding(s, 'ranged')).toEqual([31, 32]);
+  });
+
+  it('gives a ranged demon that has not seen him the last sighting to search', () => {
+    const s = direct(initSquad(), input(0, [mixed[0]!, { ...mixed[2]!, sees: false }, mixed[3]!]));
+    expect(ordersOf(s).get(id(31))!.goal).toEqual({ at: [0, 0] });
+    expect(ordersOf(s).get(id(32))!.goal).toBeNull();
   });
 
   it('changes roles only on the beat, with a role event for each change', () => {
@@ -94,64 +88,62 @@ describe('the director: roles', () => {
     expect(role(c, 14)).toBe('pressure');
     expect(squadEvents(c)).toContainEqual({ kind: 'role', actor: id(14), role: 'pressure' });
   });
-
-  it('when the hero takes cover, one ranged demon that sees him suppresses', () => {
-    const s = direct(initSquad(), input(0, [...mixed.slice(0, 2), { ...mixed[2]!, sees: false }, mixed[3]!], true));
-    expect([role(s, 31), role(s, 32)]).toEqual(['hold', 'suppress']);
-  });
 });
 
 describe('the director: the flank', () => {
   const squadOf: Spec[] = [{ n: 11, at: [0, 6], melee: true }, { n: 12, at: [3, 9], melee: true }, { n: 13, at: [7, 10], melee: true }, { n: 31, at: [5, 18], ranged: true }];
+  const flankEvents = (states: readonly SquadState[]) => states.flatMap((s, k) => squadEvents(s).filter((e) => e.kind === 'flank').map((e) => ({ ...e, t: k / 60 })));
+  const bearing = (at: Vec2, hero: Vec2, facing: Radians) => Math.abs(Math.atan2(Math.sin(Math.atan2(at[0] - hero[0], at[1] - hero[1]) - facing), Math.cos(Math.atan2(at[0] - hero[0], at[1] - hero[1]) - facing)));
 
-  it('after the hero holds cover for SQUAD.flankAfter, sends one flanker to a point his cover does not protect, once', () => {
-    const states = run(initSquad(), 0, SQUAD.flankAfter + 2, () => squadOf, () => true);
-    const flanks = states.flatMap((s, k) => squadEvents(s).filter((e) => e.kind === 'flank').map((e) => ({ ...e, t: k / 60 })));
+  it('after the hero has stood still for SQUAD.flankAfter, sends one flanker to a point beside or behind him, once', () => {
+    const states = run(initSquad(), 0, SQUAD.flankAfter + 2, () => squadOf);
+    const flanks = flankEvents(states);
     expect(flanks.length).toBe(1);
     const f = flanks[0]!;
     expect(f.t).toBeGreaterThanOrEqual(SQUAD.flankAfter);
     expect(f.t).toBeLessThan(SQUAD.flankAfter + SQUAD.beat + 1e-6);
-    expect(f.cover).toBe(cid(1));
-    const goal = ordersOf(states.at(-1)!).get(f.actor)!.goal!;
-    expect(cover.protects(cid(1), [goal.at[0], 1.5, goal.at[1]])).toBe(false);
-    expect(role(states.at(-1)!, f.actor as number)).toBe('flank');
+    expect(bearing(f.at, [0, 0], 0)).toBeGreaterThanOrEqual(Math.PI / 3);
+    expect(ordersOf(states.at(-1)!).get(f.actor)).toMatchObject({ role: 'flank', goal: { at: f.at } });
   });
 
-  it('sends no flanker while the hero stays out of cover', () => {
-    const hop = run(initSquad(), 0, 6, () => squadOf, () => false);
-    expect(hop.flatMap((s) => squadEvents(s)).filter((e) => e.kind === 'flank')).toEqual([]);
+  it('never sends the melee demon nearest him', () => {
+    const flanks = flankEvents(run(initSquad(), 0, 8, () => squadOf));
+    expect(flanks.map((f) => f.actor)).not.toContain(id(11));
   });
 
-  it('keeps the timer while he shuffles along one wall', () => {
-    let s = initSquad();
-    let flanked = false;
-    for (let t = 0; t <= SQUAD.flankAfter + 1; t += 1 / 60) {
-      s = direct(s, input(t, squadOf, true, t < 1.5 ? [0, 0] : [1.5, 0]));
-      flanked ||= squadEvents(s).some((e) => e.kind === 'flank');
-    }
-    expect(flanked).toBe(true);
+  it('sends a ranged demon to stand off at 8 m and a melee-only one in to 3.5 m', () => {
+    const ranged = flankEvents(run(initSquad(), 0, 5, () => [squadOf[0]!, squadOf[3]!]))[0]!;
+    expect(Math.hypot(...ranged.at)).toBeCloseTo(8, 6);
+    const melee = flankEvents(run(initSquad(), 0, 5, () => squadOf.slice(0, 3)))[0]!;
+    expect(Math.hypot(...melee.at)).toBeCloseTo(3.5, 6);
   });
 
-  it('calls the flanker back on the first beat after the hero leaves cover', () => {
-    const pinned = run(initSquad(), 0, SQUAD.flankAfter + 1, () => squadOf, () => true).at(-1)!;
-    const flanker = [...ordersOf(pinned)].find(([, o]) => o.role === 'flank')![0];
-    const out = run(pinned, SQUAD.flankAfter + 1 + 1 / 60, SQUAD.flankAfter + 1 + SQUAD.beat + 0.05, () => squadOf, () => false).at(-1)!;
+  it('sends two flankers to different points for a squad of five', () => {
+    const five: Spec[] = [...squadOf, { n: 32, at: [-5, 16], ranged: true }];
+    const flanks = flankEvents(run(initSquad(), 0, 6, () => five));
+    expect(flanks.length).toBe(2);
+    expect(flanks[0]!.at).not.toEqual(flanks[1]!.at);
+  });
+
+  it('never flanks a hero who keeps moving and has nobody on him', () => {
+    const away: Spec[] = [{ n: 11, at: [0, 12], melee: true }, { n: 12, at: [3, 14], melee: true }, { n: 31, at: [5, 18], ranged: true }];
+    const states = run(initSquad(), 0, 10, () => away, () => ({ speed: 4 }));
+    expect(flankEvents(states)).toEqual([]);
+    expect(states.every((s) => [...ordersOf(s).values()].every((o) => o.role !== 'flank'))).toBe(true);
+  });
+
+  it('flanks a hero who is moving but has a melee demon on him', () => {
+    const states = run(initSquad(), 0, SQUAD.flankAfter + 2, () => squadOf.map((m) => (m.n === 11 ? { ...m, at: [0, 3] as Vec2 } : m)), () => ({ speed: 4 }));
+    expect(flankEvents(states).length).toBe(1);
+  });
+
+  it('turns the flanker toward his new side while he stays pinned, and calls it back on the first beat after he moves off', () => {
+    let s = run(initSquad(), 0, SQUAD.flankAfter + 1, () => squadOf).at(-1)!;
+    const flanker = [...ordersOf(s)].find(([, o]) => o.role === 'flank')![0];
+    const before = ordersOf(s).get(flanker)!.goal!.at;
+    s = run(s, SQUAD.flankAfter + 1 + 1 / 60, SQUAD.flankAfter + 2.5, () => squadOf, () => ({ facing: Math.PI / 2 })).at(-1)!;
+    expect(ordersOf(s).get(flanker)!.goal!.at).not.toEqual(before);
+    const out = run(s, SQUAD.flankAfter + 2.5 + 1 / 60, SQUAD.flankAfter + 2.5 + SQUAD.beat + 0.05, () => squadOf, () => ({ speed: 4, facing: Math.PI / 2 })).at(-1)!;
     expect(role(out, flanker as number)).not.toBe('flank');
   });
 });
-
-describe('flankPoints', () => {
-  it('lists the points his cover does not protect him from, at least minDist away, nearest first', () => {
-    expect(flankPoints(cover, cid(1), 3).map((p) => p.id as number)).toEqual([7, 8]);
-    expect(flankPoints(cover, cid(1), 9.02).map((p) => p.id as number)).toEqual([8]);
-    expect(flankPoints(cover, cid(99), 3)).toEqual([]);
-  });
-
-  it('every point it gives sees him, and every point it leaves out within range does not', () => {
-    const out = new Set(flankPoints(cover, cid(1), 3).map((p) => p.id));
-    for (const p of cover.points.filter((q) => q.id !== cid(1) && Math.hypot(q.at[0], q.at[2]) >= 3)) {
-      expect([p.id, cover.protects(cid(1), [p.at[0], 1.5, p.at[2]])]).toEqual([p.id, !out.has(p.id)]);
-    }
-  });
-});
-
