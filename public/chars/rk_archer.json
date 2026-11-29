@@ -347,23 +347,31 @@
     "L": {
      "intervals": [
       [
-       0.5,
-       0.6
+       0.55,
+       0.5833
       ]
      ]
     },
     "R": {
      "intervals": [
       [
-       0.0,
-       0.6
+       0.0667,
+       0.2
+      ],
+      [
+       0.2833,
+       0.3
+      ],
+      [
+       0.5667,
+       0.5833
       ]
      ]
     }
    },
    "rootSpeed": -0.8824,
    "stride": null,
-   "maxPlantedSlideCm": 46.08
+   "maxPlantedSlideCm": 1.52
   }
  },
  "material": {
