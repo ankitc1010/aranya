@@ -1,8 +1,8 @@
 import { spring, wrapAngle, type Radians, type Seconds } from '../math';
 import { planted, type Character, type Clip, type Joint, type Rig } from '../character';
-import { createPose, forward as fk, nlerpAt, sampleClip, type Pose } from '../pose';
+import { copyPose, createPose, forward as fk, maxJointAngle, nlerpAt, sampleClip, type Pose } from '../pose';
 import type { AnimDrive, BodyFacts, BodySource } from './animator';
-import { BLEND_HALFLIFE } from './inertialize';
+import { BLEND_HALFLIFE, NATURAL_FLOOR_DEG } from './inertialize';
 import { LOCO, createMix, evalLoco, gaits, landFrom, nextLoco, type Gait, type Loco, type Play } from './locomotion';
 import type { MotionNeed, MotionRequest, MotionSourceFactory, Stance } from './motion';
 import { fromTo, subtree, turnJoint } from './quat';
@@ -29,13 +29,13 @@ import { fromTo, subtree, turnJoint } from './quat';
  *   feet   a world lock may hold a foot of a clip that pins feet, and of the stance's idle while he moves or the
  *          stick asks him to: the foot he stands on as he sets off or turns back stays where it stood.
  *
- * A new key on every discontinuity (a loco state, a stance, a move or upper instance, or a clip weight moving more
- * than KEY_STEP in one tick) hands the inertializer the change.
+ * A new key on every discontinuity (a loco state, a stance, a move or upper instance, or a tick on which the pose moves
+ * further than the clips' own motion allows) hands the inertializer the change. The clips' motion, the yardstick the
+ * body judges jumps by, is each playing clip's largest step at its rate, and a clip whose weight is moving at its own
+ * speed.
  */
 
 export interface ClipTuning {
-  /** A move of any clip's weight by more than this in one tick is a new source. */
-  readonly keyStep: number;
   /** Within this of forward the stand space shows the film's forward clips alone, so a facing that lags a curve keeps the film's run. */
   readonly forwardCatch: Radians;
   /** Start, stop and turn clips enter only when the motion is within this of his facing. */
@@ -49,7 +49,7 @@ export interface ClipTuning {
   readonly lockGap: number;
 }
 
-export const CLIPS: ClipTuning = { keyStep: 0.15, forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1 };
+export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1 };
 
 type Dir = 'f' | 'fl' | 'l' | 'bl' | 'b' | 'br' | 'r' | 'fr';
 const DIRS: Readonly<Record<Dir, number>> = { f: 0, fl: 45, l: 90, bl: 135, b: 180, br: -135, r: -90, fr: -45 };
@@ -125,6 +125,8 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let bodyN = 0, upperN = 0;
   let halflife: Seconds = Infinity;
   let lastDt: Seconds = 1 / 60;
+  const lastOut = createPose(J);
+  let shownOnce = false;
   const scratch = createPose(J), up = createPose(J), shownModel = createPose(J), aimModel = createPose(J), turn = new Float32Array(4);
   const idles = new Set(Object.values(spaces).map((s) => s.idle));
   const { hand_R: string, hand_L: bow, upperarm_L: arm } = rig.roles;
@@ -302,13 +304,8 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       const upperKey = upperTick(req, dt);
       // A clip whose weight moves counts at its own speed: the body moves between the clips' poses as they do, not
       // at the slowed clock that stride matching gives a clip near a standstill.
-      let jump = 0, sweep = 0;
-      for (let i = 0; i < weights.length; i += 1) {
-        const d = Math.abs(weights[i]! - lastWeights[i]!);
-        jump = Math.max(jump, d);
-        if (d > 1e-4) sweep = Math.max(sweep, clipOf[i]!.maxStepDeg);
-      }
-      if (jump > t.keyStep) bump(req.body.kind === 'loco' ? loco.kind : 'act');
+      let sweep = 0;
+      for (let i = 0; i < weights.length; i += 1) if (Math.abs(weights[i]! - lastWeights[i]!) > 1e-4) sweep = Math.max(sweep, clipOf[i]!.maxStepDeg);
       pose(out, 0, dt);
       const speed = Math.hypot(req.root.vel[0], req.root.vel[2]);
       lastSpeed = speed;
@@ -325,6 +322,10 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       }
       const upperWeight = upper?.clip ? 1 : 0;
       if (upper?.clip) natural = Math.max(natural, upper.clip.maxStepDeg * upper.rate);
+      // The source pops where it moves further than its clips do: that change goes to the inertializer.
+      if (shownOnce && maxJointAngle(out, lastOut, rig.body) > Math.max(natural, NATURAL_FLOOR_DEG)) bump(req.body.kind === 'loco' ? loco.kind : 'act');
+      copyPose(out, lastOut);
+      shownOnce = true;
       const contacts = { l: l / w, r: r / w, locks: locks / w }, face = best.clip.face;
       const facts: BodyFacts = { key: `${name}#${bodyN}|${upperKey}`, contacts, naturalDeg: natural, face, upperWeight, halflife: Number.isFinite(halflife) ? halflife : BLEND_HALFLIFE.cycle };
       halflife = Infinity;
