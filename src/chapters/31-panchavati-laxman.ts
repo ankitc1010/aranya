@@ -312,7 +312,7 @@ export default play({
           // Low by his blade: he kneels, sets the sword's point to the ground and draws, and as he raises it the line
           // he walked takes fire all the way round the hut.
           s.hero.face('hut');
-          s.camera.track(s.hero, { offset: [1.5, 0.45, 1.9], fov: 46 });
+          s.camera.track(s.hero, { offset: [1.7, 1.05, 2.3], fov: 46 });
           yield* s.wait(0.6);
           yield* s.hero.act('rekha', { speed: 0.55, hold: true });
           s.sound('flame_up');
@@ -321,7 +321,7 @@ export default play({
           s.camera.shake(0.25, 0.6);
           yield* s.wait(0.9);
           // From over the river bank, the whole ring alight round the hut.
-          s.camera.wide('hut', { heading: 45, distance: 16, height: 11, seconds: 2.5 });
+          s.camera.wide('hut', { heading: 45, distance: 16, height: 11 });
           yield* s.wait(2.5);
           s.camera.dolly({ eye: [-49, 4, -46], at: [-39, 1, -36] }, 4);
           yield* s.hero.act('idle');
