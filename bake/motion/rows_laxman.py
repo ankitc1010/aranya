@@ -307,11 +307,17 @@ def heavy():
                face=FACE, root=lunge_law(D, T), feet=stepping('f', D, T, (0., .14), (.08, .3), lead_m=.6))
 
 
-HF_HOP = C_GATHER.set(pel=(0, 9.6, .6), pelr=(-5, 10, 0), cher=(-10, 0, 0), hedr=(10, -4, 0))
+# The left elbow forward: out and up, it swung the free left hand's forearm to within 7 degrees of pointing across his body, where the
+# film rig's frame for a free hand (from the forearm, toward the body) has no direction, and the hand turned 122 degrees in a frame.
+HF_HOP = C_GATHER.set(pel=(0, 9.6, .6), pelr=(-5, 10, 0), cher=(-10, 0, 0), hedr=(10, -4, 0), lel=(1, 0, .5))
 HF_LAND = STANCE.set(pel=(0, 7.0, .8), pelr=(0, 24, 0), cher=(0, 20, 0), hedr=(0, -14, 0), rh=(0, 10.0, 5.0), lh=(.1, 9.4, 4.6), lhand='grip',
                      rel=(-1, -.3, -.2), lel=(1, -.3, -.2), **blade((0, .3, 1)))
 HF_BURY = STANCE.set(pel=(0, 5.0, .6), pelr=(0, 20, 0), cher=(0, 26, 0), hedr=(0, -20, 0), rh=(0, 3.0, 6.0), lh=(.1, 3.6, 5.6), lhand='grip',
                      rel=(-1, .2, -.2), lel=(1, .2, -.2), **blade((0, -.8, .6)), lkn=(.15, .4, 1), rkn=(-.2, -.5, 1))
+# The blade coming over his head as the windup ends (3 of the 7 frames from the hop to the landing), the elbows held out, down and back.
+# Left to the mix, the right elbow rose over the shoulder, where the upper arm stands opposite its bind direction and the swing bone
+# turned 164 degrees in a frame.
+HF_OVER = arc_mix(HF_HOP, HF_LAND, 3 / 7).set(rel=(-.8, -.5, -1), lel=(.8, -.5, -1))
 
 
 def heavy_full():
@@ -321,7 +327,7 @@ def heavy_full():
     R = [Plant(0, .02, xz(STANCE, 'rf'), STANCE.rft[0]), Plant(.16, .2, along(xz(STANCE, 'rf'), a, D * .7), STANCE.rft[0]),
          Plant(.3, .44, along((-.8, -3.0), a, D * .7), 0., y=1.5, pitch=72), Plant(.62, T, rf1, STANCE.rft[0])]
     return row('heavy_full', 'heavy_full', 'the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead', C_BUILD,
-               dict(windup=[(.5, HF_HOP, 'out')], active=[(.5, HF_LAND, 'linear')], recover=[(.2, HF_BURY, 'out'), (.55, HF_BURY.mix(STANCE, .35), 'smooth'), (1, STANCE, 'smooth')]),
+               dict(windup=[(.5, HF_HOP, 'out'), (1, HF_OVER, 'linear')], active=[(.5, HF_LAND, 'linear')], recover=[(.2, HF_BURY, 'out'), (.55, HF_BURY.mix(STANCE, .35), 'smooth'), (1, STANCE, 'smooth')]),
                face=FACE, root=lunge_law(D, T), feet=footwork(a, L, R, lift=1.6))
 
 
