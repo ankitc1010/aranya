@@ -77,12 +77,12 @@ export interface AnimSample {
   readonly jumpJoint: string;
   /**
    * The playing clips' own largest per-tick body-joint change (Clip.maxStepDeg times the playback rate and the stride
-   * warp; behind the seam, the source's naturalDeg): what a jump is judged against. While a blend still
-   * shows more than CARRIED_DEG of the source it left, still moves the body by more than NATURAL_FLOOR_DEG a tick, or
-   * the hips still rise back from a pelvis drop, that source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
-   * an older one a chain of changes carried. While a foot steps back under its clip (FootSample.stepping) and settles
-   * into its plant after, the leg moves as in a walking step, so the walk clip's own motion counts. Never below
-   * NATURAL_FLOOR_DEG.
+   * warp; behind the seam, the source's naturalDeg): what a jump is judged against. While a blend still shows more
+   * than CARRIED_DEG of the source it left, still moves the body by more than NATURAL_FLOOR_DEG a tick, or the hips
+   * still rise back from a pelvis drop, that source's own motion counts too, since the screen is still finishing it.
+   * Only the one source left counts, never an older one a chain of changes carried. While a foot steps back under its
+   * clip (FootSample.stepping) and settles into its plant after, the leg moves as in a walking step, so the walk clip's
+   * own motion counts. Never below NATURAL_FLOOR_DEG.
    */
   readonly naturalDeg: number;
   /**
