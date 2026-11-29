@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import ram from '../../src/heroes/ram-combat';
-import { KILLCAM_LEAD, damageOf, reactionOf, resolve, type PlacedHurtbox, type Projectile, type ResolveIn } from '../../src/sim/combat/resolve';
+import { KILLCAM_LEAD, damageOf, reactionOf, resolve, type Hit, type PlacedHurtbox, type Projectile, type ResolveIn } from '../../src/sim/combat/resolve';
 import type { ActorId, Body, Intent, Vitals } from '../../src/sim/combat/actor';
-import type { ActOut, HitSpec, Kit } from '../../src/sim/combat/moves';
+import { initAct, stepAct, type ActOut, type HitSpec, type Kit } from '../../src/sim/combat/moves';
+import { kitOf } from '../../src/sim/combat/foe';
+import sword from '../../src/foes/sword';
 import type { CombatSpace } from '../../src/sim/combat/space';
 import type { Vec3 } from '../../src/sim/math';
 
@@ -73,10 +75,10 @@ const staff = ram.moves.staff.hits![0]!;
 const release = ram.moves.release.hits![0]!;
 const swing = (hit: HitSpec = staff): ActOut<string> => idle({
   state: { body: null, upper: { move: 'staff', t: 0.12, instance: 41, dir: [0, 1], struck: [], speed: 0 }, buffered: null, ready: {}, nextInstance: 42 },
-  live: [{ ref: { actor: -1 as ActorId, move: 'staff', instance: 41 }, hit, first: true }],
+  live: [{ ref: { actor: -1 as ActorId, move: 'staff', instance: 41 }, hit, part: 0, first: true }],
 });
 const loose = (aim: Vec3) => ({
-  act: idle({ live: [{ ref: { actor: -1 as ActorId, move: 'release', instance: 77 }, hit: release, first: true }] }),
+  act: idle({ live: [{ ref: { actor: -1 as ActorId, move: 'release', instance: 77 }, hit: release, part: 0, first: true }] }),
   intent: intent(aim),
 });
 
@@ -106,10 +108,30 @@ describe('resolve (P1)', () => {
     const front = resolve(world({ ram: { act: swing() }, foe: { body: body([0, 0, 1.2], Math.PI) } }));
     expect(front.hits.map((h) => [h.to, h.zone])).toEqual([[FOE, 'torso']]);
     expect(front.vitals.get(FOE)!.health).toBe(100 - 18);
-    const again = resolve(world({ ram: { act: { ...swing(), state: { ...swing().state, upper: { ...swing().state.upper!, struck: [FOE] } } } }, foe: { body: body([0, 0, 1.2]) } }));
+    const again = resolve(world({ ram: { act: { ...swing(), state: { ...swing().state, upper: { ...swing().state.upper!, struck: [{ part: 0, to: FOE }] } } } }, foe: { body: body([0, 0, 1.2]) } }));
     expect(again.hits).toEqual([]);
     expect(resolve(world({ ram: { act: swing() }, foe: { body: body([0, 0, -1.2]) } })).hits).toEqual([]);
     expect(resolve(world({ ram: { act: swing() }, foe: null, friend: true })).hits).toEqual([]);
+  });
+
+  it('the sword demon’s two-hit slash strikes one victim with both of its hits, through the act step and resolve', () => {
+    const kit = kitOf(sword);
+    const at = body([0, 0, 1.2], Math.PI);
+    let s = initAct<string>(), landed: Hit[] = [];
+    const hits: Hit[] = [];
+    for (let tick = 0; tick < 90; tick += 1) {
+      const time = 5 + tick * DT;
+      const out = stepAct(s, {
+        kit, intent: { ...intent(), want: tick === 0 ? 'slash' : null }, incoming: [], vitals: up(220), body: at,
+        dt: { body: DT, upper: DT }, time, tick, target: null, landed,
+      });
+      const act = { ...out, live: out.live.map((l) => ({ ...l, ref: { ...l.ref, actor: FOE } })) };
+      landed = resolve({ ...world({ foe: { body: at, act } }), time }).hits.filter((h) => h.by.actor === FOE);
+      hits.push(...landed);
+      s = out.state;
+    }
+    expect(hits.map((h) => [h.to, h.reaction])).toEqual([[RAM, 'flinch'], [RAM, 'stagger']]);
+    expect(new Set(hits.map((h) => h.by.instance)).size).toBe(1);
   });
 
   it('a wall between them stops a melee hit', () => {
@@ -142,7 +164,7 @@ describe('resolve (P1)', () => {
 
   it('at zero health the hero goes into a last stand; a headshot of his recovers him; the window running out kills him', () => {
     const club: HitSpec = { ...staff, damage: 500 };
-    const foeSwing = idle({ live: [{ ref: { actor: -1 as ActorId, move: 'slam', instance: 9 }, hit: club, first: true }] });
+    const foeSwing = idle({ live: [{ ref: { actor: -1 as ActorId, move: 'slam', instance: 9 }, hit: club, part: 0, first: true }] });
     const down = resolve(world({ foe: { body: body([0, 0, 1.2], Math.PI), act: foeSwing } }));
     const v = down.vitals.get(RAM)!;
     expect(v.state).toMatchObject({ kind: 'lastStand', by: FOE });

@@ -133,10 +133,16 @@ export interface Running<M extends string> {
   readonly instance: number;
   /** The direction it was started toward, for lunges and directional rolls. */
   readonly dir: Vec2;
-  /** Hits of this instance already landed, by victim, so one swing hits each victim once. */
-  readonly struck: readonly ActorId[];
+  /** Hits of this instance already landed, by the hit's place in its move and the victim: each hit strikes each victim once, so a two-hit slash lands both. */
+  readonly struck: readonly Struck[];
   /** The ground speed the stick asked for as it started: a lunge eases out to it, fixed for the whole move. 0 when absent. */
   readonly speed?: number;
+}
+
+/** One of a move's hits, by its index in `MoveDef.hits`, landed on one victim. */
+export interface Struck {
+  readonly part: number;
+  readonly to: ActorId;
 }
 
 export interface ActState<M extends string> {
@@ -157,8 +163,8 @@ export interface ActOut<M extends string> {
   readonly invulnerable: boolean;
   /** Poise damage scale this tick (armour), 1 without. */
   readonly armour: number;
-  /** Hits live this tick. */
-  readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly first: boolean }[];
+  /** Hits live this tick; `part` is the hit's index in its move's `hits`. */
+  readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly part: number; readonly first: boolean }[];
   readonly motion: Omit<MotionRequest, 'root' | 'dt'>;
   readonly events: readonly ActEvent[];
 }
@@ -190,7 +196,7 @@ export interface ActCtx<M extends string> {
   readonly tick: number;
   /** The body of `intent.target`, for tracking through a windup and a lunge toward it; null without a target. */
   readonly target: { readonly pos: Vec3; readonly vel: Vec3 } | null;
-  /** The hits this actor landed last tick: the act step adds their victims to `Running.struck`, and resolve skips a victim already struck by that instance. */
+  /** The hits this actor landed last tick: the act step adds them to `Running.struck`, and resolve skips a victim that hit of that instance already struck. */
   readonly landed: readonly Hit[];
 }
 
@@ -405,16 +411,16 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, velocity, upper !== null);
 
   // 6 live hits.
-  const live: { ref: MoveRef; hit: HitSpec; first: boolean }[] = [];
+  const live: { ref: MoveRef; hit: HitSpec; part: number; first: boolean }[] = [];
   for (const [r, sp] of [[body, span.body], [upper, span.upper]] as const) {
     if (r === null || sp === null) continue;
-    for (const hit of def(r.move).hits ?? []) {
+    for (const [part, hit] of (def(r.move).hits ?? []).entries()) {
       const [a, b] = windowTimes(def(r.move).phases, hit.live);
       const [t0, t1, fresh] = sp;
       const meets = fresh ? a <= t1 + EPS && b >= t1 - EPS : a <= t1 + EPS && b > t0 + EPS;
       if (!meets) continue;
       const first = fresh ? a <= t1 + EPS : a > t0 + EPS;
-      live.push({ ref: ref(r), hit, first });
+      live.push({ ref: ref(r), hit, part, first });
     }
   }
 
@@ -445,7 +451,7 @@ const EPS = 1e-6;
 type Span = readonly [t0: Seconds, t1: Seconds, fresh: boolean];
 
 function withStruck<M extends string>(r: Running<M>, landed: readonly Hit[]): Running<M> {
-  const add = landed.filter((h) => h.by.instance === r.instance && !r.struck.includes(h.to)).map((h) => h.to);
+  const add = landed.filter((h) => h.by.instance === r.instance && !r.struck.some((x) => x.part === h.part && x.to === h.to)).map((h) => ({ part: h.part, to: h.to }));
   return add.length === 0 ? r : { ...r, struck: [...r.struck, ...add] };
 }
 

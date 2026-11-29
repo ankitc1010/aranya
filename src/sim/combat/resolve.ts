@@ -31,6 +31,8 @@ export interface Projectile {
   readonly faction: Faction;
   readonly spec: ProjectileSpec;
   readonly hit: HitSpec;
+  /** The hit's index in its move's `hits`. */
+  readonly part: number;
   readonly ref: MoveRef;
   readonly pos: Vec3;
   readonly vel: Vec3;
@@ -38,9 +40,10 @@ export interface Projectile {
   readonly struck: readonly ActorId[];
 }
 
-/** A landed hit. `dir` is the direction it travelled, unit. */
+/** A landed hit. `dir` is the direction it travelled, unit; `part` is which of its move's hits landed. */
 export interface Hit {
   readonly by: MoveRef;
+  readonly part: number;
   readonly to: ActorId;
   readonly zone: HurtZone;
   readonly at: Vec3;
@@ -100,15 +103,15 @@ export function resolve(i: ResolveIn): ResolveOut {
   }
   const hits: Hit[] = [];
   const dodges: { by: MoveRef; to: ActorId }[] = [];
-  /** Victims each instance struck this tick, beside the ones its Running already lists. */
-  const struck = new Map<number, Set<ActorId>>();
-  const isStruck = (a: Actor, ref: MoveRef, victim: ActorId) => {
+  /** Victims each hit of each instance struck this tick, by `instance:part`, beside the ones its Running already lists. */
+  const struck = new Map<string, Set<ActorId>>();
+  const isStruck = (a: Actor, ref: MoveRef, part: number, victim: ActorId) => {
     const r = a.act.state.body?.instance === ref.instance ? a.act.state.body : a.act.state.upper?.instance === ref.instance ? a.act.state.upper : null;
-    return (r?.struck.includes(victim) ?? false) || (struck.get(ref.instance)?.has(victim) ?? false);
+    return (r?.struck.some((x) => x.part === part && x.to === victim) ?? false) || (struck.get(`${ref.instance}:${part}`)?.has(victim) ?? false);
   };
 
   /** Lands a hit, or logs a dodge inside the victim's iframes. Returns whether it landed. */
-  const land = (by: MoveRef, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
+  const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
     const v = vitals.get(victim.id)!;
     if (v.state.kind !== 'up') return false;
     if (victim.act.invulnerable) {
@@ -122,9 +125,10 @@ export function resolve(i: ResolveIn): ResolveOut {
     const lethal = health <= 0;
     const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : { kind: 'dead', at: i.time };
     vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
-    hits.push({ by, to: victim.id, zone, at, dir, damage, poise, reaction, push: spec.push, lethal });
-    let set = struck.get(by.instance);
-    if (!set) struck.set(by.instance, (set = new Set()));
+    hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: spec.push, lethal });
+    const key = `${by.instance}:${part}`;
+    let set = struck.get(key);
+    if (!set) struck.set(key, (set = new Set()));
     set.add(victim.id);
     return true;
   };
@@ -139,11 +143,11 @@ export function resolve(i: ResolveIn): ResolveOut {
       const ref: MoveRef = { ...live.ref, actor: a.id };
       const shape = live.hit.shape;
       if (shape.kind === 'missile') {
-        if (live.first) projectiles.push(...spawn(a, ref, live.hit, shape, i, byId));
+        if (live.first) projectiles.push(...spawn(a, ref, live.hit, live.part, shape, i, byId));
         continue;
       }
       for (const victim of hostiles(a)) {
-        if (isStruck(a, ref, victim.id)) continue;
+        if (isStruck(a, ref, live.part, victim.id)) continue;
         const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
         if (touch === null) continue;
         const eye: Vec3 = [a.body.pos[0], a.body.pos[1] + CHEST, a.body.pos[2]];
@@ -151,7 +155,7 @@ export function resolve(i: ResolveIn): ResolveOut {
         const dx = victim.body.pos[0] - a.body.pos[0], dz = victim.body.pos[2] - a.body.pos[2];
         const l = Math.hypot(dx, dz);
         const dir: Vec3 = l > 1e-6 ? [dx / l, 0, dz / l] : [Math.sin(a.body.facing), 0, Math.cos(a.body.facing)];
-        land(ref, a, live.hit, victim, touch.zone, touch.at, dir);
+        land(ref, live.part, a, live.hit, victim, touch.zone, touch.at, dir);
       }
     }
   }
@@ -174,7 +178,7 @@ export function resolve(i: ResolveIn): ResolveOut {
     const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
     const dir: Vec3 = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
     for (const m of meets) {
-      if (owner !== undefined && land(p.ref, owner, p.hit, m.victim, m.zone, m.at, dir)) {
+      if (owner !== undefined && land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir)) {
         struckBy.push(m.victim.id);
         if (pierce-- <= 0) {
           stopped = true;
@@ -239,7 +243,7 @@ export function projectileStep(p: Pick<Projectile, 'pos' | 'vel' | 'spec'>, dt: 
 type Missile = Extract<HitSpec['shape'], { kind: 'missile' }>;
 
 /** A missile's projectiles, from its bone toward the aim point, the target, its lead, or a lob onto it; fanned by `spread`. */
-function spawn(a: Actor, ref: MoveRef, hit: HitSpec, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>): Projectile[] {
+function spawn(a: Actor, ref: MoveRef, hit: HitSpec, part: number, shape: Missile, i: ResolveIn, byId: ReadonlyMap<ActorId, Actor>): Projectile[] {
   const from = i.bone(a.id, shape.bone, [0, 0, 0], 'now');
   const spec = shape.projectile;
   const target = a.intent.target === null ? null : byId.get(a.intent.target) ?? null;
@@ -268,7 +272,7 @@ function spawn(a: Actor, ref: MoveRef, hit: HitSpec, shape: Missile, i: ResolveI
     const y = count === 1 ? yaw : yaw - spread / 2 + (spread * k) / (count - 1);
     const c = Math.cos(pitch);
     const vel: Vec3 = [Math.sin(y) * c * spec.speed, Math.sin(pitch) * spec.speed, Math.cos(y) * c * spec.speed];
-    out.push({ id: ref.instance * 8 + k, owner: a.id, faction: a.faction, spec, hit, ref, pos: from, vel, age: 0, struck: [] });
+    out.push({ id: ref.instance * 8 + k, owner: a.id, faction: a.faction, spec, hit, part, ref, pos: from, vel, age: 0, struck: [] });
   }
   return out;
 }
