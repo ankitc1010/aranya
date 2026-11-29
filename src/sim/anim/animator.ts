@@ -296,7 +296,7 @@ export function createAnimator(ch: Character, a?: AnimTuning | BodySource, b?: A
     forward(rig, pose, pre);
     model.rot.set(pre.rot);
     model.pos.set(pre.pos);
-    applyLean(lean, rig, d, [feet.l.plant, feet.r.plant], model, pose, tuning.lean, dt, leanOut);
+    applyLean(lean, rig, d, model, pose, tuning.lean, dt, leanOut);
     forward(rig, pose, model);
     applyLook(look, rig, d, model, pose, tuning.look, dt);
     forward(rig, pose, model);

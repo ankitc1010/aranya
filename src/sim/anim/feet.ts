@@ -167,8 +167,8 @@ const q = new Float32Array(8);
 
 /**
  * Locks, steps, ground, pelvis drop and leg IK. `pre` is the model pose before lean and look. Every sole keeps its
- * orientation, so a leaning body never rolls a planted foot onto its edge, and a planted foot keeps its height, so the
- * lean tilts the body over it and neither sinks nor lifts it; a swinging foot leans with the body. No foot goes below
+ * orientation, so a leaning body never rolls a planted foot onto its edge, and the lean never sinks a planted foot
+ * below its height in `pre`; a swinging foot leans with the body. No foot goes below
  * the height at which its sole, as shown, touches the ground, since a joint-space blend or a decaying offset can carry
  * a clip's foot through the floor. `model` must be current for `pose` on entry. Unless `hold` is `lock`, locks let go
  * and the feet follow the clip. A new lock forms only on clips that allow it (Contact.locks); `keep` lets a lock
@@ -226,9 +226,10 @@ export function applyFeet(
       gx = ax;
       gz = az;
     }
-    // A planted foot keeps its height from before the lean; a swinging one leans with the body. A step lifts and sets
-    // down with no jerk at either end: sin² over its course.
-    let gy = ay + (pre.pos[j + 1]! - ay) * smooth(lock.plant) + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
+    // The lean never sinks a planted foot below its height from before the lean. It may lift the uphill one, as a body
+    // tilting over one foot lifts the other: pinned there, a full lean would pull the hip out of that leg's reach. A
+    // swinging foot leans with the body. A step lifts and sets down with no jerk at either end: sin² over its course.
+    let gy = ay + Math.max(0, pre.pos[j + 1]! - ay) * smooth(lock.plant) + (lock.stepping ? t.stepLift * Math.sin(Math.PI * lock.blend) ** 2 : 0);
     if (lock.stepping && lock.blend <= 0) {
       // The step has landed on the clip's foot: it holds from here, on this tick, if the clip lets it.
       lock.stepping = false;
