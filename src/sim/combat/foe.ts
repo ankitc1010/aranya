@@ -1,6 +1,7 @@
 import type { Seconds } from '../math';
 import type { MoveTuning } from '../move';
 import type { MotionNeed } from '../anim/motion';
+import type { ClipNeed } from '../character';
 import type { BrainCtx, HurtboxDef, Intent, Senses, VitalsDef } from './actor';
 import type { Drive, HitSpec, Kit, Phase, Reaction, Window } from './moves';
 import type { Role, TokenKind } from './squad';
@@ -56,6 +57,9 @@ export interface AttackDef {
   readonly favours?: readonly Role[];
   readonly motion: MotionNeed;
 }
+
+/** The clips a demon's model is loaded with, beyond the core set: the film's one attack and its fall. */
+export const FOE_CLIPS = { attack: { need: 'required' }, fall: { need: 'required' } } as const satisfies Readonly<Record<string, ClipNeed>>;
 
 type Five<T> = readonly [T, T, T, T, T, ...T[]];
 
