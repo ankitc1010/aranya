@@ -12,6 +12,7 @@ import gym from '../../src/stages/50-gym';
 import { trainingTarget } from '../../src/mechanics/training-target';
 import archer from '../../src/foes/archer';
 import sword from '../../src/foes/sword';
+import { createThumb, groundOf, heroOf } from '../f1/driver';
 
 /**
  * Stills of the hero's arrows on the real world and renderer at 844x390, stepped tick by tick with scripted input.
@@ -40,7 +41,8 @@ async function character(file: string, clips: Parameters<typeof parseCharacter>[
 
 function stageOf(): { stage: StageDef; models: readonly string[] } {
   if (SHOT === 'dodge') {
-    const squad = [{ category: sword, at: [1, 12] as [number, number] }];
+    // Undying, so the shot runs until it dodges an arrow; Ram backs off when it closes, so he keeps shooting rather than swinging the staff.
+    const squad = [{ category: { ...sword, vitals: { ...sword.vitals, health: 1e6 } }, at: [1, 12] as [number, number] }];
     return {
       stage: { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'one', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) },
       models: [sword.model],
@@ -64,6 +66,15 @@ async function main() {
   const renderer: Renderer = await createRenderer(canvas, stage, game.world, ram, demons);
   renderer.resize(W, H);
   const latch: Latch = createLatch();
+  const thumb = createThumb(latch);
+  /** Within 6 m of the demon the stick backs him 4 m away from it. */
+  const backOff = (f: WorldFrame) => {
+    const me = groundOf(heroOf(f));
+    const d = f.actors.find((a) => a.id !== f.hero && a.health > 0);
+    const at = d === undefined ? null : groundOf(d);
+    const gap = at === null ? Infinity : Math.hypot(me[0] - at[0], me[1] - at[1]);
+    thumb(f, at === null || gap > 6 ? null : [me[0] + ((me[0] - at[0]) / gap) * 4, me[1] + ((me[1] - at[1]) / gap) * 4]);
+  };
 
   const heroArrow = (f: WorldFrame) => f.projectiles.find((p) => p.owner === f.hero);
   const actor = (f: WorldFrame, id: number): ActorFrame | undefined => f.actors.find((a) => a.id === id);
@@ -94,6 +105,7 @@ async function main() {
 
   for (let tick = 0; tick < TIMEOUT && !done; tick += 1) {
     pad(tick);
+    if (SHOT === 'dodge') backOff(game.frames.cur);
     if (tick === 19) baseline = renderer.stats();
     game.tick(latch.frame(tick));
     const f = game.frames.cur;

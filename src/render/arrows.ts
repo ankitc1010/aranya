@@ -30,6 +30,8 @@ const PX = { shaft: 3, trail: 3.5, spark: 18, marker: 22, glint: 24 } as const;
 const FLY_CAP = 16, STUCK_CAP = 32, TRAIL_CAP = 16, SPARK_CAP = 8, GLINT_CAP = 4;
 const VERTS_PER_TRAIL = 12, INDICES_PER_TRAIL = 24;
 const MARKER_GLIDE_S = 0.04;
+/** The marker's opacity while one of his arrows is in the air, so the arrow reads over it. */
+const MARKER_DIM = 0.4;
 
 const paint = (g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
   g.deleteAttribute('normal');
@@ -131,7 +133,8 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
   sparks.frustumCulled = false;
   sparks.visible = false;
   sparks.matrixAutoUpdate = false;
-  sparks.renderOrder = 12;
+  // Over the marker: seen from behind him, an arrow flies along the line to its target, under the marker.
+  sparks.renderOrder = 21;
   scene.add(sparks);
 
   const marker = new THREE.Mesh(markerGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
@@ -367,7 +370,9 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         marker.scale.setScalar(size);
         marker.updateMatrix();
         marker.matrixWorld.copy(marker.matrix);
-        (marker.material as THREE.MeshBasicMaterial).color.setScalar(markerZone ? 1.5 : 1);
+        const material = marker.material as THREE.MeshBasicMaterial;
+        material.color.setScalar(markerZone ? 1.5 : 1);
+        material.opacity = n > 0 ? MARKER_DIM : 1;
         marker.visible = true;
       }
       counts.marker = marker.visible;
