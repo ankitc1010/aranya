@@ -3,6 +3,7 @@
 
     ~/Projects/Movies/ramayana/.mm/env/bin/python bake/motion/contact_sheet.py laxman combo           # a group of laxman.SHEETS
     ~/Projects/Movies/ramayana/.mm/env/bin/python bake/motion/contact_sheet.py rama leap - leap       # named clips, the default view
+    ~/Projects/Movies/ramayana/.mm/env/bin/python bake/motion/contact_sheet.py laxman snaps front strike2_f@0.1,0.117,0.133   # frames at those seconds
 
 writes docs/motion/<id>_<group>.jpg.  A clip's frames are its phase starts (the sidecar's events), its end, and the middle of its longest
 phase while there are fewer than four, at most five; a loop shows four even steps.  Each frame is labelled with its time, the phase
@@ -42,7 +43,7 @@ def camera(view, at=PF.AT, dist=PF.DIST, half=PF.HALF):
 
 def sheet(cid, clips, out, view='q', title=''):
     side = json.load(open(os.path.join(PF.ROOT, 'assets', 'chars', cid + '.json'))); cam = camera(view)
-    rows = [(c, frames(side['clips'][c])) for c in clips]
+    rows = [(n, [(float(t), '') for t in at.split(',')] if at else frames(side['clips'][n])) for n, _, at in (c.partition('@') for c in clips)]
     shots = [(c, t, k) for c, fr in rows for t, k in fr]
     d = os.path.join(PF.OUT, 'proof'); os.makedirs(d, exist_ok=True); tiles = []; srv = PF.server()
     try:
