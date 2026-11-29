@@ -34,6 +34,11 @@ describe('what Jump leaps (P1)', () => {
     expect(leapable(await field([], [{ kind: 'tree', at: [0, 0, 1.5], yaw: 0, scale: 1, owner: null }]), FEET, AHEAD)).toBeNull();
   });
 
+  it('takes a log the probe meets at its end, off his centre line', async () => {
+    const o = leapable(await field([log(1.5)]), [1.6, 0, 0], AHEAD);
+    expect(o?.top).toBeCloseTo(0.7, 1);
+  });
+
   it('takes nothing when nothing is ahead, the log is out of reach, or it is behind him', async () => {
     expect(leapable(await field([]), FEET, AHEAD)).toBeNull();
     expect(leapable(await field([log(3.5 + LEAP.radius)]), FEET, AHEAD)).toBeNull();
