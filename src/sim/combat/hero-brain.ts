@@ -66,7 +66,7 @@ export function createHeroBrain(): HeroBrain {
   let aimPitch: Radians = AIM_PITCH;
   let wasAiming = false;
   let lastTarget: ActorId | null = null;
-  let look: HeroLook = { view: null, aiming: false, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
+  let look: HeroLook = { view: null, aiming: false, label: { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
 
   const brain: HeroBrain = {
     kind: 'hero',
@@ -145,6 +145,7 @@ export function createHeroBrain(): HeroBrain {
         view,
         aiming: aiming || (upper !== null && UPPER_DRAWING.has(upper) && aimHeld),
         label: {
+          hero: 'ram',
           fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
           jump: over !== null ? 'leap' : 'jump',

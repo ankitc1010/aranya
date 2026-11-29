@@ -30,7 +30,7 @@ async function run(squad: readonly { category: CategoryDef<string>; at: Vec2 }[]
   const stage: StageDef = { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
   const others = new Map<string, Character>();
   for (const c of new Set(squad.map((s) => s.category.model))) others.set(c, await load(c, FOE_CLIPS));
-  const game = await createGame(stage, (await load('rama', panchavati.hero.clips)) as never, [], others);
+  const game = await createGame(stage, (await load('rama', panchavati.heroes[0].clips)) as never, [], others);
   const latch = createLatch();
   const drive = driver(latch);
   const log: { t: number; e: WorldEvent; heroAt: Vec2 }[] = [];

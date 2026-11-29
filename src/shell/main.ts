@@ -108,10 +108,10 @@ async function bootGame(): Promise<void> {
     import('../sim/combat/foe'),
   ]);
   const { stage } = pickStage(location.search);
-  const file = stage.hero.file;
+  const file = stage.heroes[0].file;
   const [glb, sidecar] = await Promise.all([bytes(`chars/${file}.glb`), json(`chars/${file}.json`)]);
 
-  const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
+  const parsed = await parseCharacter(glb, sidecar, stage.heroes[0].clips);
   if (!parsed.ok) return showSeamCard(file, parsed.errors);
 
   // Every model the encounter names, parsed at the same door as the hero's, with the demons' clip needs.

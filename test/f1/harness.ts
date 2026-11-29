@@ -54,6 +54,7 @@ function inside(a: AttackDef, at: Vec2, yaw: number, p: Vec2, space: CombatSpace
       const blocked = space.ray([at[0], 1.5, at[1]], [p[0], 1.2, p[1]]) !== null;
       return Math.hypot(ahead, side) <= reachOf(a) && (!blocked || a.hits[0].throughWalls === true);
     }
+    case 'ward': return Math.hypot(ahead, side) <= s.radius;
   }
 }
 
@@ -106,7 +107,8 @@ export function rehearse(o: {
     started = [];
     squad = direct(squad, {
       time,
-      hero: { id: HERO, pos: hero.at, facing: heroBody.facing, speed: Math.hypot(vel[0], vel[2]) },
+      heroes: [{ id: HERO, pos: hero.at, facing: heroBody.facing, speed: Math.hypot(vel[0], vel[2]), controlled: true, up: true, ward: null }],
+      struck: [],
       squad: demons.map((d) => {
         const run = d.act.body ?? d.act.upper;
         const token = run ? d.def.attacks.find((a) => a.id === run.move)?.token : undefined;

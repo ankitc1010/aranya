@@ -58,7 +58,7 @@ function play(ticks: number, s: Script = {}): Row[] {
     if (brain.kind !== 'hero') throw new Error('the hero brain');
     const intent = brain.decide({
       self: 1 as ActorId, body, vitals, act, last: null, percept: { hostiles: [], threats: [] }, orders: NO_ORDERS, time: tick * DT,
-      input: input(tick, s.pad?.(tick)), settings: DEFAULT_SETTINGS, view: { yaw, pitch: -0.24, eye: [0, 2.6, -4.4] }, targets: [], space: { ray: () => null, sweep: () => null },
+      input: input(tick, s.pad?.(tick)), settings: DEFAULT_SETTINGS, view: { yaw, pitch: -0.24, eye: [0, 2.6, -4.4] }, targets: [], space: { ray: () => null, sweep: () => null }, foes: [], parried: null,
     });
     const out = stepAct(act, { kit: ram, intent, incoming: [], vitals, body, dt: { body: DT, upper: DT }, time: tick * DT, tick, target: null, landed: [] });
     const [facing, facingVel] = out.facing.goal === null ? [body.facing, 0] : springAngle(body.facing, body.facingVel, out.facing.goal, out.facing.halflife, DT);

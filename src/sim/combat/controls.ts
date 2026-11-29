@@ -14,6 +14,7 @@ export const COMBAT_BUTTONS = {
   special2: { verb: 'special2', keys: ['KeyJ'], pad: [5], slot: { corner: 'bottomRight', x: 166, y: 222, size: 'small' } },
   focus: { verb: 'focus', keys: ['KeyF'], pad: [3], slot: { corner: 'topRight', x: 150, y: 62, size: 'medium' } },
   pause: { verb: 'pause', keys: ['Enter', 'Escape'], pad: [9], slot: { corner: 'topLeft', x: 50, y: 30, size: 'pill' } },
+  swap: { verb: 'swap', keys: ['KeyQ', 'Tab'], pad: [2], slot: { corner: 'bottomLeft', x: 270, y: 52, size: 'medium' } },
 } as const satisfies Record<string, { readonly verb: string; readonly keys: readonly string[]; readonly pad: readonly number[]; readonly slot: ControlSlot }>;
 
 export interface ControlSlot {

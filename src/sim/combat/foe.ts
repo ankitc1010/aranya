@@ -209,6 +209,7 @@ export function shapeReach(s: HitShape): number {
     case 'ring': return s.ahead + s.outer;
     case 'blade': return BLADE_ARM_REACH + Math.hypot(...s.to) + s.radius;
     case 'missile': return s.projectile.speed * s.projectile.life;
+    case 'ward': return s.radius;
   }
 }
 
@@ -221,6 +222,7 @@ function shapeKey(a: AttackDef, h: AttackHit): string {
     case 'ring': return `ring ${s.ahead < 0.5 ? 'centred' : 'ahead'} ${s.inner > 0 ? 'hollow' : 'solid'} ${driven}`;
     case 'blade': return `blade ${s.bone} ${driven}`;
     case 'missile': return `missile ${s.aim} ${(s.count ?? 1) > 1 ? 'spread' : 'single'} ${h.throughWalls ? 'piercing' : 'blocked'}`;
+    case 'ward': return `ward ${s.around}`;
   }
 }
 

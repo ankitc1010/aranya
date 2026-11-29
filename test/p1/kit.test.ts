@@ -49,7 +49,7 @@ const without = (stage: StageDef, keep: (i: number) => boolean): StageDef => def
 
 describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   beforeAll(async () => {
-    ram = await load('rama', gymStage.hero.clips);
+    ram = await load('rama', gymStage.heroes[0].clips);
     archer = await load('rk_archer', FOE_CLIPS);
   });
 
@@ -235,7 +235,7 @@ describe.skipIf(!present)('Ram’s kit in the gym (P1)', () => {
   it('the HUD labels follow context and Dodge shows its cooldown', async () => {
     const p = await play(without(gymStage, (i) => i === 0));
     p.run(10);
-    expect(p.body().hud.label).toEqual({ fire: 'quickDraw', dodge: 'roll', jump: 'jump' });
+    expect(p.body().hud.label).toEqual({ hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' });
     p.latch.press('touch', 'aim');
     p.run(30);
     expect(p.body().hud.label.fire).toBe('fire');

@@ -2,7 +2,8 @@ import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { InputFrame } from '../input';
 import type { Stance } from '../anim/motion';
 import type { AimTarget } from './aim';
-import type { ActState, Kit, MoveRef } from './moves';
+import type { ActState, GuardClass, Kit, MoveRef } from './moves';
+import type { Ward } from './resolve';
 import type { ControlSettings } from './controls';
 import type { CombatSpace } from './space';
 import type { Role, TokenKind } from './squad';
@@ -37,13 +38,15 @@ export interface Vitals {
 }
 
 /**
- * `lastStand` is the hero's only: at zero health he goes down into a short slow-motion window. Killing `by`, or a
- * headshot on anyone, inside it recovers him and spends the meter; the window running out is death. Demons go
- * straight from `up` to `dead`.
+ * `lastStand` is the controlled brother's only: at zero health he goes down into a short slow-motion window. Killing
+ * `by`, or a headshot on anyone, inside it recovers him and spends the meter; the window running out is death, or
+ * `down` while his brother is up. `down` is a brother waiting for the other to revive him: `revive` runs 0 to 1 while
+ * the brother stands over him. Demons go straight from `up` to `dead`.
  */
 export type VitalState =
   | { readonly kind: 'up' }
   | { readonly kind: 'lastStand'; readonly by: ActorId; readonly until: Seconds }
+  | { readonly kind: 'down'; readonly at: Seconds; readonly revive: number }
   | { readonly kind: 'dead'; readonly at: Seconds };
 
 export interface VitalsDef {
@@ -107,11 +110,47 @@ export interface HeroBrainCtx extends BrainCtx {
   readonly targets: readonly AimTarget[];
   /** Static geometry, for what lies ahead of him. */
   readonly space: Pick<CombatSpace, 'ray' | 'sweep'>;
+  readonly foes: readonly FoeView[];
+  /** The attacker of his last perfect parry, while the parry's deflect runs. */
+  readonly parried: ActorId | null;
+}
+
+/**
+ * What the brothers' brains see of each living demon, built by the world from its own tables once a tick. `attack` is
+ * its running attack's next hit: `liveIn` and `doneIn` are the world seconds until that hit goes live and until the
+ * move's last hit window ends.
+ */
+export interface FoeView {
+  readonly id: ActorId;
+  readonly pos: Vec3;
+  readonly vel: Vec3;
+  readonly facing: Radians;
+  readonly melee: boolean;
+  readonly ranged: boolean;
+  /** Health as a share of its maximum. */
+  readonly health: number;
+  /** A finisher can take it: staggered, held, or at a quarter of its health, and on its feet. */
+  readonly broken: boolean;
+  /** The encounter's last demon. */
+  readonly last: boolean;
+  readonly attack: { readonly move: string; readonly target: ActorId | null; readonly liveIn: Seconds; readonly doneIn: Seconds; readonly guard: GuardClass; readonly reach: number } | null;
+}
+
+/** The brother the player is not playing: his brain sees the controlled brother, the demons and the wards. */
+export interface AllyBrainCtx extends BrainCtx {
+  readonly brother: { readonly id: ActorId; readonly body: Body; readonly vitals: Vitals; readonly act: ActState<string> };
+  readonly foes: readonly FoeView[];
+  readonly wards: readonly Ward[];
+  readonly parried: ActorId | null;
+  readonly seed: number;
+  /** Real seconds since this brain took over from the player. */
+  readonly since: Seconds;
 }
 
 export type Brain<M extends string = string> =
   | { readonly kind: 'hero'; decide(ctx: HeroBrainCtx): Intent<M> }
-  | { readonly kind: 'foe'; decide(ctx: BrainCtx): Intent<M> };
+  | { readonly kind: 'foe'; decide(ctx: BrainCtx): Intent<M> }
+  | { readonly kind: 'ally'; decide(ctx: AllyBrainCtx): Intent<M> };
 
 export interface Senses {
   readonly sight: number;
@@ -145,9 +184,11 @@ export interface Orders {
   readonly tokens: readonly TokenKind[];
   /** A place to be: a flank point to reach, or the last sighting to search. */
   readonly goal: { readonly at: Vec2 } | null;
+  /** The brother it attacks, chosen by the director; null leaves it to its percept. */
+  readonly target: ActorId | null;
 }
 
-export const NO_ORDERS: Orders = { role: 'free', tokens: [], goal: null };
+export const NO_ORDERS: Orders = { role: 'free', tokens: [], goal: null, target: null };
 
 export interface ActorSpec<M extends string = string> {
   readonly id: ActorId;
@@ -156,4 +197,6 @@ export interface ActorSpec<M extends string = string> {
   readonly file: string;
   readonly kit: Kit<M>;
   readonly brain: Brain<M>;
+  /** The brain that plays a hero while the player plays his brother. */
+  readonly ally?: Extract<Brain<M>, { readonly kind: 'ally' }>;
 }

@@ -36,12 +36,12 @@ describe.skipIf(base === undefined)('a browser drive, replayed in Node', () => {
   it('reproduces the browser numbers and reports the worst lean ticks', async () => {
     const run = JSON.parse(readFileSync(resolve(`${base}-inputs.json`), 'utf8')) as { frames: InputFrame[]; resets: number[]; reads: number[] };
     const report = JSON.parse(readFileSync(resolve(`${base}.json`), 'utf8'));
-    expect(existsSync(resolve(chars, `${stage.hero.file}.glb`))).toBe(true);
-    const parsed = await load(stage.hero.file, stage.hero.clips);
+    expect(existsSync(resolve(chars, `${stage.heroes[0].file}.glb`))).toBe(true);
+    const parsed = await load(stage.heroes[0].file, stage.heroes[0].clips);
     const models = [...new Set([
       ...(stage.encounter?.waves.flatMap((w) => w.spawns.map((s) => s.category.model)) ?? []),
       ...stage.mechanics.flatMap((m) => (m.actors ?? []).map((a) => a.file)),
-    ])].filter((m) => m !== stage.hero.file);
+    ])].filter((m) => m !== stage.heroes[0].file);
     const others = new Map<string, Character>();
     for (const m of models) others.set(m, (await load(m, FOE_CLIPS)).value as unknown as Character);
     records.length = 0;

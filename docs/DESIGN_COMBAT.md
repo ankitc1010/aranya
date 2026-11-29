@@ -711,6 +711,20 @@ The owner, 2026-11-29 evening: "Ram ji's arrows always hit the nearest enemies, 
 
 **The browser drive** (`test/browser/drive.mjs`, gym, 844x390, dpr 3, every step but the throttled sweep). Its archery now checks that the reticle names each far target at the head while Ram draws and that each falls to two aimed arrows at most, and that in the last stand the next arrow is for the swatter with no turn of the view. The aim settle runs once every target is down, since with a hostile in sight the bow aims at it and not where the drag puts the view: 83 ms to within 0.25 degrees in all eight directions. All 38 state checks pass. Three of its own harness faults were fixed: a leap's frozen still froze the sim on every poll when no stills were asked for, the wait for a take-off line had no time bound, and a swat could leave Ram outside the swatter's arc for good. The numeric gates that missed before still miss: foot slide 9.7 cm (gate 2), and pose jump 17.0 (gate 1.5; main measured 2.4 on the same steps). The worst pose jump is the chest as Aim is let go while he runs and his bow had been turned to a target off his run, the swatter behind him; aiming all round is what turns him there.
 
+### X2 (Laxman, the swap, and the brother beside you)
+
+The owner asked for Laxman's powers and chose to swap between Ram and Laxman mid-fight, with the other brother fighting beside you as an AI (`docs/owner/2026-11-29-evening.md`). X2 builds `docs/DESIGN_LAXMAN.md` in its section 8 order. This section records each contract change as it lands.
+
+**Step 1, the seam.** Types and stubs only; with one hero the game plays as before (699 tests unchanged, the replay test still matches the browser to the last digit).
+- `actor.ts` (coordinator): `VitalState` gains `down { at, revive }`; `HeroBrainCtx` gains `foes` and `parried`; `FoeView` and `AllyBrainCtx` are new; `Brain` gains `ally`; `Orders` gains `target`; `ActorSpec` gains `ally`. `FoeView.attack` carries `doneIn` beside the design's `liveIn`, the world seconds until the attack's last hit window ends, which the AI Laxman holds his guard to.
+- `moves.ts`: `Guard`, `GuardClass` and `Guarded`; `MoveDef.guard`; `Kit.guarded`, `Kit.down` and `Kit.fast`; `ActOut.guard`; `ActCtx.guarded`, optional so Ram's tests need no change; `Incoming.sure`; the `ward` hit shape; `HitSpec.execute`; the lunge's `steer` direction. Vitals force `Kit.down` while `down`, as they force the last stand.
+- `resolve.ts`: `Ward`, `ResolveIn.controlled`, `.wards` and `.actors[].shielded`, `ResolveOut.wards` and `.parries`, `Hit.guarded`. A shielded actor takes no hit and logs nothing.
+- `world.ts`: `WorldSetup.heroes`, a non-empty list whose first is controlled at the start; `WorldState.swap` and `.wards`; `Hud.label` keyed by `hero`; `Hud.brother`.
+- `stage.ts`: `StageDef.heroes`, migrated in every stage and test in one wave.
+- `time.ts`: `FocusMode` gains `parry`, `swap` and `hitstop`, and the kill cam follows `by: { projectile } | { instance }`, with a `hold` for the finisher's cut; `FOCUS` gains their scales and `killcamMelee`; the meter gains `perfectParry` and `finisherKill`. The hit-stop and the melee kill cam's hold snap to their scale instead of easing, since a 0.12 s hit-stop under a 0.12 s ease would never reach it.
+- `squad.ts`: `DirectIn.heroes` (with `controlled`, `up` and `ward`) and `.struck`; `Lease.target`.
+- `controls.ts`: the `swap` row, appended last so every recorded input's bits keep their meaning. The HUD hides it while `Hud.brother` is null.
+
 ## Budget
 
 FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.

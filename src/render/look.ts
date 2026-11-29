@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     await (await import('./proof')).proofPage(canvas, glb, sidecar);
     return;
   }
-  const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
+  const parsed = await parseCharacter(glb, sidecar, stage.heroes[0].clips);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
   const character: Character = parsed.value;
 
@@ -66,8 +66,9 @@ async function main(): Promise<void> {
       events: [],
       hud: {
         health: 100, maxHealth: 100, meter: 0, lastStand: null, ready: {},
-        label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
+        label: { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
         reticle: { aiming: false, target: null, zone: null },
+        brother: null,
       },
     };
   };

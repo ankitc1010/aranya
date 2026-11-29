@@ -22,7 +22,7 @@ const open = defineStage({ ...clearing, ground: { size: 96, height: () => 0, pat
 describe.skipIf(!present)('the aim settles while the legs run (P1)', () => {
   it('in each of eight directions, the bow is within 3 degrees of a new aim inside 150 ms', async () => {
     const glb = readFileSync(resolve(dir, 'rama.glb'));
-    const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), clearing.hero.clips);
+    const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), clearing.heroes[0].clips);
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
     const rows: string[] = [];
     let worst = 0;
@@ -61,7 +61,7 @@ describe.skipIf(!present)('the aim settles while the legs run (P1)', () => {
 
   it('letting go of Aim while running eases the chest back, with no pose jump past the gate', async () => {
     const glb = readFileSync(resolve(dir, 'rama.glb'));
-    const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), clearing.hero.clips);
+    const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), clearing.heroes[0].clips);
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
     const rows: string[] = [];
     for (let k = 0; k < 8; k += 1) {

@@ -111,7 +111,7 @@ export function stepFoes(i: FoesIn): FoesOut {
     const tokens = Object.values(a.kit.moves).map((m) => m.token);
     return { id: a.id, pos: [a.body.pos[0], a.body.pos[2]], percept: percepts.get(a.id)!, melee: tokens.includes('melee'), ranged: tokens.includes('ranged'), asking, done: held };
   });
-  const next = direct(i.squad, { time: i.time, hero: { id: i.hero, pos: heroAt, facing: heroActor?.body.facing ?? 0, speed: heroActor ? Math.hypot(heroActor.body.vel[0], heroActor.body.vel[2]) : 0 }, squad });
+  const next = direct(i.squad, { time: i.time, heroes: [{ id: i.hero, pos: heroAt, facing: heroActor?.body.facing ?? 0, speed: heroActor ? Math.hypot(heroActor.body.vel[0], heroActor.body.vel[2]) : 0, controlled: true, up: heroActor?.vitals.state.kind !== 'down', ward: null }], squad, struck: [] });
 
   return {
     encounter,

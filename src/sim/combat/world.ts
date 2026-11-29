@@ -9,7 +9,7 @@ import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
 import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
 import { stepFoes } from './foe-systems';
-import { projectileStep, resolve, type Hit, type Impact, type PlacedHurtbox, type Projectile, type ResolveOut } from './resolve';
+import { projectileStep, resolve, type Hit, type Impact, type PlacedHurtbox, type Projectile, type ResolveOut, type Ward } from './resolve';
 import { initFocus, stepFocus, type FocusEvent, type FocusState } from './time';
 import { LENS, initLens as initLensState, lensView, stepLens, type LensState } from './lens';
 import { heroLook, type HeroLook } from './hero-brain';
@@ -48,11 +48,14 @@ export interface WorldState {
   readonly intents: ReadonlyMap<ActorId, Intent<string>>;
   readonly incoming: ReadonlyMap<ActorId, readonly Incoming[]>;
   readonly projectiles: readonly Projectile[];
+  readonly wards: readonly Ward[];
   readonly squad: SquadState;
   readonly focus: FocusState;
   readonly lens: LensState;
   readonly encounter: EncounterState | null;
   readonly events: readonly WorldEvent[];
+  /** The real time and the camera pivot of the last swap. */
+  readonly swap: { readonly at: Seconds; readonly from: Vec3 } | null;
 }
 
 /** Facts one system leaves for another's next tick, and for cues and the probe. */
@@ -114,14 +117,19 @@ export interface Hud {
   readonly lastStand: Seconds | null;
   /** Per button, the share of its cooldown done: 1 is ready. A button absent here is always ready. */
   readonly ready: { readonly [K in CombatButton]?: number };
-  /** What each contextual button does now. */
-  readonly label: {
-    readonly fire: 'fire' | 'quickDraw' | 'staff';
-    readonly dodge: 'roll' | 'dive' | 'slide';
-    readonly jump: 'jump' | 'leap';
-  };
+  /** What each contextual button does now, by the brother the player plays. */
+  readonly label: HudLabel;
   readonly reticle: { readonly aiming: boolean; readonly target: ActorId | null; readonly zone: HurtZone | null };
+  /** The brother the player is not playing, or null on a stage with one hero. */
+  readonly brother: { readonly hero: HeroName; readonly health: number; readonly maxHealth: number; readonly state: 'up' | 'down'; readonly revive: number } | null;
 }
+
+export type HeroName = HudLabel['hero'];
+
+/** Laxman's `parry` is the gold glint on Aim while the guard's parry is ready. */
+export type HudLabel =
+  | { readonly hero: 'ram'; readonly fire: 'fire' | 'quickDraw' | 'staff'; readonly dodge: 'roll' | 'dive' | 'slide'; readonly jump: 'jump' | 'leap' }
+  | { readonly hero: 'laxman'; readonly fire: 'strike' | 'counter' | 'finish'; readonly dodge: 'evade' | 'slide'; readonly jump: 'jump' | 'leap'; readonly parry: boolean };
 
 export type CombatCue =
   | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly cue: TelegraphCue; readonly at: Vec3 }
@@ -140,7 +148,8 @@ export interface World {
 }
 
 export interface WorldSetup {
-  readonly hero: ActorSpec;
+  /** The brothers on the stage, the first controlled at the start. */
+  readonly heroes: readonly [ActorSpec, ...ActorSpec[]];
   readonly spawn: { readonly at: Vec3; readonly yaw: Radians };
   readonly arena: ArenaDef | null;
   readonly encounter: EncounterDef | null;
@@ -200,7 +209,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     return a;
   };
 
-  const hero = setup.hero;
+  if (setup.heroes.length > 1) throw new Error('not implemented: X2 two heroes');
+  const hero = setup.heroes[0];
   const spawnAt: Vec3 = [setup.spawn.at[0], onGround(setup.spawn.at[0], setup.spawn.at[2]), setup.spawn.at[2]];
   let heroLive = join(hero, spawnAt, setup.spawn.yaw);
   const heroBody: Body = { pos: spawnAt, vel: [0, 0, 0], facing: setup.spawn.yaw, facingVel: 0, grounded: true };
@@ -247,9 +257,12 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const d = hero.kit.moves[e.ref.move];
       if (d?.track === 'body' && d.upper === 'free' && d.drive?.kind === 'lunge' && d.drive.air !== undefined) out.push({ kind: 'dive' });
     }
-    if (finishing !== null && s.focus.mode.kind !== 'killcam') out.push({ kind: 'finishing', projectile: finishing.projectile, victim: finishing.victim });
+    if (finishing !== null && s.focus.mode.kind !== 'killcam') out.push({ kind: 'finishing', by: { projectile: finishing.projectile }, victim: finishing.victim });
     const m = s.focus.mode;
-    if (m.kind === 'killcam' && !s.projectiles.some((q) => q.id === m.projectile)) out.push({ kind: 'landed', projectile: m.projectile });
+    if (m.kind === 'killcam' && 'projectile' in m.by) {
+      const followed = m.by.projectile;
+      if (!s.projectiles.some((q) => q.id === followed)) out.push({ kind: 'landed', by: m.by });
+    }
     const before = lastVitals, now = s.vitals.get(hero.id)!.state.kind;
     if (before === 'lastStand' && now === 'up') out.push({ kind: 'recovered' });
     lastVitals = now;
@@ -359,11 +372,13 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     intents: new Map(),
     incoming: new Map(),
     projectiles: [],
+    wards: [],
     squad: initSquad(),
     focus: initFocus(),
     lens: initLens(heroBody, heroLive.ch.height),
     encounter: setup.encounter === null ? null : initEncounter(setup.encounter),
     events: [],
+    swap: null,
   };
   let lastActs: TickActs = new Map();
   let n = 0;
@@ -431,7 +446,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
           percept: percepts.get(id) ?? NO_PERCEPT, orders: orders.get(id) ?? NO_ORDERS, time,
         };
         const brain = spec.brain;
-        intents.set(id, brain.kind === 'hero' ? brain.decide({ ...base, input, settings, view: { yaw: yawNow, pitch, eye }, targets, space: physics }) : brain.decide(base));
+        if (brain.kind === 'ally') throw new Error('not implemented: X2 ally brains');
+        intents.set(id, brain.kind === 'hero' ? brain.decide({ ...base, input, settings, view: { yaw: yawNow, pitch, eye }, targets, space: physics, foes: [], parried: null }) : brain.decide(base));
       }
 
       // 4 focus, on real time, from last tick's facts and this tick's input.
@@ -505,9 +521,9 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
       // 8 resolve, then the mechanics.
       const vitalsNow = prior.vitals;
-      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: spec.id === hero.id ? heroKit(focus.meter) : spec.kit, intent: intents.get(spec.id)! }));
+      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: spec.id === hero.id ? heroKit(focus.meter) : spec.kit, intent: intents.get(spec.id)!, shielded: false }));
       const r = resolve({
-        time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: lastDemon,
+        time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: lastDemon, controlled: hero.id, wards: prior.wards,
         bone: (id, role, local, when) => {
           const a = live.get(id)!;
           return place(a, a.ch.rig.roles[role]!, local, when === 'now' ? a.model : a.lastModel, when === 'now' ? a.root : a.lastRoot);
@@ -584,7 +600,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       // 9 lens, on real time.
       const steer = heroLook(hero.brain);
       const followed = focus.mode.kind === 'killcam' ? focus.mode : null;
-      const arrow = followed === null ? null : r.projectiles.find((q) => q.id === followed.projectile) ?? null;
+      const arrow = followed === null || !('projectile' in followed.by) ? null : r.projectiles.find((q) => 'projectile' in followed.by && q.id === followed.by.projectile) ?? null;
       const victim = followed === null ? null : bodies.get(followed.victim) ?? null;
       const lens = stepLens(prior.lens, {
         hero: { pos: heroBodyNow.pos, vel: heroBodyNow.vel, facing: heroBodyNow.facing, height: heroLive.ch.height },
@@ -597,7 +613,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       time = units * DT;
       lastActs = acts;
       state = {
-        ...prior, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, projectiles: r.projectiles, focus, lens, events, percepts, orders,
+        ...prior, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, projectiles: r.projectiles, wards: r.wards, focus, lens, events, percepts, orders,
       };
 
       // 10 frame.
@@ -792,7 +808,7 @@ function initLens(b: Body, height: number): LensState {
 function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look: HeroLook | null, time: Seconds): Hud {
   const v = s.vitals.get(hero.id)!;
   const ls = s.focus.mode.kind === 'lastStand' ? Math.max(0, s.focus.mode.until - s.focus.real) : null;
-  const label = look?.label ?? { fire: 'quickDraw', dodge: 'roll', jump: 'jump' };
+  const label: HudLabel = look?.label ?? { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' };
   const share = (move: string) => {
     const cd = hero.kit.moves[move]?.cooldown ?? 0;
     const at = out?.state.ready[move];
@@ -803,6 +819,7 @@ function hudOf(s: WorldState, hero: ActorSpec, out: ActOut<string> | null, look:
     ready: { dodge: share(label.dodge), focus: s.focus.meter > 0 || s.focus.mode.kind === 'focus' ? 1 : 0 },
     label,
     reticle: look?.reticle ?? { aiming: false, target: null, zone: null },
+    brother: null,
   };
 }
 

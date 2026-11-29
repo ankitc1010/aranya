@@ -50,7 +50,7 @@ const dummies = defineMechanic((o: { at: readonly (readonly [number, number])[];
 
 function gym(at: readonly (readonly [number, number])[], every = 1e9, yaw = Math.PI) {
   return defineStage({
-    hero: ram, light: 'morning', seed: 5, ground: { size: 60, height: () => 0, pathWidth: 1 }, path: [[-20, -20], [-19, -20]],
+    heroes: [ram], light: 'morning', seed: 5, ground: { size: 60, height: () => 0, pathWidth: 1 }, path: [[-20, -20], [-19, -20]],
     spawn: { at: [0, 0], yaw: 0 }, scatter: [], mechanics: [dummies({ at, every, yaw })],
     arena: { blocks: [{ at: [4, 0, 6], size: [3, 1.1, 0.6], yaw: 0, art: 'ruin' }] },
   });

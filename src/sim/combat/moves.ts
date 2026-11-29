@@ -40,7 +40,13 @@ export type HitShape =
    * A projectile, spawned at the bone, aimed by `aim`: `guided` locks onto the user's target and flies an arc that
    * ends on the zone of its hurtboxes nearest the aim point, wherever the target moves, unless the target dodges.
    */
-  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob' | 'guided'; readonly count?: number; readonly spread?: Radians };
+  | { readonly kind: 'missile'; readonly bone: HurtboxDef['bone']; readonly projectile: ProjectileSpec; readonly aim: 'direct' | 'lead' | 'lob' | 'guided'; readonly count?: number; readonly spread?: Radians }
+  /**
+   * A standing ring of light on the ground, spawned on the window's first tick round the caster's brother where he
+   * stands, or round the caster with no brother up. For `life` world seconds it strikes each hostile inside it at most
+   * once in `every`, and burns hostile missiles that cross its wall below `height`.
+   */
+  | { readonly kind: 'ward'; readonly around: 'brother'; readonly radius: number; readonly height: number; readonly life: Seconds; readonly every: Seconds };
 
 /** What a landed hit does to the victim's body, before poise escalates it. */
 export type Reaction = 'flinch' | 'stagger' | 'knockdown' | 'launch' | 'grab';
@@ -56,6 +62,32 @@ export interface HitSpec {
   readonly push: number;
   /** Passes walls, rocks and trees. */
   readonly throughWalls?: boolean;
+  /** Strikes only `intent.target`, through its iframes: the finisher's paired hits. */
+  readonly execute?: true;
+}
+
+/** A guard: hits from inside the front arc are blocked, or parried inside `parry`. */
+export interface Guard {
+  readonly window: Window;
+  /** Full width of the guarded arc, centred on the facing. */
+  readonly arc: Radians;
+  /** Share of a blocked hit's damage that still lands. */
+  readonly chip: number;
+  /** Share of a blocked hit's poise damage that still lands; poise at zero breaks the guard. */
+  readonly poise: number;
+  /** A guardable melee hit meeting the guard inside this window is parried. */
+  readonly parry?: Window;
+}
+
+/** What a guard can do against a hit: parry or block it, only block it, or nothing (DESIGN_LAXMAN section 1). */
+export type GuardClass = 'parry' | 'block' | 'none';
+
+/** A guarded hit resolve logged for this actor last tick; the act step starts `Kit.guarded[kind]` from it. */
+export interface Guarded {
+  readonly kind: 'block' | 'parry' | 'broken';
+  /** World direction the hit travelled, unit. */
+  readonly dir: Vec3;
+  readonly push: number;
 }
 
 /** `lead` is seconds before the hit goes live. */
@@ -82,6 +114,8 @@ export interface MoveDef<M extends string> {
   /** Poise damage taken is scaled by `scale` inside `window`: hyper armour on a brute's charge. */
   readonly armour?: { readonly window: Window; readonly scale: number };
   readonly hits?: readonly HitSpec[];
+  /** While its window runs, hits from inside its arc are blocked or parried. */
+  readonly guard?: Guard;
   /** An attack's warning, carried into the `started` event. */
   readonly telegraph?: Telegraph;
   /** Ground motion the move imposes, in its own frame: a dodge's lunge, a charge, a slide's decay. */
@@ -97,7 +131,8 @@ export interface MoveDef<M extends string> {
 export type Drive =
   | { readonly kind: 'stick'; readonly maxSpeed: number }
   /** `from`: the lunge starts at that phase's start and the body stands rooted before it, as a dodge's flinch does. */
-  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds; readonly from?: PhaseName }
+  /** `steer` is the stick if pushed, else toward `intent.target`, else the facing. */
+  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target' | 'steer'; readonly air?: Seconds; readonly from?: PhaseName }
   /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
   /**
@@ -121,6 +156,12 @@ export interface Kit<M extends string = string> {
   readonly death: NoInfer<M>;
   /** The hero's only: the move vitals force when health first reaches zero. */
   readonly lastStand?: NoInfer<M>;
+  /** The moves a guarded hit starts: a block's jolt, a parry's deflect, a broken guard. */
+  readonly guarded?: { readonly block: NoInfer<M>; readonly parry: NoInfer<M>; readonly broken: NoInfer<M> };
+  /** A brother's only: the move vitals force while he is down, waiting for his brother. */
+  readonly down?: NoInfer<M>;
+  /** The track that runs fast in slow motion while he is controlled. Absent: `upper`, Ram's edge. */
+  readonly fast?: 'upper' | 'body';
 }
 
 export interface MoveRef {
@@ -167,6 +208,8 @@ export interface ActOut<M extends string> {
   readonly invulnerable: boolean;
   /** Poise damage scale this tick (armour), 1 without. */
   readonly armour: number;
+  /** The guard up this tick, from the running move on either track, and whether it parries now. */
+  readonly guard: (Omit<Guard, 'parry'> & { readonly parry: boolean }) | null;
   /** Hits live this tick; `part` is the hit's index in its move's `hits`. */
   readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly part: number; readonly first: boolean }[];
   readonly motion: Omit<MotionRequest, 'root' | 'dt'>;
@@ -185,12 +228,16 @@ export interface Incoming {
   /** World direction the hit travelled, unit: the reaction plays from the side it came from. */
   readonly dir: Vec3;
   readonly push: number;
+  /** An `execute` hit's reaction: it lands inside the body move's iframes. */
+  readonly sure?: true;
 }
 
 export interface ActCtx<M extends string> {
   readonly kit: Kit<M>;
   readonly intent: Intent<M>;
   readonly incoming: readonly Incoming[];
+  /** The guarded hits resolve logged for this actor last tick, delivered beside `incoming`. Absent: none. */
+  readonly guarded?: readonly Guarded[];
   readonly vitals: Vitals;
   readonly body: Body;
   /** This actor's dt for each track, time scale applied (time.ts). */
@@ -221,7 +268,7 @@ export interface ActCtx<M extends string> {
  *   holds    A body move's `holds` phase lasts until something cuts it; an upper move's lasts while the brain holds.
  *            The last stand's lasts while the vitals say so.
  *   free     Past `free`, a pushed stick ends the body move.
- *   forced   Vitals start `death` and `lastStand`, cutting both tracks. An incoming reaction whose move is a body
+ *   forced   Vitals start `death`, `lastStand` and `down`, cutting both tracks. An incoming reaction whose move is a body
  *            move cuts both tracks and pushes; one whose move is an upper move (a demon's flinch) runs on the upper
  *            track and cuts only the upper move, so only a stagger or worse, a poise break, stops a body attack.
  *            Neither lands inside the body move's iframes, and neither cuts a forced move.
@@ -256,8 +303,9 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
     return { ...withStruck(r, ctx.landed), t };
   };
 
-  const forcedHold = (m: M | null) => m !== null && (m === kit.death || (m === kit.lastStand && ctx.vitals.state.kind === 'lastStand'));
-  const holdsBody = (r: Running<M> | null) => r !== null && (def(r.move).holds !== undefined && (r.move !== kit.lastStand || ctx.vitals.state.kind === 'lastStand'));
+  const vital = ctx.vitals.state.kind;
+  const forcedHold = (m: M | null) => m !== null && (m === kit.death || (m === kit.lastStand && vital === 'lastStand') || (m === kit.down && vital === 'down'));
+  const holdsBody = (r: Running<M> | null) => r !== null && def(r.move).holds !== undefined && (r.move !== kit.lastStand || vital === 'lastStand') && (r.move !== kit.down || vital === 'down');
 
   // 1 clocks.
   let body = advance(s.body, ctx.dt.body, holdsBody(s.body));
@@ -302,7 +350,7 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   let push: Vec2 | null = null;
 
   // 3 forced by vitals, then incoming reactions.
-  const forced = ctx.vitals.state.kind === 'dead' ? kit.death : ctx.vitals.state.kind === 'lastStand' ? kit.lastStand ?? null : null;
+  const forced = vital === 'dead' ? kit.death : vital === 'lastStand' ? kit.lastStand ?? null : vital === 'down' ? kit.down ?? null : null;
   if (forced !== null && body?.move !== forced) {
     if (body !== null) cut(body, forced);
     if (upper !== null && def(forced).upper !== 'free') {
@@ -313,6 +361,7 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
     span.body = [0, 0, true];
   }
   const invulnerable = () => body !== null && def(body.move).iframes !== undefined && inWindow(def(body.move).phases, def(body.move).iframes!, body.t);
+  if ((ctx.guarded?.length ?? 0) > 0) throw new Error('not implemented: X2 guarded outcomes');
   if (ctx.incoming.length > 0 && !forcedHold(body?.move ?? null)) {
     if (invulnerable()) events.push({ kind: 'dodged', ref: ref(body!) });
     else {
@@ -354,7 +403,8 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   const dirFor = (m: M): Vec2 => {
     const d = def(m).drive;
     if (d?.kind === 'lunge' && d.dir === 'facing') return facingDir;
-    if (d?.kind === 'lunge' && d.dir === 'target' && ctx.target !== null) {
+    if (d?.kind === 'lunge' && d.dir === 'steer' && pushed) return stickDir();
+    if (d?.kind === 'lunge' && (d.dir === 'target' || d.dir === 'steer') && ctx.target !== null) {
       const dx = ctx.target.pos[0] - ctx.body.pos[0], dz = ctx.target.pos[2] - ctx.body.pos[2];
       const l = Math.hypot(dx, dz);
       if (l > 1e-6) return [dx / l, dz / l];
@@ -362,6 +412,7 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
     if (d?.kind === 'slide') {
       return ground > 1e-6 ? [ctx.body.vel[0] / ground, ctx.body.vel[2] / ground] : facingDir;
     }
+    if (d?.kind === 'lunge' && d.dir === 'steer') return facingDir;
     return stickDir();
   };
   const tryStart = (m: M): boolean => {
@@ -430,6 +481,11 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
 
   const bodyDef = body === null ? null : def(body.move);
   const armour = bodyDef?.armour !== undefined && inWindow(bodyDef.phases, bodyDef.armour.window, body!.t) ? bodyDef.armour.scale : 1;
+  const guardOf = (r: Running<M> | null): ActOut<M>['guard'] => {
+    const g = r === null ? undefined : def(r.move).guard;
+    if (g === undefined || !inWindow(def(r!.move).phases, g.window, r!.t)) return null;
+    return { ...g, parry: g.parry !== undefined && inWindow(def(r!.move).phases, g.parry, r!.t) };
+  };
   const state: ActState<M> = { body, upper, buffered, ready, nextInstance };
   return {
     state,
@@ -437,6 +493,7 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
     facing,
     invulnerable: invulnerable(),
     armour,
+    guard: guardOf(upper) ?? guardOf(body),
     live,
     motion: motionOf(tuning, body, upper, kit, ctx, velocity, facing.goal),
     events,
@@ -661,6 +718,8 @@ export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
     window(d.iframes);
     window(d.armour?.window);
     window(d.tracking?.window);
+    window(d.guard?.window);
+    window(d.guard?.parry);
     for (const h of d.hits ?? []) window(h.live);
     if (d.holds !== undefined) need(d.holds);
     if (d.free !== undefined) need(d.free[0]);

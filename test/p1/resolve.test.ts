@@ -25,7 +25,7 @@ const body = (pos: Vec3, facing = 0): Body => ({ pos, vel: [0, 0, 0], facing, fa
 const up = (health = 100): Vitals => ({ health, poise: 50, lastHit: -10, state: { kind: 'up' } });
 const idle = (o: Partial<ActOut<string>> = {}): ActOut<string> => ({
   state: { body: null, upper: null, buffered: null, ready: {}, nextInstance: 1 },
-  want: [0, 0, 0], facing: { goal: null, halflife: 0.1 }, invulnerable: false, armour: 1, live: [], motion: { body: { kind: 'loco', stance: 'stand', intent: { dir: [0, 0], speed: 0 }, stopDistance: 0 }, upper: null, future: [] }, events: [], ...o,
+  want: [0, 0, 0], facing: { goal: null, halflife: 0.1 }, invulnerable: false, armour: 1, guard: null, live: [], motion: { body: { kind: 'loco', stance: 'stand', intent: { dir: [0, 0], speed: 0 }, stopDistance: 0 }, upper: null, future: [] }, events: [], ...o,
 });
 const intent = (aim: Vec3 | null = null): Intent<string> => ({ move: { dir: [0, 0], speed: 0, stance: 'stand' }, aim, want: null, holding: false, target: null });
 
@@ -53,20 +53,20 @@ function world(x: Setup): ResolveIn {
   const ramBody = x.ram?.body ?? body([0, 0, 0]);
   const foeBody = x.foe?.body ?? body([0, 0, 10], Math.PI);
   const actors: ResolveIn['actors'][number][] = [
-    { id: RAM, faction: 'ayodhya', body: ramBody, vitals: x.ram?.vitals ?? up(), act: x.ram?.act ?? idle(), kit: ram as unknown as Kit<string>, intent: x.ram?.intent ?? intent() },
+    { id: RAM, faction: 'ayodhya', body: ramBody, vitals: x.ram?.vitals ?? up(), act: x.ram?.act ?? idle(), kit: ram as unknown as Kit<string>, intent: x.ram?.intent ?? intent(), shielded: false },
   ];
   const hb = boxes(RAM, ramBody.pos);
   if (x.foe !== null) {
-    actors.push({ id: FOE, faction: 'rakshasa', body: foeBody, vitals: x.foe?.vitals ?? up(), act: x.foe?.act ?? idle(), kit: foeKit, intent: intent() });
+    actors.push({ id: FOE, faction: 'rakshasa', body: foeBody, vitals: x.foe?.vitals ?? up(), act: x.foe?.act ?? idle(), kit: foeKit, intent: intent(), shielded: false });
     hb.push(...boxes(FOE, foeBody.pos));
   }
   if (x.friend) {
-    actors.push({ id: FRIEND, faction: 'ayodhya', body: body([0, 0, 1.2]), vitals: up(), act: idle(), kit: ram as unknown as Kit<string>, intent: intent() });
+    actors.push({ id: FRIEND, faction: 'ayodhya', body: body([0, 0, 1.2]), vitals: up(), act: idle(), kit: ram as unknown as Kit<string>, intent: intent(), shielded: false });
     hb.push(...boxes(FRIEND, [0, 0, 1.2]));
   }
   const byId = new Map(actors.map((a) => [a.id, a]));
   return {
-    time: x.time ?? 5, dt: DT, actors, hurtboxes: hb, projectiles: x.projectiles ?? [], space: space(x.wall ?? null), last: x.last ?? null,
+    time: x.time ?? 5, dt: DT, actors, hurtboxes: hb, projectiles: x.projectiles ?? [], space: space(x.wall ?? null), last: x.last ?? null, controlled: RAM, wards: [],
     bone: (id, _role, local) => { const b = byId.get(id)!.body; return [b.pos[0] + local[0], b.pos[1] + 1.45 + local[1], b.pos[2] + local[2]]; },
   };
 }

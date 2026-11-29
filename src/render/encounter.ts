@@ -199,7 +199,8 @@ function decalGeometry(a: AttackDef): THREE.BufferGeometry | null {
     case 'arc': return onGround(new THREE.RingGeometry(Math.max(s.inner, 0.05), s.radius, 40, 1, -Math.PI / 2 - s.angle / 2, s.angle));
     case 'ring': return onGround(new THREE.RingGeometry(Math.max(s.inner, 0.02), s.outer, 56)).translate(0, 0, s.ahead + lunge);
     case 'blade':
-    case 'missile': return null;
+    case 'missile':
+    case 'ward': return null;
   }
 }
 

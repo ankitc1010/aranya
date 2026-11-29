@@ -7,10 +7,11 @@ import type { EncounterDef } from './combat/encounter';
 /**
  * A stage is one file in src/stages/ that default-exports `defineStage({...})`. The shell's glob finds it; its
  * numeric prefix orders it and the rest of its name is its id, so adding a stage edits no other file. A stage names
- * its hero and its mechanics by importing them: the imports are the list of what it uses.
+ * its heroes and its mechanics by importing them: the imports are the list of what it uses. The first hero is the
+ * one the player starts as; a second is his brother, whom the swap button plays.
  */
 export interface StageDef<C extends string = string> {
-  readonly hero: HeroDef<C>;
+  readonly heroes: readonly [HeroDef<C>, ...HeroDef<string>[]];
   /** A key of src/look/lights.json, the film's lights copied from the archive's bake. */
   readonly light: LightKey;
   readonly seed: number;

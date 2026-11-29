@@ -33,6 +33,8 @@ export const SQUAD: SquadTuning = { tokens: { melee: 2, ranged: 2 }, lease: 2.5,
 export interface Lease {
   readonly kind: TokenKind;
   readonly holder: ActorId;
+  /** The brother the leased attack is for. */
+  readonly target: ActorId;
   readonly instance: number;
   readonly until: Seconds;
 }
@@ -57,12 +59,26 @@ export type SquadState = SquadFields & { readonly __squad: unique symbol };
 
 export interface DirectIn {
   readonly time: Seconds;
-  /** `speed` is his ground speed, m/s. */
-  readonly hero: { readonly id: ActorId; readonly pos: Vec2; readonly facing: Radians; readonly speed: number };
+  /** The brothers. `speed` is ground speed, m/s; `ward` is the rekha round him, if one stands. */
+  readonly heroes: readonly HeroIn[];
   readonly squad: readonly { readonly id: ActorId; readonly pos: Vec2; readonly percept: Percept; readonly melee: boolean; readonly ranged: boolean; readonly asking: { readonly kind: TokenKind; readonly instance: number } | null; readonly done: readonly number[] }[];
+  /** This tick's hits, parries and ward strikes by a brother on a demon: they give the brother its aggro. */
+  readonly struck: readonly { readonly by: ActorId; readonly to: ActorId }[];
+}
+
+export interface HeroIn {
+  readonly id: ActorId;
+  readonly pos: Vec2;
+  readonly facing: Radians;
+  readonly speed: number;
+  readonly controlled: boolean;
+  readonly up: boolean;
+  readonly ward: { readonly at: Vec2; readonly radius: number } | null;
 }
 
 type Member = DirectIn['squad'][number];
+/** The director's input with the controlled brother picked out. */
+type Directed = DirectIn & { readonly hero: HeroIn };
 
 const FLANK_NEAR = { melee: 3.5, ranged: 8 } as const;
 /** Flank points sit at the hero's facing plus these: his right, behind him, his left. */
@@ -89,7 +105,11 @@ export function initSquad(): SquadState {
   return s as SquadState;
 }
 
-export function direct(s: SquadState, i: DirectIn): SquadState {
+export function direct(s: SquadState, input: DirectIn): SquadState {
+  const hero = input.heroes.find((h) => h.controlled);
+  if (hero === undefined) throw new Error('direct: no controlled brother');
+  if (input.heroes.length > 1) throw new Error('not implemented: X2 two brothers in the director');
+  const i: Directed = { ...input, hero };
   const pinned = i.hero.speed < PINNED_SPEED || i.squad.some((m) => m.melee && dist(m.pos, i.hero.pos) <= ENGAGED);
   const pinnedSince = !pinned ? null : s.pinnedSince ?? i.time;
   const leases = settleLeases(s.leases, i);
@@ -102,7 +122,7 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
   const roles = new Map<ActorId, Orders>();
   for (const m of i.squad) {
     const was = (assigned?.roles ?? kept!).get(m.id);
-    roles.set(m.id, { role: was?.role ?? 'free', goal: was?.goal ?? null, tokens: [] });
+    roles.set(m.id, { role: was?.role ?? 'free', goal: was?.goal ?? null, tokens: [], target: null });
   }
   const granted = grantTokens(roles, leases, i);
   for (const [who, o] of roles) roles.set(who, { ...o, tokens: granted.get(who) ?? [] });
@@ -124,7 +144,7 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
   return next as SquadState;
 }
 
-function settleLeases(prev: readonly Lease[], i: DirectIn): readonly Lease[] {
+function settleLeases(prev: readonly Lease[], i: Directed): readonly Lease[] {
   const members = new Map(i.squad.map((m) => [m.id, m]));
   const live = prev.filter((l) => l.until > i.time && members.has(l.holder) && !members.get(l.holder)!.done.includes(l.instance));
   const out = [...live];
@@ -134,12 +154,12 @@ function settleLeases(prev: readonly Lease[], i: DirectIn): readonly Lease[] {
     if (out.some((l) => l.holder === m.id && l.instance === ask.instance)) continue;
     const held = out.filter((l) => l.kind === ask.kind);
     if (held.some((l) => l.holder === m.id)) continue;
-    if (held.length < SQUAD.tokens[ask.kind]) out.push({ kind: ask.kind, holder: m.id, instance: ask.instance, until: i.time + SQUAD.lease });
+    if (held.length < SQUAD.tokens[ask.kind]) out.push({ kind: ask.kind, holder: m.id, target: i.hero.id, instance: ask.instance, until: i.time + SQUAD.lease });
   }
   return out;
 }
 
-function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease[], i: DirectIn): ReadonlyMap<ActorId, readonly TokenKind[]> {
+function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease[], i: Directed): ReadonlyMap<ActorId, readonly TokenKind[]> {
   const out = new Map<ActorId, TokenKind[]>();
   const give = (who: ActorId, k: TokenKind) => out.set(who, [...(out.get(who) ?? []), k]);
   const PRIORITY: { readonly [K in TokenKind]: readonly Role[] } = {
@@ -157,10 +177,10 @@ function grantTokens(roles: ReadonlyMap<ActorId, Orders>, leases: readonly Lease
   return out;
 }
 
-function assignRoles(s: SquadState, i: DirectIn, since: Seconds | null): { readonly roles: ReadonlyMap<ActorId, Orders>; readonly flanks: readonly Flank[] } {
+function assignRoles(s: SquadState, i: Directed, since: Seconds | null): { readonly roles: ReadonlyMap<ActorId, Orders>; readonly flanks: readonly Flank[] } {
   const roles = new Map<ActorId, Orders>();
   const left = new Set(i.squad.map((m) => m.id));
-  const set = (m: Member, role: Role, goal: Orders['goal'] = null) => { roles.set(m.id, { role, tokens: [], goal }); left.delete(m.id); };
+  const set = (m: Member, role: Role, goal: Orders['goal'] = null) => { roles.set(m.id, { role, tokens: [], goal, target: null }); left.delete(m.id); };
   const byHero = (a: Member, b: Member) => dist(a.pos, i.hero.pos) - dist(b.pos, i.hero.pos) || a.id - b.id;
   const free = () => i.squad.filter((m) => left.has(m.id));
   const knows = (m: Member) => m.percept.hostiles.some((k) => k.id === i.hero.id);
@@ -204,7 +224,7 @@ function assignRoles(s: SquadState, i: DirectIn, since: Seconds | null): { reado
   return { roles, flanks: goals };
 }
 
-function freshest(i: DirectIn): Vec2 | null {
+function freshest(i: Directed): Vec2 | null {
   let best: { at: Vec2; seen: Seconds } | null = null;
   for (const m of i.squad) {
     const k = m.percept.hostiles.find((h) => h.id === i.hero.id);
@@ -214,7 +234,7 @@ function freshest(i: DirectIn): Vec2 | null {
 }
 
 /** The point beside or behind the hero nearest `m` that another flanker has not taken. A melee-only demon goes close, the rest stand off. */
-function nearestSpot(m: Member, i: DirectIn, taken: ReadonlySet<number>): { readonly index: number; readonly at: Vec2 } {
+function nearestSpot(m: Member, i: Directed, taken: ReadonlySet<number>): { readonly index: number; readonly at: Vec2 } {
   const range = m.melee && !m.ranged ? FLANK_NEAR.melee : FLANK_NEAR.ranged;
   const spots = FLANK_ANGLES.map((a, index) => {
     const yaw = i.hero.facing + a;

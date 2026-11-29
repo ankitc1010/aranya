@@ -1,8 +1,8 @@
-import type { Seconds, Vec3 } from '../math';
+import type { Seconds, Vec2, Vec3 } from '../math';
 import { wrapAngle } from '../math';
 import { HOSTILE, ZONE_DAMAGE, type ActorId, type Body, type BoneRole, type Faction, type HurtZone, type Intent, type Vitals, type VitalState } from './actor';
 import { FOCUS } from './time';
-import type { ActOut, HitSpec, Kit, MoveRef, Reaction } from './moves';
+import type { ActOut, HitShape, HitSpec, Kit, MoveRef, Reaction } from './moves';
 import type { CombatSpace } from './space';
 
 /**
@@ -65,6 +65,24 @@ export interface Impact {
   readonly into: { readonly actor: ActorId; readonly bone: BoneRole } | null;
 }
 
+/**
+ * A standing ring of light (a `ward` hit): `struck` holds the world time each hostile was last struck. It ends at
+ * `until`, world time.
+ */
+export interface Ward {
+  readonly id: number;
+  readonly owner: ActorId;
+  readonly faction: Faction;
+  readonly ref: MoveRef;
+  readonly hit: HitSpec;
+  readonly at: Vec2;
+  readonly radius: number;
+  readonly height: number;
+  readonly every: Seconds;
+  readonly until: Seconds;
+  readonly struck: ReadonlyMap<ActorId, Seconds>;
+}
+
 /** A landed hit. `dir` is the direction it travelled, unit; `part` is which of its move's hits landed. */
 export interface Hit {
   readonly by: MoveRef;
@@ -79,6 +97,8 @@ export interface Hit {
   readonly push: number;
   /** The victim's health reached zero on this hit. */
   readonly lethal: boolean;
+  /** It met the victim's guard: blocked with the chip, or blocked and broke the guard. */
+  readonly guarded?: 'block' | 'broken';
 }
 
 /** One hurtbox in the world this tick. */
@@ -98,7 +118,7 @@ export interface ResolveIn {
    * `kit` gives the vitals' limits, poise regen and whether this actor goes down into a last stand; `intent` gives
    * where a missile aims (the hero's aim point, a demon's target).
    */
-  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string> }[];
+  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string>; readonly shielded: boolean }[];
   readonly hurtboxes: readonly PlacedHurtbox[];
   readonly projectiles: readonly Projectile[];
   readonly space: CombatSpace;
@@ -106,6 +126,9 @@ export interface ResolveIn {
   bone(actor: ActorId, bone: BoneRole, local: Vec3, when: 'now' | 'last'): Vec3;
   /** The demon whose death ends the encounter, which the kill cam watches; null without one. */
   readonly last: ActorId | null;
+  /** The brother the player plays. */
+  readonly controlled: ActorId;
+  readonly wards: readonly Ward[];
 }
 
 export interface ResolveOut {
@@ -120,6 +143,9 @@ export interface ResolveOut {
   readonly impacts: readonly Impact[];
   /** Guided projectiles whose target dodged them this tick: the lock broke, and they fly past. */
   readonly evaded: readonly { readonly by: MoveRef; readonly projectile: number; readonly to: ActorId }[];
+  readonly wards: readonly Ward[];
+  /** Perfect parries this tick: `by` is the guard's move, `to` the attacker it staggered. */
+  readonly parries: readonly { readonly by: MoveRef; readonly to: ActorId }[];
 }
 
 export function resolve(i: ResolveIn): ResolveOut {
@@ -143,7 +169,7 @@ export function resolve(i: ResolveIn): ResolveOut {
   /** Lands a hit, or logs a dodge inside the victim's iframes. Returns whether it landed. */
   const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
     const v = vitals.get(victim.id)!;
-    if (v.state.kind !== 'up') return false;
+    if (v.state.kind !== 'up' || victim.shielded) return false;
     if (victim.act.invulnerable) {
       dodges.push({ by, to: victim.id });
       return false;
@@ -176,6 +202,7 @@ export function resolve(i: ResolveIn): ResolveOut {
         if (live.first) projectiles.push(...spawn(a, ref, live.hit, live.part, shape, i, byId, boxes));
         continue;
       }
+      if (shape.kind === 'ward') throw new Error('not implemented: X2 ward');
       for (const victim of hostiles(a)) {
         if (isStruck(a, ref, live.part, victim.id)) continue;
         const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
@@ -260,7 +287,8 @@ export function resolve(i: ResolveIn): ResolveOut {
   }
 
   const old = new Set(i.projectiles.map((p) => p.id));
-  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded };
+  if (i.wards.length > 0) throw new Error('not implemented: X2 wards');
+  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded, wards: i.wards, parries: [] };
 }
 
 type Actor = ResolveIn['actors'][number];
@@ -389,7 +417,7 @@ function bladeTouch(a: Actor, shape: Extract<HitSpec['shape'], { kind: 'blade' }
 }
 
 /** The root shapes, laid on the attacker's feet and facing, against a hurtbox sampled at its ends and middle. */
-function rootTouch(body: Body, shape: Exclude<HitSpec['shape'], { kind: 'blade' } | { kind: 'missile' }>, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
+function rootTouch(body: Body, shape: Exclude<HitShape, { kind: 'blade' } | { kind: 'missile' } | { kind: 'ward' }>, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
   const fx = Math.sin(body.facing), fz = Math.cos(body.facing);
   const inside = (p: Vec3, r: number): boolean => {
     const h = p[1] - body.pos[1];

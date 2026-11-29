@@ -2,12 +2,12 @@ import type { Radians, Seconds, Vec3 } from '../math';
 import { CAMERA, initCamera, stepCamera, viewOf, type CameraControl, type CameraRig, type CameraSubject, type CameraTuning, type CameraView } from '../camera';
 import type { Sweep } from '../physics';
 import type { ActorId } from './actor';
-import type { FocusMode } from './time';
+import type { FocusMode, KillcamBy } from './time';
 
 export type LensMode =
   | { readonly kind: 'follow' }
   | { readonly kind: 'shoulder' }
-  | { readonly kind: 'killcam'; readonly projectile: number; readonly victim: ActorId; readonly phase: 'ride' | 'orbit' }
+  | { readonly kind: 'killcam'; readonly by: KillcamBy; readonly victim: ActorId; readonly phase: 'ride' | 'orbit' }
   | { readonly kind: 'lastStand' };
 
 export interface LensTuning {
@@ -57,7 +57,7 @@ const LAST_STAND_PITCH: Radians = -0.5;
 /** The mode the focus state and the hero ask for, in that priority: kill cam, last stand, shoulder, follow. */
 function modeOf(i: LensIn): LensMode {
   const f = i.focus;
-  if (f.kind === 'killcam') return { kind: 'killcam', projectile: f.projectile, victim: f.victim, phase: i.projectile !== null ? 'ride' : 'orbit' };
+  if (f.kind === 'killcam') return { kind: 'killcam', by: f.by, victim: f.victim, phase: i.projectile !== null ? 'ride' : 'orbit' };
   if (f.kind === 'lastStand') return { kind: 'lastStand' };
   if (i.aiming) return { kind: 'shoulder' };
   return { kind: 'follow' };

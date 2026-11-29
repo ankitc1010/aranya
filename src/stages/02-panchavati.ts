@@ -25,7 +25,7 @@ const ramp = (d: number) => {
 };
 
 export default defineStage({
-  hero: ram,
+  heroes: [ram],
   light: 'dusk',
   seed: 23,
   ground: { size: 100, height: (x, z) => FOREST(x, z) * ramp(Math.hypot(x - CLEARING[0], z - CLEARING[1])), pathWidth: 1.8 },

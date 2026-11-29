@@ -22,7 +22,7 @@ describe('the demons on the real world (P1 wiring of F1)', () => {
     const files = new Set(panchavati.encounter!.waves.flatMap((w) => w.spawns.map((s) => s.category.model)));
     const others = new Map<string, Character>();
     for (const f of files) others.set(f, await load(f, FOE_CLIPS));
-    const ram = await load('rama', panchavati.hero.clips);
+    const ram = await load('rama', panchavati.heroes[0].clips);
     const game = await createGame(panchavati, ram as never, [], others);
     const latch = createLatch();
     const seen: WorldEvent[] = [];

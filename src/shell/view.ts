@@ -12,7 +12,7 @@ import { LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
  */
 
 const BUTTONS = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
-const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'Dodge', jump: 'Jump', special1: 'S1', special2: 'S2', focus: 'Drishti', pause: 'Pause' };
+const NAME: Record<CombatButton, string> = { fire: 'Fire', aim: 'Aim', dodge: 'Dodge', jump: 'Jump', special1: 'S1', special2: 'S2', focus: 'Drishti', pause: 'Pause', swap: 'Swap' };
 const LABEL = {
   fire: { fire: 'Fire', quickDraw: 'Quick', staff: 'Staff' },
   dodge: { roll: 'Roll', dive: 'Dive', slide: 'Slide' },
@@ -212,6 +212,7 @@ export function createView(): View {
       label('fire', h.label.fire);
       label('dodge', h.label.dodge);
       label('jump', h.label.jump);
+      els.swap.hidden = h.brother === null;
       for (const b of BUTTONS) {
         const share = (h.ready[b] ?? 1).toFixed(2);
         put(`ready.${b}`, share, () => els[b].style.setProperty('--ready', share));
