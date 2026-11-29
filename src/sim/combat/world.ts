@@ -5,7 +5,7 @@ import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic'
 import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals } from './actor';
 import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
-import { buildCover, type CoverId, type CoverMap } from './cover';
+import { buildCover, type CoverId, type CoverMap, type CoverPoint } from './cover';
 import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
 import { initEncounter, type EncounterDef, type EncounterState, type Spawn } from './encounter';
@@ -173,6 +173,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     .filter((p) => (kinds as ReadonlySet<string>).has(p.kind) && PROP_BODIES[p.kind] !== null)
     .map((p) => ({ at: p.at, radius: PROP_BODIES[p.kind]!.radius * p.scale, height: PROP_BODIES[p.kind]!.height * p.scale }));
   const cover = buildCover(arena?.cover ?? [], solids, onGround);
+  const coverGrid = gridOf(cover);
 
   const warnings: SeamWarning[] = [];
   const live = new Map<ActorId, Live>();
@@ -196,7 +197,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     const model = createPose(joints), lastModel = createPose(joints);
     forward(ch.rig, ch.rig.rest, model);
     forward(ch.rig, ch.rig.rest, lastModel);
-    const a: Live = { spec, ch, anim: createAnimator(ch), bridge: createClipBridge(ch, spec.kit), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw } };
+    const a: Live = { spec, ch, anim: createAnimator(ch), bridge: createClipBridge(ch, spec.kit), radius, boxes, model, lastModel, root: { pos: at, yaw }, lastRoot: { pos: at, yaw }, held: false };
     live.set(spec.id, a);
     return a;
   };
@@ -431,16 +432,27 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const bodies = new Map<ActorId, Body>();
       for (const [id] of prior.roster) {
         const b = prior.bodies.get(id)!, out = acts.get(id)!, dt = dtOf(id, 'body');
-        const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt]);
+        const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt], id === hero.id);
         const vel: Vec3 = [(c.pos[0] - b.pos[0]) / dt, (c.pos[1] - b.pos[1]) / dt, (c.pos[2] - b.pos[2]) / dt];
         const [facing, facingVel] = out.facing.goal === null ? spinDown(b.facing, b.facingVel, out.facing.halflife, dt) : springAngle(b.facing, b.facingVel, out.facing.goal, out.facing.halflife, dt);
-        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(cover, c.pos, vel) });
+        bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded, cover: holding(coverGrid, c.pos, vel) });
       }
       physics.settle();
 
-      // 7 pose.
+      const heroBodyAt = bodies.get(hero.id)!.pos;
+      // 7 pose. A demon far from him or out of view poses every second tick, by its id's parity, covering both ticks'
+      // time when it does; its body, hurtboxes and frame still follow its capsule every tick. The hero poses every tick.
       for (const [id] of prior.roster) {
-        const a = live.get(id)!, b = bodies.get(id)!, out = acts.get(id)!, intent = intents.get(id)!, dt = dtOf(id, 'body');
+        const a = live.get(id)!, b = bodies.get(id)!, out = acts.get(id)!, intent = intents.get(id)!;
+        const coarse = id !== hero.id && (Math.hypot(b.pos[0] - heroBodyAt[0], b.pos[2] - heroBodyAt[2]) > POSE.near || !inView(view, b.pos));
+        if (coarse && !a.held && (tick + id) % 2 === 1) {
+          a.lastRoot = a.root;
+          a.root = { pos: b.pos, yaw: b.facing };
+          a.held = true;
+          continue;
+        }
+        const dt = dtOf(id, 'body') * (a.held ? 2 : 1);
+        a.held = false;
         const loco = out.motion.body.kind === 'loco' ? out.motion.body : null;
         const drive: AnimDrive = {
           root: { pos: b.pos, vel: b.vel, push: [out.want[0], out.want[2]], facing: b.facing, facingVel: b.facingVel, grounded: b.grounded },
@@ -567,6 +579,17 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   return world;
 }
 
+/** Demons farther than `near` metres from the hero, or out of view, pose every second tick (DESIGN_COMBAT's budget lever). */
+const POSE = { near: 15, viewCos: Math.cos((58 * Math.PI) / 180) } as const;
+
+/** Whether a point is inside the view's cone, wide enough for the 60% game view's horizontal field. */
+function inView(v: CameraView, p: Vec3): boolean {
+  const fx = v.target[0] - v.eye[0], fy = v.target[1] - v.eye[1], fz = v.target[2] - v.eye[2];
+  const dx = p[0] - v.eye[0], dy = p[1] + 1 - v.eye[1], dz = p[2] - v.eye[2];
+  const n = Math.hypot(fx, fy, fz) * Math.hypot(dx, dy, dz);
+  return n === 0 || (fx * dx + fy * dy + fz * dz) / n > POSE.viewCos;
+}
+
 /** World seconds a dead hero lies before he comes back at the checkpoint. */
 const RESPAWN: Seconds = 2.5;
 /** A crouched capsule's height, as a share of the standing one, for sight. */
@@ -617,6 +640,8 @@ interface Live {
   lastModel: Pose;
   root: { readonly pos: Vec3; readonly yaw: Radians };
   lastRoot: { readonly pos: Vec3; readonly yaw: Radians };
+  /** Its pose was held last tick, so its next step covers two ticks of time. */
+  held: boolean;
 }
 
 type FrameBuffer = { -readonly [K in keyof WorldFrame]: WorldFrame[K] } & { props: Map<number, PropPose> };
@@ -645,12 +670,33 @@ function spinDown(a: Radians, v: number, halflife: Seconds, dt: Seconds): readon
   return springAngle(a, v, a + (v * halflife) / (2 * Math.LN2), halflife, dt);
 }
 
-function holding(cover: CoverMap, pos: Vec3, vel: Vec3): CoverId | null {
+/** The cover points by 1 m ground cell, built once: the map never changes, and a hold looks only round the actor. */
+type CoverGrid = ReadonlyMap<number, readonly CoverPoint[]>;
+const cell = (x: number, z: number) => Math.floor(x) * 4096 + Math.floor(z);
+
+function gridOf(cover: CoverMap): CoverGrid {
+  const grid = new Map<number, CoverPoint[]>();
+  for (const p of cover.points) {
+    const k = cell(p.at[0], p.at[2]);
+    const list = grid.get(k);
+    if (list) list.push(p);
+    else grid.set(k, [p]);
+  }
+  return grid;
+}
+
+/** The nearest cover point within HOLD.reach of a slow actor, from the 3x3 cells round it (HOLD.reach is under a cell). */
+function holding(grid: CoverGrid, pos: Vec3, vel: Vec3): CoverId | null {
   if (Math.hypot(vel[0], vel[2]) > HOLD.speed) return null;
   let best: CoverId | null = null, d: number = HOLD.reach;
-  for (const p of cover.points) {
-    const e = Math.hypot(p.at[0] - pos[0], p.at[2] - pos[2]);
-    if (e <= d) [best, d] = [p.id, e];
+  const cx = Math.floor(pos[0]), cz = Math.floor(pos[2]);
+  for (let i = -1; i <= 1; i += 1) {
+    for (let j = -1; j <= 1; j += 1) {
+      for (const p of grid.get((cx + i) * 4096 + cz + j) ?? []) {
+        const e = Math.hypot(p.at[0] - pos[0], p.at[2] - pos[2]);
+        if (e <= d) [best, d] = [p.id, e];
+      }
+    }
   }
   return best;
 }
