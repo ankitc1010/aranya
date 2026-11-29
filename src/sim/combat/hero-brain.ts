@@ -3,7 +3,7 @@ import { hasVerb } from '../input';
 import { CENTRED, MOVE, speedFor } from '../move';
 import type { ActorId, Brain, HeroBrainCtx, Intent } from './actor';
 import type { Hud } from './world';
-import { lookDelta } from './aim';
+import { lookDelta, SWITCH } from './aim';
 import { BOW } from './resolve';
 import { leapable } from './hero-leap';
 import type ram from '../../heroes/ram-combat';
@@ -51,8 +51,6 @@ const STAFF_REACH = 2.2;
 const HIP_CONE: Radians = 0.25;
 /** The crosshair is on a look point within this many metres of it, at its distance. */
 const PROP_REACH = 0.4;
-/** The next arrow moves to a nearer hostile only once it is this much nearer than the one it is on, so two demons side by side do not trade it every tick. */
-const SWITCH = 0.5;
 /** A stick within 60 degrees of the slide's way keeps it sliding. */
 const SLIDE_KEEP = Math.cos(Math.PI / 3);
 /** The pitch the aim starts at when Aim is pressed: level, whatever the follow camera's framing. */

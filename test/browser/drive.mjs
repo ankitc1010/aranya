@@ -275,7 +275,7 @@ async function drive(L, gpu) {
   const leap = async (label, { psi, at, across, mag = 0.8, still = null }) => {
     await runAlong(psi, (x) => across(x) > at - 1.5, mag, 6000);
     let near = await state();
-    while (across(near) <= at) near = await state();
+    for (const t = Date.now(); across(near) <= at && Date.now() - t < 4000; ) near = await state();
     await tap('jump');
     const go = await until((x) => x.action === 'leap' || x.action === 'jump', 400, 10);
     let apex = near, file = null, crossed = Infinity;
@@ -284,7 +284,8 @@ async function drive(L, gpu) {
       const x = await state();
       if (x.pos[1] > apex.pos[1]) apex = x;
       if (Math.abs(across(x)) < 0.3) crossed = Math.min(crossed, x.pos[1]);
-      if (still && !file && x.action === 'leap' && across(x) > -0.25) file = await frozenShot(still, across);
+      // Without --shots there is no still to take, and a freeze would hold the sim on every poll of the leap.
+      if (still && arg.shots && !file && x.action === 'leap' && across(x) > -0.25) file = await frozenShot(still, across);
       if ((x.action !== 'leap' && x.action !== 'jump') || Date.now() - t0 > 2500) break;
       await sleep(10);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aimTargets, lookDelta, PAD_RATE, SIGHT_RANGE, type AimView } from '../../src/sim/combat/aim';
+import { aimTargets, lookDelta, PAD_RATE, SIGHT_RANGE, SWITCH, type AimView } from '../../src/sim/combat/aim';
 import { DEFAULT_SETTINGS, type ControlSettings } from '../../src/sim/combat/controls';
 import type { PlacedHurtbox } from '../../src/sim/combat/resolve';
 import type { CombatSpace } from '../../src/sim/combat/space';
@@ -79,21 +79,23 @@ describe('aimTargets: the next arrow is for the nearest hostile Ram can see', ()
     expect(t!.off[0]).toBeCloseTo(Math.atan2(1, 8), 9);
   });
 
-  it('orders them by distance from Ram, nearest first, whatever the crosshair is on', () => {
-    const boxes = [box(1, 'torso', [0, 1.4, 12]), box(2, 'torso', [6, 1.4, 4]), box(3, 'torso', [-2, 1.4, 9])];
-    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([2, 3, 1]);
+  it('gives the nearest first, whatever the crosshair is on, and after it only those within SWITCH of it', () => {
+    const boxes = [box(1, 'torso', [0, 1.4, 6.3]), box(2, 'torso', [6, 1.4, 0]), box(3, 'torso', [-2, 1.4, 9])];
+    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([2, 1]);
+    expect(SWITCH).toBe(0.5);
   });
 
   it('skips a demon behind a wall, even the nearest, and takes the next one he can see', () => {
     const boxes = [box(1, 'torso', [0, 1.4, 8]), box(2, 'torso', [4, 1.4, 10]), box(3, 'torso', [0, 1.4, 4])];
-    expect(aimTargets(view, feet, boxes, wall).map((t) => t.id)).toEqual([3, 2]);
+    expect(aimTargets(view, feet, boxes, wall).map((t) => t.id)).toEqual([3]);
     expect(aimTargets(view, feet, boxes.filter((b) => b.actor !== 3), wall).map((t) => t.id)).toEqual([2]);
   });
 
   it('sees all round him, a demon behind the camera too, out to SIGHT_RANGE', () => {
     const at = (a: number, d: number): Vec3 => [Math.sin(a) * d, 1.4, Math.cos(a) * d];
-    const boxes = [box(1, 'torso', at(0.2, 6)), box(2, 'torso', at(2, 4)), box(3, 'torso', at(Math.PI, 3)), box(4, 'torso', at(0, SIGHT_RANGE + 1))];
-    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([3, 2, 1]);
+    const boxes = [box(1, 'torso', at(0.2, 5)), box(2, 'torso', at(2, 5.2)), box(3, 'torso', at(Math.PI, 5.1)), box(4, 'torso', at(0, SIGHT_RANGE + 1))];
+    expect(aimTargets(view, feet, boxes, clear).map((t) => t.id)).toEqual([1, 3, 2]);
+    expect(aimTargets(view, feet, [box(4, 'torso', at(0, SIGHT_RANGE + 1))], clear)).toEqual([]);
   });
 
   it('breaks a tie of distance by the lower id, and uses the largest torso; without a head the chest stands in', () => {
