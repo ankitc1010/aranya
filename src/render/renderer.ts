@@ -32,7 +32,7 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
  */
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
-  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[]): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], shadowAt?: readonly [number, number, number]): void;
   /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, MAX_DPR), times the dynamic scale. */
   resize(width: number, height: number): void;
   /** Off (the default) draws every frame at the full pixel ratio; on lets late frames lower it (resolution.ts). */
@@ -266,7 +266,7 @@ export async function createRenderer(
 
   const r: Renderer = {
     scene,
-    draw(frames, alpha, cues) {
+    draw(frames, alpha, cues, shadowAt) {
       const now = performance.now();
       if (dynamic && lastDraw >= 0) {
         const next = control.frame(now - lastDraw);
@@ -351,6 +351,8 @@ export async function createRenderer(
         flash.matrixWorld.copy(flash.matrix);
       }
 
+      // A cutscene centres the sun's shadow box on what its camera looks at, where the hero may not be (S2's story).
+      if (shadowAt) [hp[0], hp[1], hp[2]] = shadowAt;
       const boxMoved = Math.hypot(hp[0] - box[0], hp[1] + 0.9 - box[1], hp[2] - box[2]) > SHADOW.recentre;
       if (boxMoved) {
         box[0] = hp[0];

@@ -97,6 +97,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   const clipTables = new Map<string, ClipTable>();
 
   let current: Runner | null = null;
+  let titleCards = 0;
   let lastInput: InputFrame | null = null;
   let renderer: Renderer | null = null;
   let castView: StoryCastView | null = null;
@@ -203,6 +204,8 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   async function runChapter(entry: FlowEntry, lead: HeroId, beat: number): Promise<void> {
     const chapter = entry.stage as Chapter;
     const spec = chapter.spec;
+    ui.fade(1, 0.25);
+    const card = ++titleCards;
     ui.loading(spec.title);
     app.classList.add('story-screen');
     const both = spec.brothers === true;
@@ -245,13 +248,13 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         castView = await createStoryCastView(next.scene, light, castFiles, names);
         air = createStoryAir(next.scene, light);
       },
-      draw(frames, alpha, cues, poses, fx, marker) {
+      draw(frames, alpha, cues, poses, fx, marker, shadowAt) {
         if (!renderer || !castView) return;
         const now = performance.now() / 1000;
         for (const b of fx) castView.fx(b, now);
         castView.draw(poses, now, marker);
         air?.update(frames.cur.camera.eye, now);
-        renderer.draw(frames, alpha, cues);
+        renderer.draw(frames, alpha, cues, shadowAt ?? undefined);
         d.view.hud(frames.cur.hud, frames.cur.focus.mode);
       },
       head: (name) => castView?.head(name) ?? null,
@@ -283,7 +286,10 @@ export async function bootStory(d: StoryBoot): Promise<void> {
           }
           if (s.state !== 'loading' && !shown) {
             shown = true;
-            ui.loading(null);
+            // The title holds over the chapter's first frames, then goes.
+            setTimeout(() => {
+              if (card === titleCards) ui.loading(null);
+            }, 1800);
             app.classList.remove('story-screen');
           }
           if (s.state === 'done') resolve();

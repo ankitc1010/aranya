@@ -16,7 +16,8 @@ import type {
 } from './api';
 import { createActor, finish, poseOf, startAct, startFly, startMove, stepActor, taskDone, yawTo, RUN, WALK, type ClipTable, type StoryActor } from './actors';
 import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, ease, type Director, type View } from './director';
-import { storyKit, NAMES } from './kit';
+import { storyKit, NAMES, lineSeconds } from './kit';
+import { ADJUSTS, adjust, blocked, clear, inside, NO_ADJUST, occludersOf, segmentHits, standClear, unblock, type Adjust, type Occluder } from './occlusion';
 import { createScheduler, type Script, type Step } from './script';
 import type { StoryAudio, StoryUi } from './ui';
 import type { CastPose, FxBurst } from '../render/story-cast';
@@ -34,7 +35,7 @@ export interface Stagehand {
   buildGame(stage: StageDef): Promise<Game>;
   /** (Re)builds the renderer and the cast view for this world and light; resolves when it can draw. */
   buildView(stage: StageDef, game: Game, light: LightKey, cast: readonly { readonly name: string; readonly base: string }[]): Promise<void>;
-  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null, shadowAt: Vec3 | null): void;
   /** The head of a drawn story actor, for close-ups; null when it is not drawn. */
   head(name: string): Vec3 | null;
   clips(base: string): ClipTable;
@@ -158,7 +159,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         return Math.hypot(p[0] - a.pos[0], p[2] - a.pos[2]) <= within;
       },
       place(at, face) {
-        const p = where(at);
+        const p = Array.isArray(at) && at.length === 3 ? where(at) : standable(where(at));
         a.pos = p;
         a.task = null;
         a.airborne = false;
@@ -192,9 +193,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   }
   const lookTargets = new Map<StoryActor, Place | null>();
 
+  /** A place a figure is sent to, moved out of any trunk, hut or boulder it falls in. */
+  const standable = (p: Vec3): Vec3 => {
+    const [x, z] = standClear(occ, p[0], p[2]);
+    return x === p[0] && z === p[2] ? p : [x, ground(x, z), z];
+  };
+
   function moveStep(a: StoryActor, points: readonly Place[], o: MoveOpts<string> | undefined, run: boolean): Step<void> {
     const go = run || o?.run === true;
-    startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
+    startMove(a, points.map((p) => standable(where(p))), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
     const task = a.task;
     return started(() => a.task !== task || taskDone(a));
   }
@@ -341,10 +348,45 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     if (!c) return { eye: [0, 2, -5], at: [0, 1, 0], fov: DEFAULT_FOV };
     return { eye: c.eye, at: c.target, fov: (c.fovY * 180) / Math.PI };
   }
-  const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease) => {
+  /**
+   * Every shot, the beat's own and the director's, is taken through here: before it is taken, the eye is tested
+   * against the world's trunks, crowns, huts and blocks, and a shot that would put scenery in front of its subjects
+   * (or the camera inside a prop) is swung round, raised or brought in until they are in plain sight. A moving shot is
+   * tested again twice a second.
+   */
+  let occ: Occluder[] = [];
+  let current: { framer: (t: number) => View; subjects: () => readonly Vec3[]; adj: Adjust; t: number; checked: number } | null = null;
+  function solve(v: View, subjects: readonly Vec3[]): Adjust {
+    return unblock(occ, v, subjects, ground);
+  }
+  function take(framer: (t: number) => View, seconds: number, e: import('./api').Ease | undefined, subjects?: () => readonly Vec3[]): void {
+    if (!director) return;
+    const subj = subjects ?? (() => [framer(0).at]);
+    const shot = { framer, subjects: subj, adj: NO_ADJUST, t: 0, checked: 0 };
+    shot.adj = solve(framer(seconds), subj());
+    current = shot;
+    director.order((t) => {
+      shot.t = t;
+      return adjust(framer(t), shot.adj);
+    }, seconds, e);
+  }
+  /** Twice a second the shot in use is tested again, for a subject who walked behind a tree. */
+  function recheck(): void {
+    const c = current;
+    if (!c || !director || c.t - c.checked < 0.5) return;
+    c.checked = c.t;
+    const v = adjust(c.framer(c.t), c.adj);
+    if (!clear(occ, v.eye, c.subjects())) c.adj = solve(c.framer(c.t), c.subjects());
+  }
+  const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease, subjects?: () => readonly Vec3[]) => {
     if (!director) return;
     directed = true;
-    director.order(framer, seconds ?? 0, e);
+    take(framer, seconds ?? 0, e, subjects);
+  };
+  const chestOf = (h: Vec3): Vec3 => [h[0], h[1] - 0.45, h[2]];
+  const seen = (p: Place): (() => readonly Vec3[]) => () => {
+    const h = headOrPoint(p);
+    return typeof p === 'object' && !Array.isArray(p) ? [h, chestOf(h)] : [h];
   };
   /** True once the beat has ordered a shot since the last line began: coverage then leaves the camera alone. */
   let directed = false;
@@ -359,15 +401,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     const c: Vec3 = near.reduce<Vec3>((m, a) => [m[0] + a.pos[0] / near.length, m[1] + a.pos[1] / near.length, m[2] + a.pos[2] / near.length], [0, 0, 0]);
     const spread = Math.max(2, ...near.map((a) => Math.hypot(a.pos[0] - c[0], a.pos[2] - c[2])));
     const heading = lead.yaw + 0.5;
-    director.order((t) => {
+    take((t) => {
       const v = wide(c, (heading * 180) / Math.PI, spread * 1.6 + 6 - 1.2 * ease('inOut', t / 7), spread * 0.45 + 2.6);
       return { ...v, fov: DEFAULT_FOV };
-    }, 0);
+    }, 0, undefined, () => near.map((a) => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.5, a.pos[2]]));
   }
   const actorOf = (a: AnyActor) => handleOf.get(a)!;
   const camera: CameraKit<string> = {
-    cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0),
-    dolly: (s, seconds, o) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), seconds, o?.ease),
+    cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0, undefined, seen(s.at)),
+    dolly: (s, seconds, o) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), seconds, o?.ease, seen(s.at)),
     pan(from, to, seconds, o) {
       const dir = heading();
       const z = o?.zoom;
@@ -388,21 +430,21 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       }, 0);
     },
     closeUp(who, o) {
-      order(() => ({ ...closeUp(actorOf(who).head(), actorOf(who).yaw(), o?.side ?? 35, o?.distance ?? 1.35), fov: o?.fov ?? 34 }), o?.seconds, o?.ease);
+      order(() => ({ ...closeUp(actorOf(who).head(), actorOf(who).yaw(), o?.side ?? 35, o?.distance ?? 1.35), fov: o?.fov ?? 34 }), o?.seconds, o?.ease, () => [actorOf(who).head()]);
     },
     twoShot(a, b, o) {
       const fov = o?.fov ?? DEFAULT_FOV;
-      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease);
+      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease, () => [actorOf(a).head(), actorOf(b).head(), chestOf(actorOf(a).head()), chestOf(actorOf(b).head())]);
     },
     overShoulder(over, at, o) {
-      order(() => ({ ...overShoulder(actorOf(over).head(), headOrPoint(at), o?.side ?? 1), fov: o?.fov ?? 38 }), o?.seconds, o?.ease);
+      order(() => ({ ...overShoulder(actorOf(over).head(), headOrPoint(at), o?.side ?? 1), fov: o?.fov ?? 38 }), o?.seconds, o?.ease, () => [headOrPoint(at)]);
     },
     wide(at, o) {
       order(() => ({ ...wide(where(at), o?.heading ?? 0, o?.distance ?? 16, o?.height ?? 7), fov: o?.fov ?? 45 }), o?.seconds, o?.ease);
     },
     track(who, o) {
       const off = o?.offset ?? [1.2, 1.7, 3.2];
-      order(() => ({ ...track(actorOf(who).pos(), actorOf(who).yaw(), actorOf(who).head(), off), fov: o?.fov ?? DEFAULT_FOV }), o?.seconds, o?.ease);
+      order(() => ({ ...track(actorOf(who).pos(), actorOf(who).yaw(), actorOf(who).head(), off), fov: o?.fov ?? DEFAULT_FOV }), o?.seconds, o?.ease, () => [actorOf(who).head(), chestOf(actorOf(who).head())]);
     },
     shake(amount, seconds) {
       shakes.push({ kind: 'shake', amp: amount, ms: seconds * 1000 });
@@ -473,6 +515,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     for (const p of puppets.values()) p.visible = false;
     lastView = null;
     director = null;
+    current = null;
   }
 
   function scene<T>(body: () => Script<T>): Step<T> {
@@ -623,9 +666,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       const f = [Math.sin(speaker.yaw), Math.cos(speaker.yaw)] as const;
       const probe = twoShot(head(speaker), head(listener), 1, undefined, 0.25, DEFAULT_FOV).eye;
       const side: 1 | -1 = (probe[0] - speaker.pos[0]) * f[0] + (probe[2] - speaker.pos[2]) * f[1] >= 0 ? 1 : -1;
-      director.order(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0);
+      take(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0, undefined, () => [head(speaker), head(listener)]);
     } else if (listener && faces && i % 2 === 1) {
-      director.order(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0);
+      take(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0, undefined, () => [head(speaker)]);
     } else {
       const side = (): number => {
         if (!listener) return i % 4 === 0 ? 28 : -28;
@@ -633,22 +676,38 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         return Math.max(-45, Math.min(45, (off * 180) / Math.PI));
       };
       const s0 = side();
-      director.order((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0);
+      take((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0, undefined, () => [head(speaker)]);
     }
     lastSpeaker = speaker;
+  }
+
+  /** Inside a long line the director cuts away to the listener taking it in, then back to the speaker. */
+  function reaction(speaker: StoryActor, listener: StoryActor, seconds: number): Step<void> {
+    return sched.track('reaction', function* () {
+      yield* kit.wait(seconds * 0.5);
+      const head = (a: StoryActor): Vec3 => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.6, a.pos[2]];
+      const side = Math.max(-40, Math.min(40, (wrapAngle(yawTo(listener.pos, speaker.pos) - listener.yaw) * 180) / Math.PI));
+      take(() => ({ ...closeUp(head(listener), listener.yaw, side, 1.5), fov: 32 }), 0, undefined, () => [head(listener)]);
+      yield* kit.wait(1.5);
+      cover(speaker);
+      yield* kit.until(() => false);
+    });
   }
 
   const say: PlayCtx<string, CastSpec>['say'] = (who, text, o) =>
     sched.track(`say('${who}', ...)`, function* () {
       const [speaker = '', mood = 'calm'] = who.split('.');
       const actor = speakerActor(speaker);
-      if (inScene && actor && !directed && coverage) cover(actor);
+      const covered = inScene && actor !== null && !directed && coverage;
+      if (covered) cover(actor);
       directed = false;
       talking = { actor, face: MOOD_FACE[mood] ?? 'neutral' };
       // A frightened Sita shrinks back as she speaks, when she is standing free.
       if (inScene && actor && mood === 'fear' && actor.clips.has('afraid') && (actor.task === null || actor.task.done) && actor.clip === 'idle') startAct(actor, 'afraid', { hold: false, loop: false, speed: 1, blend: 0.25 });
       try {
-        yield* kit.say(who, text, o);
+        const listener = covered && actor ? listenerOf(actor) : null;
+        if (listener && actor && lineSeconds(text) > 4.5) yield* kit.race({ line: kit.say(who, text, o), react: reaction(actor, listener, lineSeconds(text)) });
+        else yield* kit.say(who, text, o);
       } finally {
         talking = null;
       }
@@ -681,11 +740,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       if (!a.visible) continue;
       const target = lookTargets.get(a);
       if (target !== undefined) a.look = target === null ? null : headOrPoint(target);
-      else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
+      else if (inScene && speaking && a === speaking) {
+        const l = listenerOf(speaking);
+        a.look = l ? hand.head(l.name) ?? [l.pos[0], l.pos[1] + 1.6, l.pos[2]] : null;
+      } else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
       else if (inScene) a.look = null;
       fidget(a);
       const next = blinkAt.get(a) ?? clock + 1 + Math.random() * 3;
       blinkAt.set(a, next);
+      a.talking = a === speaking;
       const face = a === speaking ? talking!.face : 'neutral';
       a.face = clock >= next && clock < next + 0.13 ? 'blink' : face;
       if (clock >= next + 0.13) blinkAt.set(a, clock + 2.2 + Math.random() * 2.8);
@@ -821,6 +884,8 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     lastView = null;
     const stage = stageFor(index);
     game = await hand.buildGame(stage);
+    // `?noocclusion` takes shots as written, for a before-and-after of the director's occlusion test.
+    occ = new URLSearchParams(globalThis.location?.search ?? '').has('noocclusion') ? [] : occludersOf(game.world.placements, spec.world.arena?.blocks ?? [], ground);
     if (stopped) return;
     if (viewToo) await hand.buildView(stage, game, light, castNames);
     if (stopped) return;
@@ -928,6 +993,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       else s.light(cmd);
     },
     debug: () => ({
+      shot: current && lastView ? {
+        adj: current.adj, subjects: current.subjects().map((v) => v.map((x) => +x.toFixed(2))), blocked: blocked(occ, lastView.eye, current.subjects()), inside: inside(occ, lastView.eye), occluders: occ.length,
+        clearAlternatives: ADJUSTS.filter((a) => blocked(occ, adjust(current!.framer(current!.t), a).eye, current!.subjects()) === 0 && !inside(occ, adjust(current!.framer(current!.t), a).eye)).length,
+        hits: (() => {
+          const out: string[] = [];
+          for (const p of current.subjects()) for (const o of occ) if (segmentHits(o, lastView!.eye, p)) out.push(JSON.stringify(o).slice(0, 90));
+          return out.slice(0, 4);
+        })(),
+      } : null,
       beat: beats[beatIndex]?.name,
       state,
       inScene,
@@ -961,9 +1035,14 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       act();
       for (const a of actors.values()) {
         stepActor(a, dt, ground);
-        if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
+        if (a.airborne || a.task?.kind === 'fly') continue;
+        const [x, z] = a.visible && a.task?.kind === 'move' && !a.task.done ? standClear(occ, a.pos[0], a.pos[2], 0.3) : [a.pos[0], a.pos[2]];
+        a.pos = [x, ground(x, z), z];
       }
-      if (director) lastView = director.step(DT);
+      if (director) {
+        recheck();
+        lastView = director.step(DT);
+      }
       try {
         sched.step();
         if (establishPending) {
@@ -987,7 +1066,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const strip = (fr: WorldFrame): WorldFrame => ({ ...fr, camera: cam, actors: hide.size ? fr.actors.filter((a) => !(a.faction === 'ayodhya' && hide.has(a.file))) : fr.actors });
         frames = { prev: strip(g.frames.prev), cur: strip(g.frames.cur) };
       }
-      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker());
+      // In a scene the shadows follow the shot, not the hidden hero; the ground under the look point, less a little.
+      const look = inScene && view ? ([view.at[0], ground(view.at[0], view.at[2]), view.at[2]] as Vec3) : null;
+      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker(), look);
     },
     stop() {
       stopped = true;

@@ -33,6 +33,7 @@ export interface StoryActor {
   /** The head's target, resolved each tick by the runtime. */
   look: Vec3 | null;
   face: string;
+  talking: boolean;
   clip: string;
   time: number;
   speed: number;
@@ -61,7 +62,7 @@ export function createActor(o: { readonly name: string; readonly base: string; r
   const loco = locomotion(o.clips);
   return {
     name: o.name, base: o.base, clips: o.clips, pos: o.at, yaw: o.yaw, goalYaw: o.yaw, scale: o.scale ?? 1, visible: o.visible ?? true,
-    look: null, face: 'neutral', clip: loco.idle, time: Math.random() * 2, speed: 1, from: null, blend: 0.2, task: null, airborne: false,
+    look: null, face: 'neutral', talking: false, clip: loco.idle, time: Math.random() * 2, speed: 1, from: null, blend: 0.2, task: null, airborne: false,
   };
 }
 
@@ -205,7 +206,7 @@ export function finish(a: StoryActor, ground: (x: number, z: number) => number):
 }
 
 export function poseOf(a: StoryActor): CastPose {
-  return { name: a.name, base: a.base, visible: a.visible, pos: a.pos, yaw: a.yaw, scale: a.scale, clip: a.clip, time: a.time, from: a.from ? { ...a.from } : null, look: a.look, face: a.face };
+  return { name: a.name, base: a.base, visible: a.visible, pos: a.pos, yaw: a.yaw, scale: a.scale, clip: a.clip, time: a.time, from: a.from ? { ...a.from } : null, look: a.look, face: a.face, talking: a.talking };
 }
 
 /** Reads a sidecar's clip table: the one part of the wire shape a story actor needs. */
