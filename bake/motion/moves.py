@@ -149,30 +149,45 @@ def tokens_for(seconds):
     n = int(round((seconds * mb.FPS + 2 * mb.BOUNDARY) / mb.PER_TOKEN)); return range(max(6, min(16, n)), max(6, min(16, n)) + 1)
 
 
-def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', smooth=.15, **kw):
-    """A one-shot clip.  lead: (film pose function of seconds, seconds) played first as authored on the film's rig (its last four
-    30 Hz frames are MotionBricks' context), or (pose function, 0) for a context only.  steps: MotionBricks generations, each
-    (film Pose target, (x, z) metres from where the clip starts in its own frame, seconds or None to let the model choose).
-    The clip travels along its root path; the bake gets it as a speed curve along one direction (Motion.dir)."""
-    at, lead_s = lead; f = face
-    lead_n = int(round(lead_s * mb.FPS))
-    Rs, Hs = [], []
+def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', smooth=.15, lift=False, plant=True, travel=0., trim=0., events=None, **kw):
+    """A one-shot clip.  lead: (film pose function of seconds, seconds[, speed m/s of seconds]) played first as authored on the
+    film's rig, travelling at that speed (its last four 30 Hz frames are MotionBricks' context), or (pose function, 0) for a context
+    only.  steps: MotionBricks generations, each (film Pose target, (x, z) metres beyond where the lead ends, in the clip's own
+    frame, seconds or None to let the model choose).
+    The clip travels along its root path; the bake gets it as a speed curve along one direction (Motion.dir).  lift: the hips'
+    rise above the first frame is taken out of the body and written as the sidecar's rootRiseCurve (metres per 60 Hz frame), for a
+    move whose capsule carries the height (a jump, a vault): the body then tucks and reaches about a hip that stays level.
+    travel: degrees from the facing that the lead travels in.  trim: seconds of the lead dropped from the clip (a run or a sprint
+    that only gives the model its context).  events: name -> seconds, or 'lead' or ('step', k) for the end of the lead or of step
+    k; times count from the trimmed start."""
+    at, lead_s, *lv = lead; lv = lv[0] if lv else (lambda s: 0.); f = face
+    lead_n = int(round(lead_s * mb.FPS)); u0 = np.array([math.sin(math.radians(f + travel)), 0., math.cos(math.radians(f + travel))])
+    Rs, Hs, z = [], [], 0.
     for i in range(-3, lead_n + 1):
-        p = RT.soma_of(body, at(i * DT)); Rs.append(p.R); Hs.append(p.hips)
+        if i > -3: z += lv(i * DT) * DT / body.leg                       # the lead travels at its own speed (film m/s, so in SOMA metres)
+        p = RT.soma_of(body, at(i * DT), (u0[0] * z, u0[2] * z, f)); Rs.append(p.R); Hs.append(p.hips)
     ctx = [mb.Pose(Rs[-4 + i], Hs[-4 + i]) for i in range(4)]
-    R, H = Rs[3:], Hs[3:]
-    for pose, (x, z), secs in steps:
-        tg = RT.soma_of(body, pose, (x, z, f)); c = generate(ctx, [mb.Slot(pose=tg)], tokens_for(secs) if secs else range(6, 17))
-        R += list(c.R[1:]); H += list(c.hips[1:]); ctx = [mb.Pose(R[-4 + i], H[-4 + i]) for i in range(4)]
-    R, H = np.array(R), np.array(H)
+    R, H = Rs[3:], Hs[3:]; base = np.array([u0[0] * z, u0[2] * z]); ends = [len(R) - 1]
+    for pose, (x, z2), secs in steps:
+        tg = RT.soma_of(body, pose, (base[0] + x, base[1] + z2, f)); c = generate(ctx, [mb.Slot(pose=tg)], tokens_for(secs) if secs else range(6, 17))
+        R += list(c.R[1:]); H += list(c.hips[1:]); ctx = [mb.Pose(R[-4 + i], H[-4 + i]) for i in range(4)]; ends.append(len(R) - 1)
+    k0 = int(round(trim * mb.FPS)); R, H = np.array(R)[k0:], np.array(H)[k0:]; rise = np.zeros(len(H))
+    if lift:
+        y = H[:, 1] - H[0, 1]; w = max(1, round(.1 / DT)); yp = np.pad(y, w, mode='edge'); rise = np.maximum(0., np.array([yp[i:i + 2 * w + 1].mean() for i in range(len(y))]))
+        H = H - rise[:, None] * [0, 1, 0]
     d = H[-1, [0, 2]] - H[0, [0, 2]]; ang = math.degrees(math.atan2(d[0], d[1])) if np.hypot(*d) > .05 else 0.
     u = np.array([math.sin(math.radians(ang)), math.cos(math.radians(ang))])
     s = (H[:, [0, 2]] - H[0, [0, 2]]) @ u; w = max(1, round(smooth / DT)); sp = np.pad(s, w, mode='edge')
     s = np.array([sp[i:i + 2 * w + 1].mean() for i in range(len(s))]); s = np.maximum.accumulate(s - s[0])   # travel never runs backward
     roots = [(H[0, 0] + u[0] * si, H[0, 2] + u[1] * si, f) for si in s]
     poses = film_frames(body, R, H, roots, hands)
-    poses = [at(i * DT) for i in range(lead_n)] + poses[lead_n:]               # the authored lead stays the film's own pose
+    poses = [at(i * DT) for i in range(k0, lead_n)] + poses[max(0, lead_n - k0):]     # the authored lead stays the film's own pose
     v = np.gradient(s) / DT * body.leg; n = len(poses)
-    m = Motion(name, interp(poses, False), (n - 1) * DT, plant=True, source='motionbricks', dir=round(ang - f, 3),
+    mark = lambda e: (ends[0] if e == 'lead' else ends[e[1] + 1]) - k0 if not isinstance(e, (int, float)) else e * mb.FPS - k0
+    ev = {k: round(max(0., min(n - 1, mark(e))) * DT, 4) for k, e in (events or {}).items()}
+    m = Motion(name, interp(poses, False), (n - 1) * DT, plant=plant, source='motionbricks', dir=round(ang - f, 3), events=ev,
                speed=lambda t: float(np.interp(t * (n - 1), np.arange(n), v)), note=note, **kw)
+    if lift:
+        T = (n - 1) * DT; t60 = np.arange(int(round(T * 60)) + 1) / 60.
+        m.link = {**m.link, 'rootRiseCurve': [round(float(x), 4) for x in np.interp(t60, np.arange(n) * DT, rise * body.leg)]}
     m.speed_of = None; return m

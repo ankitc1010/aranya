@@ -137,3 +137,15 @@ def film_of(body, P, D, root=(0., 0., 0.), hands=('grip', 'relax'), shrug=(0., 0
         f = J[10 + 4 * (s == 'R')] + (body.to_fig(an) - body.to_fig(hp))          # the ankle from the film's own hip: its pelvis is narrower than SOMA's
         k.update({l + 'f': tuple(f), l + 'kn': tuple(pr.T @ nz(pole)), l + 'ft': (fy, fp)})
     return Pose(**k)
+
+
+def turned(p, R, pivot):
+    """the same body turned rigidly by R (figure frame) about pivot (figure units): what a tumble or a roll does to a held pose"""
+    T = lambda x: tuple(pivot + R @ (np.asarray(x, float) - pivot)); D = lambda v: None if v is None else tuple(R @ np.asarray(v, float))
+    k = dict(pel=T(p.pel), pelr=euler(R @ eul(*p.pelr)), lel=D(p.lel), rel=D(p.rel), lfing=D(p.lfing), rfing=D(p.rfing), lpalm=D(p.lpalm), rpalm=D(p.rpalm))
+    for s in 'lr':
+        if getattr(p, s + 'h') is not None: k[s + 'h'] = T(getattr(p, s + 'h'))
+        k[s + 'f'] = T(getattr(p, s + 'f')); fy, fp = getattr(p, s + 'ft'); F = R @ eul(fy, 0, 0) @ eul(0, fp, 0)
+        lat = F @ [1., 0, 0]; y = math.degrees(math.atan2(-lat[2], lat[0])); v = eul(-y, 0, 0) @ F @ [0, 0, 1.]
+        k[s + 'ft'] = (y, math.degrees(math.atan2(-v[1], v[2])))
+    return p.set(**k)
