@@ -16,7 +16,7 @@ import type {
 } from './api';
 import { createActor, finish, poseOf, startAct, startFly, startMove, stepActor, taskDone, yawTo, RUN, WALK, type ClipTable, type StoryActor } from './actors';
 import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, ease, type Director, type View } from './director';
-import { storyKit, NAMES } from './kit';
+import { storyKit, NAMES, lineSeconds } from './kit';
 import { createScheduler, type Script, type Step } from './script';
 import type { StoryAudio, StoryUi } from './ui';
 import type { CastPose, FxBurst } from '../render/story-cast';
@@ -34,7 +34,7 @@ export interface Stagehand {
   buildGame(stage: StageDef): Promise<Game>;
   /** (Re)builds the renderer and the cast view for this world and light; resolves when it can draw. */
   buildView(stage: StageDef, game: Game, light: LightKey, cast: readonly { readonly name: string; readonly base: string }[]): Promise<void>;
-  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null, shadowAt: Vec3 | null): void;
   /** The head of a drawn story actor, for close-ups; null when it is not drawn. */
   head(name: string): Vec3 | null;
   clips(base: string): ClipTable;
@@ -638,17 +638,33 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     lastSpeaker = speaker;
   }
 
+  /** Inside a long line the director cuts away to the listener taking it in, then back to the speaker. */
+  function reaction(speaker: StoryActor, listener: StoryActor, seconds: number): Step<void> {
+    return sched.track('reaction', function* () {
+      yield* kit.wait(seconds * 0.5);
+      const head = (a: StoryActor): Vec3 => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.6, a.pos[2]];
+      const side = Math.max(-40, Math.min(40, (wrapAngle(yawTo(listener.pos, speaker.pos) - listener.yaw) * 180) / Math.PI));
+      director?.order(() => ({ ...closeUp(head(listener), listener.yaw, side, 1.5), fov: 32 }), 0);
+      yield* kit.wait(1.5);
+      cover(speaker);
+      yield* kit.until(() => false);
+    });
+  }
+
   const say: PlayCtx<string, CastSpec>['say'] = (who, text, o) =>
     sched.track(`say('${who}', ...)`, function* () {
       const [speaker = '', mood = 'calm'] = who.split('.');
       const actor = speakerActor(speaker);
-      if (inScene && actor && !directed && coverage) cover(actor);
+      const covered = inScene && actor !== null && !directed && coverage;
+      if (covered) cover(actor);
       directed = false;
       talking = { actor, face: MOOD_FACE[mood] ?? 'neutral' };
       // A frightened Sita shrinks back as she speaks, when she is standing free.
       if (inScene && actor && mood === 'fear' && actor.clips.has('afraid') && (actor.task === null || actor.task.done) && actor.clip === 'idle') startAct(actor, 'afraid', { hold: false, loop: false, speed: 1, blend: 0.25 });
       try {
-        yield* kit.say(who, text, o);
+        const listener = covered && actor ? listenerOf(actor) : null;
+        if (listener && actor && lineSeconds(text) > 4.5) yield* kit.race({ line: kit.say(who, text, o), react: reaction(actor, listener, lineSeconds(text)) });
+        else yield* kit.say(who, text, o);
       } finally {
         talking = null;
       }
@@ -681,11 +697,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       if (!a.visible) continue;
       const target = lookTargets.get(a);
       if (target !== undefined) a.look = target === null ? null : headOrPoint(target);
-      else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
+      else if (inScene && speaking && a === speaking) {
+        const l = listenerOf(speaking);
+        a.look = l ? hand.head(l.name) ?? [l.pos[0], l.pos[1] + 1.6, l.pos[2]] : null;
+      } else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
       else if (inScene) a.look = null;
       fidget(a);
       const next = blinkAt.get(a) ?? clock + 1 + Math.random() * 3;
       blinkAt.set(a, next);
+      a.talking = a === speaking;
       const face = a === speaking ? talking!.face : 'neutral';
       a.face = clock >= next && clock < next + 0.13 ? 'blink' : face;
       if (clock >= next + 0.13) blinkAt.set(a, clock + 2.2 + Math.random() * 2.8);
@@ -987,7 +1007,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const strip = (fr: WorldFrame): WorldFrame => ({ ...fr, camera: cam, actors: hide.size ? fr.actors.filter((a) => !(a.faction === 'ayodhya' && hide.has(a.file))) : fr.actors });
         frames = { prev: strip(g.frames.prev), cur: strip(g.frames.cur) };
       }
-      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker());
+      // In a scene the shadows follow the shot, not the hidden hero; the ground under the look point, less a little.
+      const look = inScene && view ? ([view.at[0], ground(view.at[0], view.at[2]), view.at[2]] as Vec3) : null;
+      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker(), look);
     },
     stop() {
       stopped = true;

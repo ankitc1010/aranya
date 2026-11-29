@@ -32,6 +32,8 @@ export interface CastPose {
   /** World point the head turns toward, or null. */
   readonly look: Vec3 | null;
   readonly face: string;
+  /** Speaking now: the head moves with the words. */
+  readonly talking: boolean;
 }
 
 export interface CastModelFiles {
@@ -94,6 +96,8 @@ interface Built {
   readonly actions: Map<string, THREE.AnimationAction>;
   readonly head: THREE.Bone | null;
   readonly neck: THREE.Bone | null;
+  /** The head's and neck's rest rotations: a clip that leaves them alone must not inherit last frame's turn. */
+  readonly rest: readonly [THREE.Quaternion | null, THREE.Quaternion | null];
   readonly floor: number;
   readonly textures: THREE.Texture[];
   readonly faceRect: { value: THREE.Vector4 } | null;
@@ -162,7 +166,8 @@ async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
     const found = gltf.scene.getObjectByName(name);
     return found && (found as THREE.Bone).isBone ? (found as THREE.Bone) : null;
   };
-  return { root, mixer, actions, head: bone('head'), neck: bone('neck'), floor: car.floorM ?? 0, textures, faceRect, look, turn: 0 };
+  const head = bone('head'), neck = bone('neck');
+  return { root, mixer, actions, head, neck, rest: [head?.quaternion.clone() ?? null, neck?.quaternion.clone() ?? null], floor: car.floorM ?? 0, textures, faceRect, look, turn: 0 };
 }
 
 const _q = new THREE.Quaternion();
@@ -308,6 +313,8 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
           from.setEffectiveWeight(p.from!.weight);
           from.time = Math.min(p.from!.time, from.getClip().duration);
         }
+        if (b.head && b.rest[0]) b.head.quaternion.copy(b.rest[0]);
+        if (b.neck && b.rest[1]) b.neck.quaternion.copy(b.rest[1]);
         b.mixer.update(0);
         b.root.updateMatrixWorld(true);
         const want = p.look ? headTurn(b, p.look) : 0;
@@ -323,6 +330,20 @@ export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey
             bone.quaternion.copy(_p.multiply(_q));
             bone.updateMatrixWorld(true);
           }
+        }
+        if (p.talking && b.head && b.head.parent) {
+          // A speaker's head moves with the words: small nods and a turn, never twice the same.
+          const nod = Math.sin(now * 6.1) * 0.035 + Math.sin(now * 2.3 + 1.7) * 0.025;
+          const tilt = Math.sin(now * 1.7) * 0.03;
+          b.head.getWorldQuaternion(_q);
+          _w.set(1, 0, 0).applyAxisAngle(UP, b.root.rotation.y + b.turn);
+          _p.setFromAxisAngle(_w, nod);
+          _q.premultiply(_p);
+          _p.setFromAxisAngle(UP, tilt);
+          _q.premultiply(_p);
+          b.head.parent.getWorldQuaternion(_p).invert();
+          b.head.quaternion.copy(_p.multiply(_q));
+          b.head.updateMatrixWorld(true);
         }
         if (b.faceRect) b.faceRect.value.set(...atlasRect(b.look, p.face));
       }
