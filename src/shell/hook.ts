@@ -36,7 +36,7 @@ export interface AranyaHook {
    * (test/p1/replay.test.ts) feeds the same frames to the same world and reads the same numbers, tick by tick.
    */
   inputs(): { readonly frames: readonly InputFrame[]; readonly resets: readonly number[]; readonly reads: readonly number[] };
-  state(): { readonly tick: number; readonly action: string; readonly upper: string | null; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+  state(): { readonly tick: number; readonly action: string; readonly upper: string | null | undefined; readonly speed: number; readonly warnings: readonly SeamWarning[] };
 }
 
 declare global {

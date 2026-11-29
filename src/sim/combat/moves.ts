@@ -132,8 +132,8 @@ export interface Running<M extends string> {
   readonly dir: Vec2;
   /** Hits of this instance already landed, by victim, so one swing hits each victim once. */
   readonly struck: readonly ActorId[];
-  /** The ground speed the stick asked for as it started: a lunge eases out to it, fixed for the whole move. */
-  readonly speed: number;
+  /** The ground speed the stick asked for as it started: a lunge eases out to it, fixed for the whole move. 0 when absent. */
+  readonly speed?: number;
 }
 
 export interface ActState<M extends string> {
@@ -505,7 +505,7 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       if (r.t >= T - EPS) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
       // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
       // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.
-      const exit = Math.min(r.speed, (0.9 * k.distance) / T);
+      const exit = Math.min(r.speed ?? 0, (0.9 * k.distance) / T);
       const peak = exit + (k.distance / T - exit) / 0.75;
       // This tick moves the capsule over [t, t + dt] of the lunge, so the ticks sum to `distance` at any time scale.
       const t0 = r.t, t1 = Math.min(T, r.t + dt);

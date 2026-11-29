@@ -79,8 +79,8 @@ export interface ActorFrame {
   readonly face: string;
   /** The body move playing, or `loco`. */
   readonly move: string;
-  /** The upper-track move playing over it, or null. */
-  readonly upper: string | null;
+  /** The upper-track move playing over it; null or absent when none. */
+  readonly upper?: string | null;
   readonly health: number;
 }
 
