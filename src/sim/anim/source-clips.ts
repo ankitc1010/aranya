@@ -16,9 +16,10 @@ import { fromTo, subtree, turnJoint } from './quat';
  *          planted foot runs back under him as fast as the capsule moves whichever clips are mixed. Standing, the
  *          forward spoke is the film's walk, run and sprint at the slice's anchors and the slice's start, stop and
  *          turn play through locomotion.ts; they enter only on forward motion. Crouched, crouch_<d>; in cover,
- *          crouch_l and crouch_r along the wall. A reversal crouched or in cover is a planted pivot: when the motion
- *          turns past a right angle, the phase jumps to where the new way's clips plant the foot he stands on where
- *          the old way's had it, so the clips never slide that foot while they call it planted.
+ *          crouch_l and crouch_r along the wall. A reversal through the blend space (a held facing's, or any crouched
+ *          or in cover) is a planted pivot: when the motion turns past a right angle, the phase jumps to where the
+ *          new way's clips plant the foot he stands on where the old way's had it, so the clips never slide that foot
+ *          while they call it planted.
  *   move   `<who>.<move>` plays the clip named <move> in snake case, or the `<move>_<d>` whose travel direction is
  *          nearest the move's (a hit travelling backward plays hurt_f, the flinch from the front). Each phase spans
  *          its clip span between events: t = event(phase) + u · (event(next) − event(phase)). A phase the clip does
@@ -52,7 +53,7 @@ export interface ClipTuning {
   /** Below this ground speed, m/s, a stand-crouch change plays its transition clip; faster, the blend spaces carry it. */
   readonly shiftBelow: number;
   /**
-   * Crouched or in cover, motion that turns more than a right angle from the way he last moved faster than
+   * Motion through the blend space that turns more than a right angle from the way he last moved faster than
    * `pivotAbove` m/s, within `pivotWithin` of slowing below it, is a reversal: the gait phase jumps to keep the
    * planted foot where it is.
    */
@@ -133,9 +134,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let lastSpeed = 0;
   let landing: Clip | null = null;
   /**
-   * Crouched or in cover: the way he last moved faster than CLIPS.pivotAbove, and how long he has been slower since.
-   * A body move or a stance's transition clip clears it, since neither ages it: the cycle a roll or a stand-up hands
-   * back to is not taken for a reversal.
+   * The way he last moved faster than CLIPS.pivotAbove through the blend space, and how long he has been slower since.
+   * A body move, a stance's transition clip, or a start, stop or turn clears it, since none ages it: the cycle a roll,
+   * a stand-up or a stop hands back to is not taken for a reversal.
    */
   let heading: { readonly angle: Radians; slow: Seconds } | null = null;
   /** The gait clips and their weights, idle aside, on the last tick he moved at all. */
@@ -151,10 +152,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let shownOnce = false;
   const scratch = createPose(J), up = createPose(J), shownModel = createPose(J), aimModel = createPose(J), turn = new Float32Array(4);
   const idles = new Set(Object.values(spaces).map((s) => s.idle));
-  /** The crouch and cover gait clips' ankles frame by frame, in the clip's frame: x and z of the left, then of the right. */
+  /** Every gait clip's ankles frame by frame, in the clip's frame: x and z of the left, then of the right. */
   const tracks = new Map<Clip, Float32Array>();
-  for (const space of [spaces.crouch, spaces.cover]) {
-    if (space === spaces.stand) continue;
+  for (const space of Object.values(spaces)) {
     for (const { clip } of space.spokes.flatMap((k) => k.tiers)) {
       if (tracks.has(clip)) continue;
       const tr = new Float32Array(clip.frames * 4), { l, r } = rig.legs;
@@ -204,18 +204,15 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       if (lo < 0) idle += sw * (1 - u); else tiers.push([tr[lo]!.clip, sw * (1 - u)]);
       tiers.push([tr[lo + 1]!.clip, sw * u]);
     }
-    if (space === spaces.stand) heading = null;
-    else {
-      // A planted pivot: the clips of the new way plant the foot he stands on where the old way's had it.
-      if (v > 0.05 && heading && Math.abs(wrapAngle(a - heading.angle)) > Math.PI / 2) {
-        gait.phase = matchPhase(moved, tiers, gait.phase);
-        bump('cycle');
-        heading = null;
-      }
-      if (v > t.pivotAbove) heading = { angle: a, slow: 0 };
-      else if (heading && (heading.slow += dt) > t.pivotWithin) heading = null;
-      if (v > 0.05) moved = tiers;
+    // A planted pivot: the clips of the new way plant the foot he stands on where the old way's had it.
+    if (v > 0.05 && heading && Math.abs(wrapAngle(a - heading.angle)) > Math.PI / 2) {
+      gait.phase = matchPhase(moved, tiers, gait.phase);
+      bump('cycle');
+      heading = null;
     }
+    if (v > t.pivotAbove) heading = { angle: a, slow: 0 };
+    else if (heading && (heading.slow += dt) > t.pivotWithin) heading = null;
+    if (v > 0.05) moved = tiers;
     for (const [clip, w] of tiers) { stride += w * clip.stride!; gw += w; }
     const L = gw > 1e-6 ? stride / gw : k[i]!.tiers[0]!.clip.stride!;
     const dphase = (v * dt) / L;
@@ -282,6 +279,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       const asked = nextLoco(loco, gait, d, film, lastSpeed, dt, LOCO);
       next = loco.kind === 'cycle' && asked.kind !== 'cycle' && !forward(asked, d) ? loco : asked;
       if (next.kind !== 'cycle') {
+        heading = null;
         if (next !== loco) bump(next.kind);
         loco = next;
         evalLoco(loco, gait, d, film, mix, dt, LOCO);
