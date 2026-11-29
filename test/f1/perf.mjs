@@ -40,8 +40,12 @@ try {
     await sleep(seconds * 1000);
     const m = await chrome.page.js('__aranya.metrics()');
     const to = await chrome.page.js('__aranya.state().tick');
+    // After the window, still throttled: the picture at the scale dynamic resolution settled on (render.scale).
+    const still = join(root, '.cache', 'f1', `perf-run${r}-scale${m.render.scale ?? 1}.png`);
+    mkdirSync(dirname(still), { recursive: true });
+    writeFileSync(still, Buffer.from((await chrome.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     await chrome.page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    const row = { run: r, ticks: [from, to], frameMs: m.frameMs, workMs: m.workMs, render: m.render };
+    const row = { run: r, ticks: [from, to], frameMs: m.frameMs, workMs: m.workMs, render: m.render, still };
     out.push(row);
     console.log(JSON.stringify(row));
   }
