@@ -1,4 +1,4 @@
-import type { Seconds, Vec3 } from './math';
+import type { Radians, Seconds, Vec3 } from './math';
 import { readGlb, type GlbAnimation, type GlbContent, type GlbTrack } from './glb';
 import { createPose, forward, maxJointAngle, mulQuat, rotateVec, type Pose } from './pose';
 
@@ -142,6 +142,15 @@ export interface Clip {
   /** The expression the clip plays with, a key of `Look.face.cells`. */
   readonly face: string;
   readonly events: Readonly<Record<string, Seconds>>;
+  /**
+   * The way the root travels, radians from the character's forward toward his left (the sidecar's `rootDirDeg`; a
+   * strafe left is π/2). Absent means forward. `travel` and `speed` are measured along it.
+   */
+  readonly dir?: Radians;
+  /** Metres the hips stand above their start at each frame (the sidecar's `rootRiseCurve`): the capsule carries it, so the clip stays level. */
+  readonly rise?: Float32Array;
+  /** A pose sweep (the sidecar's `aimPitchDeg`): its first frame aims at `lo` and its last at `hi`, radians. */
+  readonly aimPitch?: readonly [lo: Radians, hi: Radians];
 }
 
 /** The renderer's part of the sidecar. Colours are 0..1 as the sidecar's hex writes them (sRGB-encoded). */
@@ -190,7 +199,8 @@ export interface Character<N extends Needs = {}> {
   readonly name: string;
   readonly height: number;
   readonly rig: Rig;
-  readonly clips: Resolved<typeof CORE_CLIPS & N>;
+  /** The need table's clips by need, and every other clip in the file by its own name. */
+  readonly clips: Resolved<typeof CORE_CLIPS & N> & { readonly [name: string]: Clip | null | undefined };
   readonly look: Look;
 }
 
@@ -270,6 +280,7 @@ export async function parseCharacter<N extends Needs>(glb: ArrayBuffer, sidecar:
   for (const [name, need] of Object.entries(needs)) {
     clips[name] = Object.hasOwn(wire.clips, name) ? clip(name) : need.need === 'fallback' ? clip(need.use) : null;
   }
+  for (const name of Object.keys(wire.clips)) clips[name] ??= clip(name);
   const character: Character<N> = {
     name: wire.id,
     height: wire.heightM,
@@ -302,6 +313,9 @@ interface WireClip {
   readonly rootSpeedCurve: readonly number[] | null;
   readonly stride: number | null;
   readonly rootYawDeg: readonly number[] | null;
+  readonly rootDirDeg: number | null;
+  readonly rootRiseCurve: readonly number[] | null;
+  readonly aimPitchDeg: readonly [lo: number, hi: number] | null;
 }
 
 interface Wire {
@@ -383,6 +397,9 @@ function readWire(raw: unknown, errors: SeamError[]): Wire | null {
     rootSpeedCurve: orNull(list(num)),
     stride: orNull(num),
     rootYawDeg: orNull(list(num)),
+    rootDirDeg: orNull(num),
+    rootRiseCurve: orNull(list(num)),
+    aimPitchDeg: orNull(pair),
   });
   const face = shape<Wire['face']>({
     texture: str,
@@ -578,7 +595,7 @@ function checkClips(g: GlbContent, w: Wire, errors: SeamError[]): ReadonlyMap<st
       if (t < -SLACK || t > c.seconds + SLACK) errors.push({ kind: 'unknownEvent', clip: name, event });
     }
     if (c.rootSpeed === null && c.rootSpeedCurve === null) errors.push({ kind: 'badSidecar', key: `${key}.rootSpeed`, why: 'is null and there is no rootSpeedCurve' });
-    for (const k of ['rootSpeedCurve', 'rootYawDeg'] as const) {
+    for (const k of ['rootSpeedCurve', 'rootYawDeg', 'rootRiseCurve'] as const) {
       const v = c[k];
       if (v !== null && v.length !== steps + 1) errors.push({ kind: 'badSidecar', key: `${key}.${k}`, why: `has ${v.length} values for ${steps + 1} frames` });
     }
@@ -651,6 +668,9 @@ function buildClip(name: string, anim: GlbAnimation, w: WireClip, rr: RigRead): 
     name, frames, duration, loop: w.loop, rot, pos, scl, travel, turn, speed,
     stride: gait ? w.stride : null,
     maxStepDeg, phase0, contacts, locksFeet: w.planted ?? true, face: w.face, events: { ...w.events },
+    ...(w.rootDirDeg === null ? {} : { dir: (w.rootDirDeg * Math.PI) / 180 }),
+    ...(w.rootRiseCurve === null ? {} : { rise: Float32Array.from(w.rootRiseCurve.slice(0, frames)) }),
+    ...(w.aimPitchDeg === null ? {} : { aimPitch: [(w.aimPitchDeg[0] * Math.PI) / 180, (w.aimPitchDeg[1] * Math.PI) / 180] as const }),
   };
 }
 
@@ -784,8 +804,9 @@ const HIPS_TRAVEL_TOL = 0.1;
 
 /**
  * Measures speed, stride and contacts from the clips themselves and lists where the sidecar disagrees beyond the
- * tolerances above. The clips are in place, so ground velocities add the root's own travel and turn back.
- * parseCharacter puts the disagreements in its warnings, and the seam test prints the full table for each character.
+ * tolerances above, on every clip in the file. The clips are in place, so ground velocities add the root's own travel
+ * and turn back, along the clip's own direction. parseCharacter puts the disagreements in its warnings, and the seam
+ * test prints the full table for each character.
  */
 export function auditGait(c: Character): readonly GaitDisagreement[] {
   const out: GaitDisagreement[] = [];
@@ -820,12 +841,14 @@ export function measureGait(rig: Rig, clip: Clip): GaitMeasure {
   const local = soles.map((s) => new Float32Array(n * s.length));
   const world = soles.map((s) => new Float32Array(n * s.length));
   const hips = new Float32Array(n * 2);
+  // The clip travels along its own direction (a strafe's is sideways), so the ground runs back under a planted foot along it.
+  const along = clip.dir ?? 0, ax = Math.sin(along), az = Math.cos(along);
   let rx = 0, rz = 0;
   for (let f = 0; f < n; f += 1) {
     if (f > 0) {
       const d = clip.travel[f]! - clip.travel[f - 1]!;
-      rx += d * Math.sin(clip.turn[f]!);
-      rz += d * Math.cos(clip.turn[f]!);
+      rx += d * Math.sin(clip.turn[f]! + along);
+      rz += d * Math.cos(clip.turn[f]! + along);
     }
     pose.rot.set(clip.rot.subarray(f * joints * 4, (f + 1) * joints * 4));
     pose.pos.set(clip.pos.subarray(f * joints * 3, (f + 1) * joints * 3));
@@ -870,7 +893,7 @@ export function measureGait(rig: Rig, clip: Clip): GaitMeasure {
         const a = (f * P + i) * 3, b = (g * P + i) * 3;
         vx += w[b]! - w[a]!;
         vz += w[b + 2]! + wrap - w[a + 2]!;
-        back -= l[b + 2]! - l[a + 2]!;
+        back -= (l[b]! - l[a]!) * ax + (l[b + 2]! - l[a + 2]!) * az;
         count += 1;
       };
       for (let i = 0; i < P; i += 1) if (l[(f * P + i) * 3 + 1]! < patch && l[(g * P + i) * 3 + 1]! < patch) add(i);
