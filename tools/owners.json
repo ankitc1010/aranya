@@ -22,7 +22,7 @@
   {"glob": "src/sim/combat/squad.ts", "owner": "F1"},
   {"glob": "src/sim/combat/encounter.ts", "owner": "F1"},
   {"glob": "src/foes/**", "owner": "F1"},
-  {"glob": "src/render/encounter*.ts", "owner": "F1"},
+  {"glob": "src/render/encounter*.ts", "owner": "P1"},
   {"glob": "src/render/props.ts", "owner": "F1"},
   {"glob": "src/sim/stage.ts", "owner": "F1"},
   {"glob": "src/stages/0[2-9]-*.ts", "owner": "F1"},

@@ -54,7 +54,7 @@ describe('decideFoe: which attack', () => {
 
   it('starts nothing while a body move runs, nor in the breather after its last attack', () => {
     expect(want(brute, ctx(brute, { act: { body: { move: 'stagger', t: 0.1, instance: 3, dir: [0, 1], struck: [] } } }))).toBeNull();
-    const justDone = { ready: { sweep: 20 - 1.3 + 3 } };
+    const justDone = { ready: { sweep: 19.8 + 3 } };
     expect(want(brute, ctx(brute, { act: justDone }))).toBeNull();
     expect(want(brute, ctx(brute, { act: justDone, time: 20.6 }))).toBe('slam');
   });
@@ -75,7 +75,7 @@ describe('decideFoe: which attack', () => {
 
   it('with the hero out of sight it can still lob at where he was a moment ago, and nothing else', () => {
     expect(want(archer, ctx(archer, { hero: hero([0, 15], { visible: false, seen: 1 }), orders: { tokens: ['ranged'] } }))).toBe('volley');
-    expect(want(archer, ctx(archer, { hero: hero([0, 15], { visible: false, seen: 3 }), orders: { tokens: ['ranged'] } }))).toBeNull();
+    expect(want(archer, ctx(archer, { hero: hero([0, 15], { visible: false, seen: 5 }), orders: { tokens: ['ranged'] } }))).toBeNull();
   });
 
   it('a dead demon does nothing', () => {

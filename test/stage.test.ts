@@ -123,3 +123,17 @@ describe('placeProps beside an arena', () => {
     expect(placeProps(walled, sampleGround(walled)).filter((p) => p.owner === null && inBox(p))).toEqual([]);
   });
 });
+
+describe('the horde gym', () => {
+  it('puts eight demons, two of each category, clear of the arena blocks, against a hero on open ground', async () => {
+    const horde = (await import('../src/stages/49-horde')).default;
+    const spawns = horde.encounter!.waves[0].spawns;
+    const onBlock = (x: number, z: number) => horde.arena!.blocks.some((b) => {
+      const dx = x - b.at[0], dz = z - b.at[2], c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+      return Math.abs(dx * c - dz * s) <= b.size[0] / 2 + 0.8 && Math.abs(dx * s + dz * c) <= b.size[2] / 2 + 0.8;
+    });
+    expect(spawns.length).toBe(8);
+    expect(new Set(spawns.map((s) => s.category.id)).size).toBe(4);
+    expect([...spawns.map((s) => s.at), horde.spawn.at].filter(([x, z]) => onBlock(x, z))).toEqual([]);
+  });
+});

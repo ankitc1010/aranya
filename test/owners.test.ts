@@ -20,7 +20,7 @@ describe('ownership', () => {
   });
 
   it('the first matching rule wins, so a specific rule beats a broad one', () => {
-    expect(ruleOf('src/render/encounter.ts').owner).toBe('F1');
+    expect(ruleOf('src/render/props.ts').owner).toBe('F1');
     expect(ruleOf('src/render/hero.ts').owner).toBe('P1');
     expect(ruleOf('src/sim/anim/look.ts').owner).toBe('P1');
     expect(ruleOf('src/sim/anim/feet.ts').owner).toBe('M1');
