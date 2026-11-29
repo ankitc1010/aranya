@@ -131,4 +131,8 @@ export function createWorld(setup: WorldSetup): Promise<World> {
   throw new Error('not implemented: P1');
 }
 
+/** The order createWorld runs its systems in, once a tick. */
+export const SYSTEMS = ['encounter', 'perceive', 'direct', 'decide', 'focus', 'act', 'move', 'pose', 'resolve', 'lens', 'frame'] as const;
+export type System = (typeof SYSTEMS)[number];
+
 export type TickActs = ReadonlyMap<ActorId, ActOut<string>>;
