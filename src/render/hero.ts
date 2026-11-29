@@ -61,6 +61,7 @@ export async function loadHero(glb: ArrayBuffer, character: Character, film: Fil
   // GLTFLoader binds before the mesh node's transform (here gltfpack's dequantization scale) reaches its world matrix,
   // so the skin's own scale is only known once both are in place: the rest pose skins a normal by this much.
   gltf.scene.updateMatrixWorld(true);
+  for (const b of bones) b.matrixAutoUpdate = false;
   const rest = new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(bones[0]!.matrixWorld).multiply(body.skeleton.boneInverses[0]!).multiply(body.bindMatrix);
   const mats = filmMaterials(light, film, { base, shade, face, gild }, new THREE.Vector3().setFromMatrixScale(rest).x);
   src.dispose();
@@ -93,12 +94,7 @@ export async function loadHero(glb: ArrayBuffer, character: Character, film: Fil
     ink,
     textures,
     setPose(pose) {
-      for (let j = 0; j < bones.length; j += 1) {
-        const b = bones[j]!;
-        b.quaternion.set(pose.rot[j * 4]!, pose.rot[j * 4 + 1]!, pose.rot[j * 4 + 2]!, pose.rot[j * 4 + 3]!);
-        b.position.set(pose.pos[j * 3]!, pose.pos[j * 3 + 1]!, pose.pos[j * 3 + 2]!);
-        b.scale.set(pose.scl[j * 3]!, pose.scl[j * 3 + 1]!, pose.scl[j * 3 + 2]!);
-      }
+      poseBones(bones, pose);
     },
     setFace(expression) {
       if (expression === shown) return;
@@ -127,6 +123,23 @@ export async function loadHero(glb: ArrayBuffer, character: Character, film: Fil
   };
   view.setFace('neutral');
   return view;
+}
+
+const _bp = new THREE.Vector3();
+const _bq = new THREE.Quaternion();
+const _bs = new THREE.Vector3();
+
+/**
+ * Writes each bone's local matrix straight from the pose. Bones do not compose it from their position, quaternion and
+ * scale (loadHero turns matrixAutoUpdate off), so a pose skips both that and the Euler three recomputes on every
+ * quaternion write. Those fields keep the rest pose; nothing reads them.
+ */
+export function poseBones(bones: readonly THREE.Bone[], pose: Pose): void {
+  for (let j = 0; j < bones.length; j += 1) {
+    const b = bones[j]!;
+    b.matrix.compose(_bp.fromArray(pose.pos, j * 3), _bq.fromArray(pose.rot, j * 4), _bs.fromArray(pose.scl, j * 3));
+    b.matrixWorldNeedsUpdate = true;
+  }
 }
 
 const _p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
