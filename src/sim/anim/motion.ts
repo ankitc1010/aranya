@@ -110,10 +110,11 @@ export const OWNED_LAYERS = ['lean', 'aim', 'feet'] as const satisfies readonly 
 
 /**
  * The first source: today's clips and locomotion (stride, distance and angle matching) behind the seam, so P1 and F1
- * build on the interface before M1's choice lands. P1 wraps it when it converts the animator to the stack.
+ * build on the interface before M1's choice lands. M1 puts the slice's clips and locomotion behind `MotionSource`
+ * first, in a new `anim/source-clips.ts`.
  */
 export const clipSource: MotionSourceFactory = (ch, needs) => {
   void ch;
   void needs;
-  throw new Error('not implemented: P1 (wrap the slice locomotion), then M1');
+  throw new Error('not implemented: M1');
 };
