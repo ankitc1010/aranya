@@ -123,6 +123,8 @@ export async function bootStory(d: StoryBoot): Promise<void> {
     const next = document.createElement('canvas');
     next.id = 'game';
     const old = canvas;
+    next.style.cssText = old.style.cssText;
+    next.hidden = old.hidden;
     old.replaceWith(next);
     try {
       (old.getContext('webgl2') as WebGL2RenderingContext | null)?.getExtension('WEBGL_lose_context')?.loseContext();
