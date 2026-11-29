@@ -53,15 +53,16 @@ export default play({
   },
   cast: {
     sita: { model: 'sita', at: 'door', face: 'yard' },
-    ram: { model: 'rama', at: 'ramStand', face: 'hut' },
-    deer: { model: 'deer', at: 'deerHide', face: 'yard' },
+    // Ram and the deer are here only for the morning, and Ram again when the brothers meet.
+    ram: { model: 'rama', at: 'ramStand', face: 'hut', hidden: true },
+    deer: { model: 'deer', at: 'deerHide', face: 'yard', hidden: true },
   },
   roster: [sword, spear, archer],
   locked: ['fire', 'aim', 'dodge', 'special1', 'special2'],
   beats: [
     {
       name: 'morning',
-      start: { hero: 'laxmanStand', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut' }, deer: 'deerHide' } },
+      start: { hero: 'laxmanStand', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut', hidden: false }, deer: { at: 'deerHide', hidden: false } } },
       *run(s) {
         const { sita, ram, deer } = s.cast;
         yield* s.scene(function* () {
@@ -314,9 +315,10 @@ export default play({
           yield* s.hero.act('kneel', { hold: true });
           s.sound('flame_up');
           s.fx('rekha', 'hut', { size: 7.5, seconds: 60 });
-          s.camera.wide('hut', { heading: 230, distance: 16, height: 11, seconds: 2.5 });
+          // From over the river bank, the whole ring alight round the hut.
+          s.camera.wide('hut', { heading: 45, distance: 16, height: 11, seconds: 2.5 });
           yield* s.wait(2.5);
-          s.camera.orbit('hut', { radius: 13, height: 5, from: 200, to: 250, seconds: 4 });
+          s.camera.dolly({ eye: [-49, 4, -46], at: [-39, 1, -36] }, 4);
           yield* s.hero.act('idle');
           s.hero.face(sita);
           s.hero.lookAt(sita);
