@@ -13,7 +13,7 @@ const smooth = (a: number, b: number, x: number) => {
 const HILLS = hills({ amp: 1.7, scale: 24, seed: 30 });
 
 /** Rolling forest floor, laid flat round the hut, the glade and the clearing, cut by the brook's bed, falling to the river. */
-export function groundHeight(x: number, z: number): number {
+function groundHeight(x: number, z: number): number {
   let flat = 1;
   for (const [cx, cz, r] of Object.values(CLEARINGS)) flat = Math.min(flat, smooth(r * 0.6, r * 1.4, Math.hypot(x - cx, z - cz)));
   const bed = 0.5 * (1 - smooth(0.9, 2.6, distTo(BROOK, x, z)));
@@ -54,6 +54,7 @@ function scenery(): readonly Prop[] {
   }
   for (const [i, at] of ([[-31.5, -40], [-28.5, -41.5], [-30.5, -44.5], [-27.5, -45]] as const).entries()) out.push({ kind: 'plantain', at, yaw: i * 1.7, scale: 0.9 + i * 0.05 });
   for (let z = -68; z <= 68; z += 6) out.push({ kind: 'river', at: [RIVER_X + Math.sin(z * 0.05) * 2.5, z], yaw: Math.PI / 2 });
+  for (let d = -64; d <= 64; d += 4) out.push({ kind: 'bound', at: [d, 65] }, { kind: 'bound', at: [d, -65] }, { kind: 'bound', at: [65, d] }, { kind: 'bound', at: [-65, d] });
   for (let z = -60; z <= 30; z += 3.4) out.push({ kind: 'reed', at: [RIVER_X + 6.8 + r() * 1.4, z + r()], yaw: r() * 6.28, scale: 0.9 + r() * 0.5 });
   return out;
 }
@@ -80,7 +81,7 @@ export const HUNT_LOGS: readonly Box[] = [
 ];
 
 /** Cover in the fights: boulders and a broken shrine in the glade, boulders round the clearing, rocks at the brook. */
-export const COVER: readonly Box[] = [
+const COVER: readonly Box[] = [
   boulder([-3, 3.5], 0.5, 0.8), boulder([3.5, -4.5], 1.4, 0.7),
   boulder([20.5, 23.5], 0.3), boulder([29.5, 18.5], 1.1), ruin([25.5, 15.5], [3.6, 1.1, 0.6], 0.6), ruin([22, 26.5], [0.6, 1.2, 3], 0.2),
   boulder([34, 40.5], 0.8), boulder([46.5, 33.5], 1.9), boulder([41, 30], 2.6, 0.75),

@@ -225,7 +225,12 @@ function stone<G>(k: ArtKit<G>): G {
   ]);
 }
 
-const RECIPES: { readonly [K in PanchavatiKind]: (k: ArtKit<unknown>) => unknown } = { hut, ashoka, bamboo, brook, reed, river, plantain, moss, stone };
+/** Nothing to see: the world's edge is held by its collider alone. */
+function bound<G>(k: ArtKit<G>): G {
+  return k.box([0.001, 0.001, 0.001], [0, -1, 0], () => [0, 0, 0]);
+}
+
+const RECIPES: { readonly [K in PanchavatiKind]: (k: ArtKit<unknown>) => unknown } = { hut, ashoka, bamboo, brook, reed, river, plantain, moss, stone, bound };
 
 const GREENS: readonly RGB[] = [[1, 1, 1], [1.1, 1.05, 0.85], [0.9, 1.02, 0.92]];
 
@@ -242,5 +247,6 @@ export function panchavatiArt<G>(k: ArtKit<G>): { readonly [K in PanchavatiKind]
     plantain: { geometry: build('plantain'), ink: true, far: 60, tints: GREENS },
     moss: { geometry: build('moss'), ink: false, far: 90, tints: [[1, 1, 1]] },
     stone: { geometry: build('stone'), ink: true, far: 110, tints: [[1, 1, 1], [0.92, 0.95, 1], [1.05, 1, 0.92]] },
+    bound: { geometry: build('bound'), ink: false, far: 1, tints: [[1, 1, 1]] },
   };
 }

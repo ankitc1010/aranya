@@ -5,8 +5,7 @@ import spear from '../foes/spear';
 import archer from '../foes/archer';
 import { trainingTarget } from '../mechanics/training-target';
 import { panchavati } from '../world/panchavati/world';
-import { MARKS, REKHA_RADIUS } from '../world/panchavati/layout';
-import { ring } from '../world/panchavati/staging';
+import { MARKS, REKHA_RADIUS, ring } from '../world/panchavati/layout';
 
 /**
  * Chapter 1 on Laxman's path. The morning at the leaf hut, Ram gone after the deer; Laxman keeps his arm in at the
@@ -54,15 +53,16 @@ export default play({
   },
   cast: {
     sita: { model: 'sita', at: 'door', face: 'yard' },
-    ram: { model: 'rama', at: 'ramStand', face: 'hut' },
-    deer: { model: 'deer', at: 'deerHide', face: 'yard' },
+    // Ram and the deer are here only for the morning, and Ram again when the brothers meet.
+    ram: { model: 'rama', at: 'ramStand', face: 'hut', hidden: true },
+    deer: { model: 'deer', at: 'deerHide', face: 'yard', hidden: true },
   },
   roster: [sword, spear, archer],
   locked: ['fire', 'aim', 'dodge', 'special1', 'special2'],
   beats: [
     {
       name: 'morning',
-      start: { hero: 'laxmanStand', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut' }, deer: 'deerHide' } },
+      start: { hero: 'laxmanStand', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut', hidden: false }, deer: { at: 'deerHide', hidden: false } } },
       *run(s) {
         const { sita, ram, deer } = s.cast;
         yield* s.scene(function* () {
@@ -88,7 +88,7 @@ export default play({
           yield* sita.walkTo('sitaAshoka', { face: 'ashoka' });
           s.camera.overShoulder(sita, 'edge', { side: -1, seconds: 1.6 });
           yield* deer.walkTo('edge', { face: 'yard' });
-          s.camera.closeUp(deer, { side: 25, distance: 3.2, seconds: 0.6 });
+          s.camera.dolly({ eye: [-29.6, 1.25, -26.3], at: [-27, 1.05, -24] }, 0.8);
           yield* deer.act('alert');
           s.sound('gold');
           s.fx('gold', deer, { size: 0.8, seconds: 2 });
@@ -158,7 +158,7 @@ export default play({
 
     {
       name: 'practice',
-      start: { hero: 'yard', face: 'practice', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'deerOff', hidden: true }, deer: { at: 'deerOff', hidden: true } } },
+      start: { hero: 'yard', face: 'postA', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'deerOff', hidden: true }, deer: { at: 'deerOff', hidden: true } } },
       *run(s, { tutorial }) {
         s.bark('laxman.calm', 'Ram is gone after the deer. I will keep my arm in while I keep the door.');
         // The posts fall in either order: count them down rather than wait on a particular one.
@@ -293,7 +293,6 @@ export default play({
       name: 'the line',
       start: { hero: 'line0', face: 'line1', cast: { sita: { at: 'door', face: 'yard' } } },
       *run(s) {
-        const { sita } = s.cast;
         s.music('maya', { fade: 2 });
         const points = ['line1', 'line2', 'line3', 'line4', 'line5', 'line6', 'line7', 'line0'] as const;
         for (const p of points) {
@@ -301,16 +300,30 @@ export default play({
           s.fx('embers', p, { size: 1, seconds: 30 });
           s.sound('spark');
         }
+      },
+    },
+
+    {
+      name: 'the rekha',
+      start: { hero: 'line0', face: 'hut', cast: { sita: { at: 'door', face: 'yard' } } },
+      *run(s) {
+        const { sita } = s.cast;
         yield* s.scene(function* () {
-          // He kneels and sets the sword's point to the ground; the line he walked takes fire all the way round.
-          s.camera.closeUp(s.hero, { side: 40, distance: 2.4, seconds: 0.6 });
+          // Low by his blade: he kneels, sets the sword's point to the ground and draws, and as he raises it the line
+          // he walked takes fire all the way round the hut.
           s.hero.face('hut');
-          yield* s.hero.act('kneel', { hold: true });
+          s.camera.track(s.hero, { offset: [1.7, 1.05, 2.3], fov: 46 });
+          yield* s.wait(0.6);
+          yield* s.hero.act('rekha', { speed: 0.55, hold: true });
           s.sound('flame_up');
+          s.fx('sparks', s.hero, { size: 1.4, seconds: 1.2 });
           s.fx('rekha', 'hut', { size: 7.5, seconds: 60 });
-          s.camera.wide('hut', { heading: 230, distance: 16, height: 11, seconds: 2.5 });
+          s.camera.shake(0.25, 0.6);
+          yield* s.wait(0.9);
+          // From over the river bank, the whole ring alight round the hut.
+          s.camera.wide('hut', { heading: 45, distance: 16, height: 11 });
           yield* s.wait(2.5);
-          s.camera.orbit('hut', { radius: 13, height: 5, from: 200, to: 250, seconds: 4 });
+          s.camera.dolly({ eye: [-49, 4, -46], at: [-39, 1, -36] }, 4);
           yield* s.hero.act('idle');
           s.hero.face(sita);
           s.hero.lookAt(sita);

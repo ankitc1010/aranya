@@ -6,8 +6,7 @@ import sword from '../foes/sword';
 import spear from '../foes/spear';
 import archer from '../foes/archer';
 import { panchavati } from '../world/panchavati/world';
-import { MARKS } from '../world/panchavati/layout';
-import { ring } from '../world/panchavati/staging';
+import { MARKS, ring } from '../world/panchavati/layout';
 
 /**
  * Chapter 1 on Ram's path. The morning at the leaf hut, the hunt for the golden deer down the trail (a fallen tree,
@@ -16,6 +15,8 @@ import { ring } from '../world/panchavati/staging';
  * and meets Laxman on the trail.
  */
 const GLADE_RING = ring(MARKS.glade, 7, 3, 0.5);
+/** Where Maricha fell, for his cry in the next beat; a fresh start there puts him in the clearing. */
+let fell: Vec2 | null = null;
 const MIRAGE = ring(MARKS.glade, 9.5, 5, 0.1);
 
 export default play({
@@ -31,6 +32,7 @@ export default play({
     logOne: [-24.5, -21.5],
     brookLand: [-4.6, -3.8],
     shadeRise: [-3.5, -7.5],
+    deerBank: [-8.2, -7.6],
     deerAcross: [3.5, 2.2],
     ambushA: [10.5, 12.5],
     ambushB: [15.5, 6.5],
@@ -87,7 +89,7 @@ export default play({
           sita.lookAt('ashoka');
           s.camera.overShoulder(sita, 'edge', { side: -1, seconds: 1.6 });
           yield* deer.walkTo('edge', { face: 'yard' });
-          s.camera.closeUp(deer, { side: 25, distance: 3.2, seconds: 0.6 });
+          s.camera.dolly({ eye: [-29.6, 1.25, -26.3], at: [-27, 1.05, -24] }, 0.8);
           yield* deer.act('alert');
           s.sound('gold');
           s.fx('gold', deer, { size: 0.8, seconds: 2 });
@@ -156,10 +158,21 @@ export default play({
       start: { hero: 'brookNear', face: 'brook', cast: { deer: 'brook' } },
       *run(s, { tutorial, guide }) {
         const { deer } = s.cast;
-        deer.place('brookNear', 'brookFar');
-        yield* deer.act('leap');
-        s.sound('splash');
-        yield* deer.runTo('deerAcross', { face: s.hero });
+        yield* s.scene(function* () {
+          // The deer clears the brook in one bound and turns on the far bank to look back at him.
+          deer.place('deerBank', 'brookFar');
+          s.camera.overShoulder(s.hero, deer, { side: 1 });
+          yield* s.wait(0.4);
+          s.fork(function* () {
+            yield* deer.act('leap');
+          });
+          s.sound('splash');
+          s.fx('dust', 'brook', { size: 1.2, seconds: 1.2 });
+          yield* deer.runTo('deerAcross', { run: true, face: s.hero });
+          s.camera.closeUp(deer, { side: 15, distance: 4, seconds: 0.8 });
+          yield* deer.act('look_r');
+          yield* s.wait(0.5);
+        });
         s.bark('maricha.cry', 'Raghava…');
         yield* s.reach('brookLand', 'Leap the brook'); // new line
         deer.show(false);
@@ -251,8 +264,16 @@ export default play({
             yield* s.all(mirage.map((m, i) => m.runTo(MIRAGE[(i + lap + 1) % MIRAGE.length]!, { face: s.hero })));
           }
         });
-        const ring = s.foes(GLADE_RING.map((at) => ({ category: shade, at, face: s.hero })));
+        // Two close in at once; the third comes out of the stones a little after.
+        const ring = s.foes(GLADE_RING.slice(0, 2).map((at) => ({ category: shade, at, face: s.hero })));
         s.objective({ text: 'Break the ring of shades', targets: ring });
+        const late = s.fork(function* () {
+          yield* s.wait(6);
+          const third = s.spawn(shade, GLADE_RING[2]!, { face: s.hero, role: 'flank' });
+          s.fx('gold', third.pos(), { size: 1.4, seconds: 1 });
+          s.objective({ text: 'Break the ring of shades', targets: [...ring.members, third] });
+          yield* third.defeated();
+        });
         yield* tutorial.teach('focus', 'Open Divya Drishti to see which shades are true'); // new line
         circling.cancel();
         for (const m of mirage) {
@@ -262,6 +283,7 @@ export default play({
         s.sound('ring');
         s.bark('rama.resolve', 'Gold over nothing. Only these are flesh.'); // new line
         yield* ring.defeated();
+        yield* late.join();
         s.objective(null);
         deer.place('gladeFar', 'clearing');
         deer.show(true);
@@ -302,44 +324,76 @@ export default play({
           s.camera.closeUp(demon, { side: 20, distance: 3.2 });
           yield* demon.act('reveal');
           s.music('pursuit');
-          s.camera.twoShot(s.hero, demon, { side: -1, seconds: 1.2 });
+          s.camera.overShoulder(s.hero, demon, { side: -1, seconds: 1.2 });
           yield* s.say('maricha.cry', 'You came far for a deer, son of Dasharatha. Come, then, and take it.'); // new line
           yield* s.wait(0.4);
         });
         demon.show(false);
         const boss = s.spawn(maricha, 'deerClearing', { face: s.hero });
         s.objective({ text: 'Maricha', targets: [boss] }); // new line
-        // His phases: at two thirds he splits off shades to cover him, at a third he calls up the rest.
+        // His phases: at two thirds his maya splits two shades off him; at a third the clearing fills with them, and
+        // the music turns to the maya's.
         yield* s.race({ down: boss.defeated(), hurt: s.until(() => boss.health() < 0.66) });
         if (boss.alive()) {
-          s.fx('gold', boss.pos(), { size: 2, seconds: 1.5 });
+          s.fx('gold', boss.pos(), { size: 2.5, seconds: 1.5 });
+          s.sound('gold');
+          s.shake(0.25, 0.5);
           s.bark('maricha.cry', 'Raghava…');
-          s.foes([{ category: shade, at: 'clearingFar', role: 'flank' }, { category: shade, at: [36, 40] }]);
+          const split = s.foes([{ category: shade, at: 'clearingFar', role: 'flank' }, { category: shade, at: [36, 40] }]);
+          for (const f of split.members) s.fx('gold', f.pos(), { size: 1.4, seconds: 1.2 });
           yield* s.race({ down: boss.defeated(), hurt: s.until(() => boss.health() < 0.33) });
         }
         if (boss.alive()) {
-          s.fx('gold', boss.pos(), { size: 3, seconds: 2 });
-          s.shake(0.4, 0.8);
+          s.music('maya', { fade: 1 });
+          s.fx('smoke', 'clearing', { size: 7, seconds: 10 });
+          s.fx('gold', boss.pos(), { size: 3.5, seconds: 2 });
+          s.sound('roar');
+          s.shake(0.45, 0.9);
           s.bark('maricha.cry', 'Raghava, Raghava…', { seconds: 3 });
-          s.foes([{ category: shade, at: [44, 33] }, { category: shade, at: [37, 42.5], role: 'flank' }, { category: shade, at: [46, 40] }]);
+          const rest = s.foes([{ category: shade, at: [44, 33] }, { category: shade, at: [37, 42.5], role: 'flank' }, { category: shade, at: [46, 40] }]);
+          for (const f of rest.members) s.fx('gold', f.pos(), { size: 1.4, seconds: 1.2 });
           yield* boss.defeated();
         }
+        s.music(null, { fade: 2 });
         s.objective(null);
-        const fell: Vec2 = [boss.pos()[0], boss.pos()[2]];
+        fell = [boss.pos()[0], boss.pos()[2]];
+        // The body lies until the encounter clears it; his last cry is the next beat's, where he fell.
+        s.fx('gold', boss.pos(), { size: 2.5, seconds: 2 });
+        yield* s.wait(4.4);
+      },
+    },
 
+    {
+      name: 'his cry',
+      start: { hero: 'ramStep', face: 'deerClearing' },
+      *run(s) {
+        const { maricha: demon } = s.cast;
+        const at: Vec2 = fell ?? [41, 38.2];
         yield* s.scene(function* () {
-          // He goes down, and with the last of his breath he cries out in Ram's voice, for the hut to hear.
+          // He drags himself up where he fell, and with the last of his breath cries out in Ram's voice, for the hut to hear.
           s.music(null);
-          demon.place(fell, s.hero);
+          demon.place(at, s.hero);
           demon.show(true);
-          s.camera.closeUp(demon, { side: 15, distance: 2.8 });
+          s.hero.face(demon);
+          s.hero.lookAt(demon);
+          s.camera.cut({ eye: [at[0] - 5.5, 0.6, at[1] - 4], at: [at[0], 1.4, at[1]], fov: 44 });
+          s.fx('gold', demon, { size: 1.2, seconds: 3 });
+          s.sound('breath');
           yield* demon.act('cry', { loop: true });
-          yield* s.wait(0.6);
-          s.camera.dolly({ eye: [fell[0] - 8, 6, fell[1] - 9], at: demon }, 3, { ease: 'out' });
+          yield* s.wait(1.2);
+          s.camera.closeUp(demon, { side: 10, distance: 1.6, seconds: 1.5, ease: 'out' });
+          yield* s.camera.settled();
           yield* s.say('maricha.cry', 'Ha Sita! Ha Lakshmana!', { voice: 'rama' });
-          s.camera.closeUp(demon, { side: -25, distance: 3 });
+          // The cry goes out over the trees, toward the hut.
+          s.sound('bird_cry');
+          s.fx('feathers', [at[0] - 6, 6, at[1] - 6], { size: 2, seconds: 3 });
+          s.camera.wide('clearing', { heading: 225, distance: 26, height: 16 });
+          s.camera.dolly({ eye: [20, 24, 18], at: [-38, 2, -36] }, 4.5, { ease: 'inOut' });
+          yield* s.wait(3.2);
+          s.camera.closeUp(demon, { side: -30, distance: 2.6 });
           yield* demon.act('fall', { hold: true });
           s.sound('wind');
+          s.fx('gold', demon, { size: 2.2, seconds: 3 });
           yield* s.wait(1.5);
           s.camera.closeUp(s.hero, { side: 30, seconds: 1 });
           yield* s.say('rama.concern', 'Maricha. And he cried out with my voice.');
@@ -348,9 +402,11 @@ export default play({
           s.hero.lookAt('hut');
           s.camera.overShoulder(s.hero, 'bamboo', { side: -1, seconds: 1.5 });
           yield* s.say('rama.grief', 'Laxman will hear it. Sita will hear it.');
+          s.camera.closeUp(s.hero, { side: -20, distance: 1.2, seconds: 2 });
           yield* s.say('rama.grief', 'She will send him to me. And then she is alone.');
           yield* s.wait(0.6);
         });
+        s.hero.lookAt(null);
       },
     },
 

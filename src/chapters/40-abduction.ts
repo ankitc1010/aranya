@@ -76,7 +76,7 @@ export default play({
           s.fx('dust', 'flowers', { size: 2, seconds: 3 });
           s.sound('wind');
           yield* s.wait(2.5);
-          s.camera.dolly({ eye: [-34, 0.8, -30.5], at: [-28, 14, -52] }, 4);
+          s.camera.dolly({ eye: [-38, 1, -30], at: [-22, 30, -64] }, 4);
           pushpaka.show(true);
           s.fork(function* () {
             yield* pushpaka.fly([[-38, 26, -34], [-20, 34, -60], [0, 42, -120]], 9, { bank: true });
