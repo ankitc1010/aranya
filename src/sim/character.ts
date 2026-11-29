@@ -81,6 +81,8 @@ export interface Rig {
   readonly neck: Joint;
   readonly head: Joint;
   readonly legs: { readonly l: Leg; readonly r: Leg };
+  /** Every role the sidecar's `skeleton.roles` names, resolved to joints. */
+  readonly roles: Readonly<Record<string, Joint>>;
 }
 
 /** A leg's joints and its rest geometry, measured once so IK never re-derives lengths. */
@@ -460,6 +462,7 @@ function readRig(g: GlbContent, w: Wire, errors: SeamError[]): RigRead | null {
     return j ?? null;
   };
   const roles = Object.fromEntries(ROLES.map((r) => [r, joint(r)])) as Record<(typeof ROLES)[number], Joint | null>;
+  const extra = Object.keys(w.skeleton.roles).filter((k) => !(ROLES as readonly string[]).includes(k)).map((k) => [k, joint(k)] as const);
   const props = (w.gear?.bones ?? []).map((name) => {
     const j = index.get(name);
     if (j === undefined) errors.push({ kind: 'unknownJoint', role: 'gear', name });
@@ -495,7 +498,7 @@ function readRig(g: GlbContent, w: Wire, errors: SeamError[]): RigRead | null {
     return sole.length > 0 ? { ...geometry, sole } : geometry;
   };
   return {
-    rig: { names, parent, order, rest, gear: pick(1), body: pick(0), hips: r.hips, spine: [r.spine, r.chest], neck: r.neck, head: r.head, legs: { l: leg('L'), r: leg('R') } },
+    rig: { names, parent, order, rest, gear: pick(1), body: pick(0), hips: r.hips, spine: [r.spine, r.chest], neck: r.neck, head: r.head, legs: { l: leg('L'), r: leg('R') }, roles: { ...r, ...Object.fromEntries(extra) as Record<string, Joint> } },
     root,
   };
 }

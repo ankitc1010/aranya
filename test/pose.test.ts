@@ -13,7 +13,7 @@ function chain(): Rig {
     names: ['tip', 'mid', 'root'].reverse(),
     parent: Int16Array.from([-1, 0, 1]),
     order: Uint16Array.from([0, 1, 2]),
-    rest, gear: new Uint16Array(0), body: Uint16Array.from([0, 1, 2]), hips: J(0), spine: [], neck: J(1), head: J(2), legs: { l: leg, r: leg },
+    rest, gear: new Uint16Array(0), body: Uint16Array.from([0, 1, 2]), hips: J(0), spine: [], neck: J(1), head: J(2), legs: { l: leg, r: leg }, roles: {},
   };
 }
 
