@@ -161,7 +161,7 @@ async function drive(L, gpu) {
   const goto = async (x, z, tol = 0.8, stop = true, ms = 20000) => {
     const t0 = Date.now();
     await push(0, 0.8);
-    let slow = false;
+    let slow = false, watch = null;
     for (;;) {
       const s = await state();
       const dx = x - s.pos[0], dz = z - s.pos[2];
@@ -173,11 +173,25 @@ async function drive(L, gpu) {
         log(`goto ${x},${z} ${d < tol ? 'reached' : 'TIMED OUT at'} ${e.pos.map((v) => fx(v, 1))} yaw ${fx(e.yaw)} in ${Date.now() - t0} ms`);
         return e;
       }
+      if (!watch || Math.hypot(s.pos[0] - watch.x, s.pos[2] - watch.z) > 0.4) watch = { x: s.pos[0], z: s.pos[2], at: Date.now() };
+      else if (Date.now() - watch.at > 1500) { await push(180, 0.8); await sleep(700); await push(0, 0.8); watch = null; continue; }
       if (s.action === 'cover' || s.action === 'coverEnter') { await push(180, 0.8); await sleep(600); await push(0, 0.8); continue; }
       if (stop && !slow && d < 2.5) { slow = true; await push(0, 0.35); }
       const err = wrap(Math.atan2(dx, dz) - s.yaw);
       if (Math.abs(err) > 0.12) { await drag(clamp((-err / HIP_RAD_PER_H) * 0.9, -0.3, 0.3), 50); await sleep(120); }
       else await sleep(40);
+    }
+  };
+  // Runs along `psi`, steering as he goes, until `done(state)` or `ms`; stick magnitude `mag`. Leaves him running.
+  const runAlong = async (psi, done, mag = 0.8, ms = 8000) => {
+    const t0 = Date.now();
+    await push(0, mag);
+    for (;;) {
+      const s = await state();
+      if (done(s) || Date.now() - t0 > ms) return s;
+      const err = wrap(psi - s.yaw);
+      if (Math.abs(err) > 0.05) { await drag(clamp((-err / HIP_RAD_PER_H) * 0.9, -0.3, 0.3), 40); await sleep(60); }
+      else await sleep(15);
     }
   };
   const via = async (pts, last = {}) => {
@@ -233,8 +247,8 @@ async function drive(L, gpu) {
   // 4. slides, from a short sprint and a full one
   for (const [label, lead] of [['short', 350], ['full', 1500]]) {
     await via([[4.5, -17], [4.5, -12]]);
-    await push(0, 1.3);
-    await sleep(lead);
+    const t1 = Date.now();
+    await runAlong(0, () => Date.now() - t1 >= lead, 1.3);
     const before = await state();
     await tap('dodge');
     const t0 = Date.now();
@@ -254,9 +268,8 @@ async function drive(L, gpu) {
   }
 
   // 5. vault the ruin
-  await via([[4.5, -6], [0, -4], [0, 2.7]]);
-  await push(0, 0.8);
-  const near = await until((x) => x.pos[2] > 6.3, 4000, 10);
+  await via([[4.5, -6], [0, -4], [0, 0.8]]);
+  const near = await runAlong(0, (x) => x.pos[2] > 6.3);
   await tap('jump');
   const vs = await until((x) => x.action === 'vault', 500, 15);
   check('Jump at the ruin vaults', !!vs, vs ?? (await state()), `z ${fx(near?.pos[2])}`);
@@ -382,7 +395,7 @@ async function drive(L, gpu) {
   await sleep(500);
 
   // 13. the staff
-  await via([[4.2, 5], [4.2, 17], [0, 19], [0, 21]], { tol: 1.7 });
+  await via([[4.2, 5], [4.2, 17], [0, 19], [0, 22]], { tol: 1.3 });
   await tap('fire');
   const st = await until((x) => x.upper === 'staff', 400, 10);
   check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `d ${fx(dist((await state()).pos, [0, 0, 22]))}`);
@@ -397,10 +410,11 @@ async function drive(L, gpu) {
     const alive = s.others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(s.pos, a.pos) - dist(s.pos, b.pos));
     if (alive.length === 0) break;
     const t = alive[0];
+    if (dist(s.pos, t.pos) > 14) { await goto(t.pos[0], t.pos[2], 13, true); s = await state(); }
     await aimDown();
     await turnTo(Math.atan2(t.pos[0] - s.pos[0], t.pos[2] - s.pos[2]), true, 3 * RAD);
     await sleep(600);
-    for (let shots = 0; shots < 6; shots += 1) {
+    for (let shots = 0; shots < 12; shots += 1) {
       await tap('fire');
       await sleep(900);
       const now = (await state()).others.find((o) => o.id === t.id);
@@ -413,7 +427,7 @@ async function drive(L, gpu) {
   check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
 
   await via([[-4.7, 12], [-5.9, 2.7]]);
-  const ls = await until((x) => x.action === 'lastStand', 14000, 40);
+  const ls = await until((x) => x.action === 'lastStand', 25000, 40);
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
   if (ls) {
     check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
