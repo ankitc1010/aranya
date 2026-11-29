@@ -368,8 +368,11 @@ D_OPEN = STANCE.set(pelr=(-12, 14, 3), cher=(-20, 12, -3), hedr=(28, -16, 2), rh
 DEFLECT = row('deflect', 'deflect', 'the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter', G_HOLD,
               dict(deflect=[(.5, D_SWEEP, 'linear')], open=[(1, D_OPEN, 'smooth')]), hit=None, face=FACE, feet=standing())
 
+# The left hand pulls back to his waist with the elbow behind him, as in strike2's blow.  Pulled back past its elbow, the folded forearm
+# swung round it in the thrust's two frames, and on the way back to the stance the mix's elbow pole passed through the arm and flipped
+# the elbow over.
 R_THRUST = STANCE.set(pel=(0, 7.0, 1.6), pelr=(-10, 22, 0), cher=(-5, 10, 0), hedr=(12, -16, 0), rh=(-.5, 11.0, 8.0), rel=(-1, -.2, -.2), **blade((0, .05, 1)),
-                      lh=(2.6, 9.4, .6))
+                      lh=(3.2, 8.8, 2.6), lel=(.3, -.3, -1))
 
 
 def riposte():
