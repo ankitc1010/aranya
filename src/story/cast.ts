@@ -11,8 +11,8 @@ export const CAST_CLIPS = {
   pushpaka: ['fly'],
   maricha: ['cry', 'reveal', 'fall'],
   shade: ['idle', 'run', 'attack', 'hurt', 'fall'],
-  rama: ['idle', 'walk', 'run', 'kneel', 'bow_draw', 'bow_aim', 'bow_release', 'hurt', 'fall', 'get_up', 'turn_l', 'turn_r'],
-  laxman: ['idle', 'walk', 'run', 'kneel', 'hurt', 'fall', 'turn_l', 'turn_r', 'strike1_f', 'strike2_f', 'strike3_f'],
+  rama: ['idle', 'walk', 'run', 'sprint', 'dash', 'hurt', 'run_start', 'run_stop', 'turn_l', 'turn_r', 'fall', 'kneel', 'bow_draw', 'bow_aim', 'bow_release', 'knockdown', 'death', 'get_up', 'last_stand', 'slide', 'vault', 'leap', 'jump', 'dive_b', 'dive_l', 'dive_r', 'draw', 'release', 'quick_draw', 'staff', 'staff2', 'aim'],
+  laxman: ['idle', 'walk', 'run', 'sprint', 'run_start', 'run_stop', 'turn_l', 'turn_r', 'dash', 'hurt', 'fall', 'kneel', 'strike1_f', 'strike1_l', 'strike1_r', 'strike1_b', 'strike2_f', 'strike2_l', 'strike2_r', 'strike2_b', 'strike3_f', 'strike3_l', 'strike3_r', 'strike3_b', 'strike4_f', 'strike4_l', 'strike4_r', 'strike4_b', 'charge', 'heavy', 'heavy_full', 'guard', 'block', 'guard_hit', 'guard_break', 'deflect', 'riposte', 'evade_f', 'evade_b', 'evade_l', 'evade_r', 'evade_strike', 'slide_sweep', 'lunge', 'rekha', 'finisher', 'finisher_cut', 'grabbed', 'get_up', 'last_stand', 'knockdown', 'death', 'downed', 'slide', 'jump'],
 } as const;
 
 export type CastModel = keyof typeof CAST_CLIPS;
