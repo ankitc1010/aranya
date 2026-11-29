@@ -173,6 +173,7 @@ async function drive(L, gpu) {
         log(`goto ${x},${z} ${d < tol ? 'reached' : 'TIMED OUT at'} ${e.pos.map((v) => fx(v, 1))} yaw ${fx(e.yaw)} in ${Date.now() - t0} ms`);
         return e;
       }
+      if (s.action === 'cover' || s.action === 'coverEnter') { await push(180, 0.8); await sleep(600); await push(0, 0.8); continue; }
       if (stop && !slow && d < 2.5) { slow = true; await push(0, 0.35); }
       const err = wrap(Math.atan2(dx, dz) - s.yaw);
       if (Math.abs(err) > 0.12) { await drag(clamp((-err / HIP_RAD_PER_H) * 0.9, -0.3, 0.3), 50); await sleep(120); }
@@ -275,10 +276,8 @@ async function drive(L, gpu) {
   const roll = await until((x) => x.action === 'roll', 300, 15);
   check('Dodge with the stick held rolls', !!roll, roll ?? (await state()));
   await until((x) => x.action !== 'roll', 2000, 20);
-  await stickOff();
 
-  // 7 and 8. draw while running, loose, quick-draw. Run south, away from the targets.
-  await via([[4.5, 16], [4.5, 12]], { stop: false });
+  // 7 and 8. draw while running, loose, quick-draw. Still running north from the roll.
   await aimDown();
   const dr = await until((x) => x.upper === 'draw' && x.speed > 4, 1200, 20);
   check('Aim while running draws at speed', !!dr, dr ?? (await state()), `speed ${fx(dr?.speed ?? 0)}`);
@@ -297,7 +296,6 @@ async function drive(L, gpu) {
   await sleep(900);
 
   // 9. dive with a shot
-  await via([[4.5, 3], [4.5, -3]]);
   await aimDown();
   await sleep(500);
   await push(90, 0.8);
@@ -317,7 +315,7 @@ async function drive(L, gpu) {
   await sleep(800);
 
   // 10. cover with a peek
-  await via([[0, -6], [0, 4.5]]);
+  await via([[4.5, 16], [4.5, 3], [0, -6], [0, 4.5]]);
   await push(0, 0.8);
   const cov = await until((x) => x.action === 'cover', 3500, 20);
   await stickOff();
@@ -360,7 +358,7 @@ async function drive(L, gpu) {
   num('lean rms error deg', scripted.lean.rmsErrorDeg);
 
   // 12. aim settle in eight directions, camera facing south from open ground
-  await via([[4.5, 3], [4.5, -9]]);
+  await via([[4.4, 2], [4.4, -9]]);
   await aimDown();
   await sleep(400);
   const settle = [];
@@ -414,7 +412,7 @@ async function drive(L, gpu) {
   s = await state();
   check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
 
-  await via([[-5, 12], [-5.9, 2.7]]);
+  await via([[-4.7, 12], [-5.9, 2.7]]);
   const ls = await until((x) => x.action === 'lastStand', 14000, 40);
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
   if (ls) {
