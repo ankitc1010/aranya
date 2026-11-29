@@ -9,7 +9,7 @@ import { trainingTarget } from '../mechanics/training-target';
  * a sparring target that swats on a beat. No encounter, so no demon code runs.
  */
 export default defineStage({
-  hero: ram,
+  heroes: [ram],
   light: 'morning',
   seed: 50,
   ground: { size: 90, height: () => 0, pathWidth: 1.4 },

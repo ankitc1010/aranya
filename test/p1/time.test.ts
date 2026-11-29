@@ -46,13 +46,13 @@ describe('time scale (P1)', () => {
 
   it('the kill cam wins over focus and a last stand, and ends `after` the followed arrow lands', () => {
     const victim = 9 as ActorId;
-    let s = stepFocus(initFocus(), [{ kind: 'toggle' }, { kind: 'finishing', projectile: 4, victim }], DT);
+    let s = stepFocus(initFocus(), [{ kind: 'toggle' }, { kind: 'finishing', by: { projectile: 4 }, victim }], DT);
     expect(s.mode.kind).toBe('killcam');
     s = stepFocus(s, [{ kind: 'heroDown', by: victim }], DT);
     expect(s.mode.kind).toBe('killcam');
     s = run(s, 0.2);
     expect(s.scales.world).toBe(0.12);
-    s = stepFocus(s, [{ kind: 'landed', projectile: 4 }], DT);
+    s = stepFocus(s, [{ kind: 'landed', by: { projectile: 4 } }], DT);
     expect(run(s, 0.55).mode.kind).toBe('killcam');
     expect(run(s, 0.62).mode.kind).toBe('real');
   });

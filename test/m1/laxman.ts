@@ -4,7 +4,7 @@ import { parseCharacter, type Character } from '../../src/sim/character';
 import type { Window } from '../../src/sim/combat/moves';
 import { MOVE } from '../../src/sim/move';
 import type { SlideGroup } from '../../src/sim/probe';
-import kit from '../../docs/laxman/kit.draft';
+import kit from '../../src/heroes/laxman-combat';
 import { dirAt, rad, seq, type Cue, type Hero } from './harness';
 
 /** Laxman's shipped file, assets/chars/laxman.*, parsed as the game parses it, and its sidecar as read (for the clips' own numbers). */

@@ -26,7 +26,7 @@ describe('the frame-rate gate replayed', () => {
     const models = [...new Set(horde.encounter!.waves[0].spawns.map((s) => s.category.model))];
     const others = new Map<string, Character>();
     for (const m of models) others.set(m, await load(m, FOE_CLIPS));
-    const game = await createGame(horde, (await load('rama', horde.hero.clips)) as never, [], others, undefined, { heroHealth: PERF.heroHealth });
+    const game = await createGame({ ...horde, heroes: [horde.heroes[0]] }, (await load('rama', horde.heroes[0].clips)) as never, [], others, undefined, { heroHealth: PERF.heroHealth });
     const latch = createLatch();
     let fewest = Infinity, attacks = 0;
     const [from, to] = measuredTicks();

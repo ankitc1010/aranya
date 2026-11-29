@@ -108,17 +108,25 @@ async function bootGame(): Promise<void> {
     import('../sim/combat/foe'),
   ]);
   const { stage } = pickStage(location.search);
-  const file = stage.hero.file;
+  const file = stage.heroes[0].file;
   const [glb, sidecar] = await Promise.all([bytes(`chars/${file}.glb`), json(`chars/${file}.json`)]);
 
-  const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
+  const parsed = await parseCharacter(glb, sidecar, stage.heroes[0].clips);
   if (!parsed.ok) return showSeamCard(file, parsed.errors);
+  // His brother, parsed at the same door with his own clip needs.
+  const brothers = new Map<string, { readonly glb: ArrayBuffer; readonly character: Character }>();
+  for (const h of stage.heroes.slice(1)) {
+    const [bin, car] = await Promise.all([bytes(`chars/${h.file}.glb`), json(`chars/${h.file}.json`)]);
+    const p = await parseCharacter(bin, car, h.clips);
+    if (!p.ok) return showSeamCard(h.file, p.errors);
+    brothers.set(h.file, { glb: bin, character: p.value as unknown as Character });
+  }
 
   // Every model the encounter names, parsed at the same door as the hero's, with the demons' clip needs.
   const models = [...new Set([
     ...(stage.encounter?.waves.flatMap((w) => w.spawns.map((s) => s.category.model)) ?? []),
     ...stage.mechanics.flatMap((m) => (m.actors ?? []).map((a) => a.file)),
-  ])].filter((m) => m !== file);
+  ])].filter((m) => m !== file && !brothers.has(m));
   const demons = new Map<string, { readonly glb: ArrayBuffer; readonly character: Character }>();
   for (const [model, bin, car] of await Promise.all(models.map(async (m) => [m, ...(await Promise.all([bytes(`chars/${m}.glb`), json(`chars/${m}.json`)]))] as const))) {
     const p = await parseCharacter(bin as ArrayBuffer, car, FOE_CLIPS);
@@ -128,10 +136,10 @@ async function bootGame(): Promise<void> {
 
   // `?probe&heroHealth=N` is a measurement's hero (test/f1/perf-window.mjs), never the game's.
   const heroHealth = params.has('probe') && params.has('heroHealth') ? Number(params.get('heroHealth')) : undefined;
-  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])), page.settings(), heroHealth === undefined || !Number.isFinite(heroHealth) ? {} : { heroHealth });
+  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons, ...brothers].map(([k, v]) => [k, v.character])), page.settings(), heroHealth === undefined || !Number.isFinite(heroHealth) ? {} : { heroHealth });
   onSettings = (s) => game.configure(s);
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-  const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons);
+  const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons, brothers);
   renderer.setDynamicResolution(page.settings().dynamicResolution);
   onSettings = (s) => {
     game.configure(s);

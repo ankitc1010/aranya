@@ -29,7 +29,7 @@ interface Script { readonly spawn: Vec2; readonly yaw: number; readonly targets:
 
 async function letGo(s: Script) {
   const stage: StageDef = { ...gym, spawn: { at: s.spawn, yaw: s.yaw }, mechanics: s.targets };
-  const game = await createGame(stage, (await load('rama', stage.hero.clips)) as never, [], new Map([['rk_archer', await load('rk_archer', FOE_CLIPS)]]), undefined, { heroHealth: 100_000 });
+  const game = await createGame(stage, (await load('rama', stage.heroes[0].clips)) as never, [], new Map([['rk_archer', await load('rk_archer', FOE_CLIPS)]]), undefined, { heroHealth: 100_000 });
   const latch = createLatch(), thumb = createThumb(latch);
   let drawn = false;
   for (let tick = 0; tick < s.letGo + 90; tick += 1) {

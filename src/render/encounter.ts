@@ -199,7 +199,8 @@ function decalGeometry(a: AttackDef): THREE.BufferGeometry | null {
     case 'arc': return onGround(new THREE.RingGeometry(Math.max(s.inner, 0.05), s.radius, 40, 1, -Math.PI / 2 - s.angle / 2, s.angle));
     case 'ring': return onGround(new THREE.RingGeometry(Math.max(s.inner, 0.02), s.outer, 56)).translate(0, 0, s.ahead + lunge);
     case 'blade':
-    case 'missile': return null;
+    case 'missile':
+    case 'ward': return null;
   }
 }
 
@@ -451,7 +452,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
 
       for (const mesh of missiles.values()) mesh.count = 0;
       for (const pr of cur.projectiles) {
-        if (pr.owner === cur.hero) continue;
+        if (pr.faction === 'ayodhya') continue;
         const mesh = missiles.get(pr.kind) ?? missiles.get('dart')!;
         if (mesh.count >= MISSILE_CAP) continue;
         const was = prev.projectiles.find((x) => x.id === pr.id) ?? pr;

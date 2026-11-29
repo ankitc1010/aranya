@@ -2,6 +2,7 @@ import { defineStage, hills } from '../sim/stage';
 import { defineArena, type Box } from '../sim/combat/arena';
 import { defineEncounter } from '../sim/combat/encounter';
 import ram from '../heroes/ram';
+import laxman from '../heroes/laxman';
 import brute from '../foes/brute';
 import archer from '../foes/archer';
 import spear from '../foes/spear';
@@ -25,7 +26,7 @@ const ramp = (d: number) => {
 };
 
 export default defineStage({
-  hero: ram,
+  heroes: [ram, laxman],
   light: 'dusk',
   seed: 23,
   ground: { size: 100, height: (x, z) => FOREST(x, z) * ramp(Math.hypot(x - CLEARING[0], z - CLEARING[1])), pathWidth: 1.8 },

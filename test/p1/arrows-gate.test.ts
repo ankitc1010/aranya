@@ -131,7 +131,7 @@ async function play(stage: StageDef, seconds: number, drive: (latch: Latch) => (
   const others = new Map<string, Character>();
   const models = new Set([...(stage.encounter?.waves ?? []).flatMap((w) => w.spawns.map((s) => s.category.model)), ...stage.mechanics.flatMap((m) => (m.actors ?? []).map((a) => a.file))]);
   for (const m of models) others.set(m, await load(m, FOE_CLIPS));
-  const game = await createGame(stage, (await load('rama', stage.hero.clips)) as never, [], others, undefined, { heroHealth: 100_000 });
+  const game = await createGame(stage, (await load('rama', stage.heroes[0].clips)) as never, [], others, undefined, { heroHealth: 100_000 });
   const latch = createLatch();
   const step = drive(latch);
   const book = ledger();
@@ -163,7 +163,7 @@ function accounted(t: { arrows: number; struck: number; fallen: number; dodged: 
 }
 
 /** The horde, its demons three times as hardy, so the fight lasts past sixty arrows. */
-const hardy: StageDef = { ...horde, encounter: { ...horde.encounter!, waves: horde.encounter!.waves.map((w) => ({ ...w, spawns: w.spawns.map((sp) => ({ ...sp, category: { ...sp.category, vitals: { ...sp.category.vitals, health: sp.category.vitals.health * 3 } } })) })) as unknown as EncounterDef['waves'] } };
+const hardy: StageDef = { ...horde, heroes: [horde.heroes[0]], encounter: { ...horde.encounter!, waves: horde.encounter!.waves.map((w) => ({ ...w, spawns: w.spawns.map((sp) => ({ ...sp, category: { ...sp.category, vitals: { ...sp.category.vitals, health: sp.category.vitals.health * 3 } } })) })) as unknown as EncounterDef['waves'] } };
 
 describe('gate: every arrow at a demon strikes it or is dodged', () => {
   it('the gym: targets behind the walls and rocks as he runs a loop; training targets never dodge', async () => {

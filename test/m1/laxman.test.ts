@@ -8,7 +8,7 @@ import { body, dirAt, rad, run, seq, type Cue, type Ran } from './harness';
 import { bodyIds, hero, loadLaxman, registry, upperEntries } from './laxman';
 
 /*
- * M1's gates (gates.test.ts) on Laxman's real file, assets/chars/laxman.*, with his kit (docs/laxman/kit.draft.ts) and his
+ * M1's gates (gates.test.ts) on Laxman's real file, assets/chars/laxman.*, with his kit (src/heroes/laxman-combat.ts) and his
  * kit.locomotion over P1's tuning. Every body move in the kit gets an entry-and-exit scenario from a registry derived
  * from the kit. Run: npx vitest run test/m1/laxman.test.ts --silent=false
  * LAXMAN_RUN_PROCEDURAL=1 plays the moves whose clip is missing and whose fallback is procedural instead of skipping them.

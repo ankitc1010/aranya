@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     await (await import('./proof')).proofPage(canvas, glb, sidecar);
     return;
   }
-  const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
+  const parsed = await parseCharacter(glb, sidecar, stage.heroes[0].clips);
   if (!parsed.ok) throw new Error(`rama does not load: ${JSON.stringify(parsed.errors)}`);
   const character: Character = parsed.value;
 
@@ -54,6 +54,7 @@ async function main(): Promise<void> {
       tick: 0,
       hero,
       actors: [{ id: hero, faction: 'ayodhya', file: 'rama', pos: at, yaw, pose, face, move: 'loco', upper: null, health: 100 }],
+      wards: [],
       projectiles: [],
       camera: {
         eye: [pivot[0] - dir[0] * arm, pivot[1] - dir[1] * arm, pivot[2] - dir[2] * arm],
@@ -66,8 +67,11 @@ async function main(): Promise<void> {
       events: [],
       hud: {
         health: 100, maxHealth: 100, meter: 0, lastStand: null, ready: {},
-        label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
+        label: { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' },
         reticle: { aiming: false, target: null, zone: null },
+        brother: null,
+        fade: 0,
+        refused: false,
       },
     };
   };

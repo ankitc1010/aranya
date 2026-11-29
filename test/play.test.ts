@@ -45,7 +45,7 @@ const SCRIPT: readonly Beat[] = [
 async function play(dir: string) {
   const glb = readFileSync(resolve(dir, 'rama.glb'));
   const sidecar = JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8'));
-  const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), sidecar, clearing.hero.clips);
+  const parsed = await parseCharacter(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), sidecar, clearing.heroes[0].clips);
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   records.length = 0;
   const game = await createGame(clearing, parsed.value, parsed.warnings);

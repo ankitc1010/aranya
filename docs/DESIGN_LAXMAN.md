@@ -2,12 +2,11 @@
 
 Laxman is the second playable brother. You swap between him and Ram with one button mid-fight, and the brother you are not playing fights beside you on his own. Ram is the archer who keeps his distance. Laxman is the swordsman who closes in, parries and protects. This page gives his kit, the swap, both brothers as AI, their health, Laxman's motion, and the order unit X2 builds it in.
 
-Laxman's kit is data in `docs/laxman/kit.draft.ts`, written on D1's seam types plus the extensions in section 2. `docs/laxman/check.ts` checks that file and generates the tables marked as generated below, so the numbers on this page are the numbers in the data. Run both from the repo root:
+Laxman's kit is data in `src/heroes/laxman-combat.ts`, on the seam with section 2's extensions. Its tables on this page are the spec: `test/x2/kit.test.ts` runs `docs/laxman/check.ts`'s checks on the kit, and `test/x2/cancels.test.ts` runs every cell of the cancel table below through `stepAct`. A window tuned in the kit is edited in that cell by hand in the same commit. From the repo root:
 
 ```sh
-npx tsc -p docs/laxman          # the draft compiles against the real seam
-npx tsx docs/laxman/check.ts    # the kit checks; exit 1 on a finding or a stale table
-npx tsx docs/laxman/check.ts --write   # after editing the draft: refresh this page's tables and motion-needs.json
+npx tsx docs/laxman/check.ts           # the kit checks; exit 1 on a finding or a stale motion-needs.json
+npx tsx docs/laxman/check.ts --write   # after editing the kit: refresh motion-needs.json, which M1's bake reads
 ```
 
 ## Problem
@@ -30,7 +29,6 @@ Crouch and cover are leaving the game (unit G1), Ram's arrows will fly at the ne
 
 Laxman fights with one sword, as the film's model does. He has eight attacking tools, and each one differs from the others in shape and reach, in what it is for, and in what answers it. `check.ts` holds them apart with the rule F1's `checkCategory` uses for a demon category. A shape is its kind plus what a player reads from it (ankle height, a hollow centre, carried by a lunge). Two shapes of one kind count as the same when their reaches, drive included, are within 25%.
 
-<!-- gen:entries -->
 | Entry | Input | Shape | Reach m | Purpose | Answered by |
 | --- | --- | --- | --- | --- | --- |
 | combo | Fire, tapped | arc wide high solid | 3.1 | pressure | trade |
@@ -41,7 +39,6 @@ Laxman fights with one sword, as the film's model does. He has eight attacking t
 | lunge | Special 1 | line driven | 10.6 | close | sidestep |
 | rekha | Special 2 | ward brother | 3.5 | protect | lob |
 | finisher | Fire, by a broken demon | paired | 2.2 | finish | none |
-<!-- /gen:entries -->
 
 The answers read as follows.
 
@@ -105,9 +102,7 @@ Four strikes chain on Fire. Each strike moves him with a `steer` lunge of 1.0 to
 
 The next strike opens a quarter of the way into the recovery, and a press waits for it in the 150 ms buffer. The evade, the lunge and the finisher open at the start of the recovery, and the guard and the rekha 30% into it. In each strike's last phase the stick moves him at his locomotion speed, as every lunge-driven move does (`drive` in `moves.ts`).
 
-<!-- gen:rhythm -->
 Four strikes chained at their earliest windows take 1.57 s and deal 84 to one target, 53.5 damage a second.
-<!-- /gen:rhythm -->
 
 Ram's released arrow deals 34 to the torso in a draw and release cycle of about 0.8 s, 42 a second, and 85 to the head. Laxman's steady rate beats Ram's body shots and loses to his headshots, and Laxman pays for it with the risk of melee.
 
@@ -162,11 +157,11 @@ Fire from 40% of the dash on gives `evadeStrike`. That is a 200 degree turning c
 - **Slide.** Dodge while sprinting slides 0.7 s on the left hip, decaying at 6 m/s², as Ram's slide does. It needs at least 4.5 m/s to start.
 - **Slide sweep.** Fire during the slide gives `slideSweep`. The sword sweeps 300 degrees round him at ankle height, 2.0 m out, and knocks down. The rising uppercut from the notes waits for a later wave.
 - **Jump.** Ram's jump numbers, with `strike1` open on landing.
-- **Leap.** X2 copies the leap G1 gives Ram, with its numbers, under the tag `laxman.leap` and with his own motion. G1's leap replaces the vault, which is why the draft kit has no `leap` row yet. Its cancels in and out are `jump`'s, so it starts wherever `jump` can, and it takes `evade`, `slide` and `strike1` from its landing. It has no hits, so it joins no entry.
+- **Leap.** G1's leap, with Ram's numbers, under the tag `laxman.leap`. Its cancels in and out are `jump`'s, so it starts wherever `jump` can, and it takes `evade`, `slide`, `strike1` and another leap from its landing. It has no hits, so it joins no entry. Its motion is a new need in `motion-needs.json`; until M1 bakes it, it plays his `jump` clip.
 
 ### The two powers
 
-**Special 1 is the lunge.** He springs at once toward `lungeTarget`, with no crouch. A lunge drive is fastest on its first tick (`drive` in `moves.ts`), so a crouch phase would already carry him 2 m. The drive covers up to 9 m over the dash and the cut, 0.38 s, with iframes for the 0.3 s dash and 0.3 poise throughout. A demon within 1.6 m ahead of him takes 34 and staggers. Actor capsules collide with each other (`physics.ts`, the header), so the lunge stops at the first demon in its way, and his capsule slides off it. It is how a swordsman closes on an archer. It reaches an archer up to 10.5 m away, and one holding 22 m away needs a sprint first. Its cooldown is 7 s.
+**Special 1 is the lunge.** He springs at once toward `lungeTarget`, with no crouch. A lunge drive is fastest on its first tick (`drive` in `moves.ts`), so a crouch phase would already carry him 2 m. The drive covers up to 9 m over the dash and the cut, 0.38 s, with iframes for the 0.3 s dash and 0.3 poise throughout. A demon within 1.6 m ahead of him takes 34 and staggers. The lunge's drive ends the tick its hit lands (`until: 'hit'`), so it stops dead at the first demon in its way. Capsule collision alone did not stop it: his capsule slid off the first demon and the drive carried him on to strike the one behind. It is how a swordsman closes on an archer. It reaches an archer up to 10.5 m away, and one holding 22 m away needs a sprint first. Its cooldown is 7 s.
 
 **Special 2 is the Lakshman Rekha.** He kneels and draws a line on the ground with the sword tip, 0.85 s in all. The line becomes a ring of light 3.5 m in radius and 3 m high, centred where his brother stands at that moment. With no brother up, it rings Laxman instead. The ring stays 8 s and does three things.
 
@@ -238,7 +233,6 @@ His vitals are health 130 (Ram has 100), poise 100 (Ram has 60), poise regen 50 
 
 Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from the move's start, both ends inclusive.
 
-<!-- gen:kit -->
 | Move | Track | Phases (s) | Total s | Iframes s | Armour | Guard and hits | Drive | Cooldown s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | strike1 | body | windup 0.1, active 0.1, recover 0.24 | 0.44 |  |  | arc 2.1 m, 120°, 0.4-1.9 m high; 18 dmg, 24 poise, flinch, push 1.5 (live 0.1-0.2 s) | lunge 1 m (steer) |  |
@@ -259,7 +253,8 @@ Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from 
 | slide | body | drop 0.1, slide 0.7, rise 0.2 | 1 |  |  |  | slide, friction 6 |  |
 | slideSweep | body | windup 0.06, active 0.16, recover 0.3 | 0.52 |  |  | arc 2 m, 300°, 0-0.6 m high; 14 dmg, 40 poise, knockdown, push 2 (live 0.06-0.22 s) | slide, friction 10 |  |
 | jump | body | up 0.35, fall 0.4, land 0.1 | 0.85 |  |  |  | jump 4.5 m/s |  |
-| lunge | body | dash 0.3, cut 0.08, recover 0.4 | 0.78 | 0-0.3 | 0-0.78 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0-0.38 s) | lunge 9 m (target) | 7 |
+| leap | body | up 0.36, fall 0.36, land 0.12 | 0.84 |  |  |  | jump 8.9 m/s, carry 5.6 m/s |  |
+| lunge | body | dash 0.3, cut 0.08, recover 0.4 | 0.78 | 0-0.3 | 0-0.78 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0-0.38 s) | lunge 9 m (target), until it lands | 7 |
 | rekha | body | draw 0.45, seal 0.15, recover 0.25 | 0.85 |  | 0-0.85 x0.3 | ward ring 3.5 m round his brother, 3 m high, 8 s; 10 dmg, 60 poise, stagger, push 7 (live 0.45-0.45 s) | rooted | 18 |
 | finisher | body | close 0.15, disarm 0.3 | 0.45 | 0-0.45 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 0 dmg, 0 poise, grab, push 0, execute (live 0.15-0.15 s) | lunge 0.8 m (target) |  |
 | finisherCut | body | cut 0.1, recover 0.5 | 0.6 | 0-0.35 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 9999 dmg, 999 poise, knockdown, push 3, execute (live 0.05-0.05 s) | rooted |  |
@@ -271,18 +266,16 @@ Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from 
 | lastStand | body | down 0.3, hold 0 | 0.3 |  |  |  | rooted |  |
 | downed | body | fall 0.6, hold 0 | 0.6 |  |  |  | rooted |  |
 | death | body | fall 1.2, dead 0 | 1.2 |  |  |  | rooted |  |
-<!-- /gen:kit -->
 
 ### The cancel table
 
 Rows are the running move. Each cell gives what may cut it, from which phase and share. "any" is the whole move, and "free" is where a pushed stick alone returns him to locomotion. A body move that claims the upper track cuts the guard when it starts. That is how Fire out of a held block starts `strike1` with no cell of its own. X2's cancel test reads this table from this page and runs every cell, as `test/p1/cancels.test.ts` does for Ram's.
 
-<!-- gen:cancels -->
 | From | Into, with the window | Free |
 | --- | --- | --- |
-| locomotion | strike1 any, evade any, slide sprinting, jump any, guard any, block any, lunge any, rekha any, finisher any | - |
-| strike1 | strike2 recover 0.25, charge recover 0, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, rekha recover 0.3, finisher recover 0, jump recover 0.5 | recover 0.6 |
-| strike2 | strike3 recover 0.25, charge recover 0, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, rekha recover 0.3, finisher recover 0, jump recover 0.5 | recover 0.6 |
+| locomotion | strike1 any, evade any, slide sprinting, jump any, leap any, guard any, block any, lunge any, rekha any, finisher any | - |
+| strike1 | strike2 recover 0.25, charge recover 0, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, rekha recover 0.3, finisher recover 0, jump recover 0.5, leap recover 0.5 | recover 0.6 |
+| strike2 | strike3 recover 0.25, charge recover 0, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, rekha recover 0.3, finisher recover 0, jump recover 0.5, leap recover 0.5 | recover 0.6 |
 | strike3 | strike4 recover 0.25, charge recover 0, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, rekha recover 0.3, finisher recover 0 | recover 0.6 |
 | strike4 | strike1 recover 0.5, evade recover 0.2, guard recover 0.4, block recover 0.4, lunge recover 0.2, rekha recover 0.4, finisher recover 0 | recover 0.7 |
 | charge | heavy gather 0 to build 1, heavyFull full 0, evade any, guard any, block any |  |
@@ -294,11 +287,12 @@ Rows are the running move. Each cell gives what may cut it, from which phase and
 | guardBreak | evade recover 0.4 | recover 0.8 |
 | deflect | riposte any, evade any, lunge any, finisher any, strike1 open 0.3 | open 0.6 |
 | riposte | strike2 recover 0.25, evade recover 0, guard recover 0.3, block recover 0.3, lunge recover 0, finisher recover 0 | recover 0.5 |
-| evade | evadeStrike dash 0.4, lunge dash 0.5, strike1 settle 0, guard settle 0, block settle 0, evade settle 0.5, jump settle 0 | settle 0.5 |
+| evade | evadeStrike dash 0.4, lunge dash 0.5, strike1 settle 0, guard settle 0, block settle 0, evade settle 0.5, jump settle 0, leap settle 0 | settle 0.5 |
 | evadeStrike | strike2 recover 0.25, evade recover 0.3, guard recover 0.4, block recover 0.4, lunge recover 0, finisher recover 0 | recover 0.6 |
-| slide | slideSweep slide 0, evade any, jump any | rise 0 |
+| slide | slideSweep slide 0, evade any, jump any, leap any | rise 0 |
 | slideSweep | evade recover 0.3, strike1 recover 0.5 | recover 0.6 |
 | jump | evade land 0, slide land 0, strike1 land 0 | land 0 |
+| leap | evade land 0, slide land 0, strike1 land 0, leap land 0 | land 0 |
 | lunge | strike2 recover 0.2, evade recover 0.2, guard recover 0.4, block recover 0.4, finisher recover 0 | recover 0.6 |
 | rekha | evade recover 0.3, guard recover 0.3, block recover 0.3 | recover 0.6 |
 | finisher | none; then finisherCut |  |
@@ -311,7 +305,6 @@ Rows are the running move. Each cell gives what may cut it, from which phase and
 | lastStand | guard any, block any; then getUp |  |
 | downed | none; then getUp |  |
 | death | none |  |
-<!-- /gen:cancels -->
 
 ## 2. What the seam gains
 

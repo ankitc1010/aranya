@@ -64,8 +64,8 @@ async function main() {
   const squad = flank
     ? [{ category: sword, at: [3, 2] as Vec2 }, { category: archer, at: [-8, 10] as Vec2 }]
     : [{ category: CATS[cid!]!, at: [1, 12] as Vec2 }];
-  const stage: StageDef = { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
-  const ram = await character('rama', panchavati.hero.clips);
+  const stage: StageDef = { ...panchavati, heroes: [panchavati.heroes[0]], spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
+  const ram = await character('rama', panchavati.heroes[0].clips);
   const demons = new Map<string, { glb: ArrayBuffer; character: Character }>();
   for (const m of new Set(squad.map((s) => s.category.model))) demons.set(m, await character(m, FOE_CLIPS));
   const game = await createGame(stage, ram.character as never, [], new Map([...demons].map(([k, v]) => [k, v.character])));

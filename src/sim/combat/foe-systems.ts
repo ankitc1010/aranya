@@ -6,7 +6,7 @@ import type { ActState, Kit, MoveRef } from './moves';
 import { perceive, type Blow } from './perceive';
 import { shapeReach } from './foe';
 import { windowSpan } from './moves';
-import type { Projectile } from './resolve';
+import type { Projectile, Ward } from './resolve';
 import type { CombatSpace } from './space';
 import { direct, ordersOf, squadEvents, type DirectIn, type SquadState, type TokenKind } from './squad';
 import type { WorldEvent } from './world';
@@ -43,6 +43,10 @@ export interface FoesIn {
   readonly encounter: { readonly def: EncounterDef; readonly state: EncounterState } | null;
   /** The hero died for good this tick (his last stand ran out): the encounter rewinds to its checkpoint. */
   readonly heroDied: boolean;
+  /** The rekhas standing, each round its brother. */
+  readonly wards: readonly Ward[];
+  /** Last tick's hits, parries and ward strikes by a brother on a demon. */
+  readonly struck: readonly { readonly by: ActorId; readonly to: ActorId }[];
 }
 
 export interface FoesOut {
@@ -89,9 +93,11 @@ function running(a: FoesIn['actors'][number]): { readonly kind: TokenKind; reado
 
 export function stepFoes(i: FoesIn): FoesOut {
   const heroActor = i.actors.find((a) => a.id === i.hero);
-  const heroAt: Vec2 = heroActor ? [heroActor.body.pos[0], heroActor.body.pos[2]] : [0, 0];
+  const brothers = i.actors.filter((a) => a.faction === heroActor?.faction);
+  const isUp = (a: FoesIn['actors'][number]) => a.vitals.state.kind !== 'down' && a.vitals.state.kind !== 'dead';
   const dead = i.actors.filter((a) => a.vitals.state.kind === 'dead').map((a) => a.id);
-  const encounter = i.encounter === null ? null : i.heroDied ? restartEncounter(i.encounter.def, i.encounter.state, i.time) : stepEncounter(i.encounter.def, i.encounter.state, i.time, heroAt, dead);
+  const at = (a: FoesIn['actors'][number]): Vec2 => [a.body.pos[0], a.body.pos[2]];
+  const encounter = i.encounter === null ? null : i.heroDied ? restartEncounter(i.encounter.def, i.encounter.state, i.time) : stepEncounter(i.encounter.def, i.encounter.state, i.time, brothers.filter(isUp).map(at), dead);
 
   const living = i.actors.filter((a) => a.vitals.state.kind !== 'dead');
   const percepts = perceive({
@@ -111,7 +117,11 @@ export function stepFoes(i: FoesIn): FoesOut {
     const tokens = Object.values(a.kit.moves).map((m) => m.token);
     return { id: a.id, pos: [a.body.pos[0], a.body.pos[2]], percept: percepts.get(a.id)!, melee: tokens.includes('melee'), ranged: tokens.includes('ranged'), asking, done: held };
   });
-  const next = direct(i.squad, { time: i.time, hero: { id: i.hero, pos: heroAt, facing: heroActor?.body.facing ?? 0, speed: heroActor ? Math.hypot(heroActor.body.vel[0], heroActor.body.vel[2]) : 0 }, squad });
+  const heroes = brothers.map((b) => {
+    const w = i.wards.find((x) => x.around === b.id);
+    return { id: b.id, pos: at(b), facing: b.body.facing, speed: Math.hypot(b.body.vel[0], b.body.vel[2]), controlled: b.id === i.hero, up: isUp(b), ward: w === undefined ? null : { at: w.at, radius: w.radius } };
+  });
+  const next = direct(i.squad, { time: i.time, heroes, squad, struck: i.struck });
 
   return {
     encounter,

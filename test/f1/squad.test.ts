@@ -11,7 +11,7 @@ type Spec = { n: number; at: Vec2; melee?: boolean; ranged?: boolean; asking?: {
 const squad = (specs: readonly Spec[]): DirectIn['squad'] =>
   specs.map((s) => ({ id: id(s.n), pos: s.at, percept: s.sees === false ? { hostiles: [], threats: [] } : seesHero, melee: s.melee ?? false, ranged: s.ranged ?? false, asking: s.asking ?? null, done: s.done ?? [] }));
 type Hero = { pos?: Vec2; facing?: Radians; speed?: number };
-const input = (time: number, specs: readonly Spec[], hero: Hero = {}): DirectIn => ({ time, hero: { id: HERO, pos: hero.pos ?? [0, 0], facing: hero.facing ?? 0, speed: hero.speed ?? 0 }, squad: squad(specs) });
+const input = (time: number, specs: readonly Spec[], hero: Hero = {}): DirectIn => ({ time, heroes: [{ id: HERO, pos: hero.pos ?? [0, 0], facing: hero.facing ?? 0, speed: hero.speed ?? 0, controlled: true, up: true, ward: null }], squad: squad(specs), struck: [] });
 
 const role = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.role;
 const tokens = (s: SquadState, n: number) => ordersOf(s).get(id(n))?.tokens ?? [];
@@ -58,7 +58,7 @@ describe('the director: tokens', () => {
 
   it('a squad of one is free and holds every token it can use', () => {
     const s = direct(initSquad(), input(0, [{ n: 21, at: [0, 10], melee: true, ranged: true }]));
-    expect(ordersOf(s).get(id(21))).toEqual({ role: 'free', tokens: ['melee', 'ranged'], goal: null });
+    expect(ordersOf(s).get(id(21))).toEqual({ role: 'free', tokens: ['melee', 'ranged'], goal: null, target: HERO });
   });
 });
 

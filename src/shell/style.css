@@ -338,3 +338,39 @@ body {
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* The swap: the other brother's emblem inside a ring that is his health; the cooldown wedge darkens it, a refusal shakes it. */
+.btn[data-c='swap'] {
+  --c: #2b2318;
+  --life: 1;
+  overflow: visible;
+  color: #fff3d6;
+  display: grid;
+  place-items: center;
+}
+.btn[data-c='swap'] svg { width: 52%; height: 52%; }
+.btn[data-c='swap']::before {
+  inset: -6px;
+  background: conic-gradient(#7fd77a calc(var(--life) * 360deg), #0000008c 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+}
+.btn[data-c='swap'].down::before { background: conic-gradient(#ffd36a calc(var(--life) * 360deg), #e5534bcc 0); }
+.btn[data-c='swap'].shake { animation: swap-shake 0.32s linear; }
+@keyframes swap-shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -5px 0; }
+  40% { translate: 5px 0; }
+  60% { translate: -4px 0; }
+  80% { translate: 3px 0; }
+}
+/* Laxman's Block glints gold while the parry is ready. */
+.btn[data-c='aim'].parry { box-shadow: 0 0 0 1px #000000a6, 0 0 12px 3px #ffd36acc; }
+.btn[data-c='special1'], .btn[data-c='special2'] { --c: #3a2a14; }
+#hud .brother i { background: #7fd77a; }
+#hud .brother.down i { background: #ffd36a; }
+#hud .brother.down { box-shadow: 0 0 0 1px #e5534b; }
+#hud .fade { position: absolute; background: #fff1c9; opacity: 0; pointer-events: none; }
+
+/* A control or HUD part the state turns off: no rule above may show it. */
+#controls [hidden], #hud [hidden] { display: none !important; }

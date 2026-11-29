@@ -642,6 +642,39 @@
     ]
    },
    {
+    "tag": "laxman.leap",
+    "clip": "leap",
+    "describe": "running leap over a log, rock or low wall: one-foot take-off without breaking stride, knees tucked high, the sword held out low to the right, landing on the lead foot and running on",
+    "fallback": "jump",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "up": 0.36,
+     "fall": 0.36,
+     "land": 0.12
+    },
+    "keys": [
+     {
+      "phase": "up",
+      "u": 1,
+      "at": 0.36,
+      "pose": "JUMP_AIR with the knees tucked to the chest over the obstacle, rh (-3.5, 11.0, 1.5), the body leaning forward 20"
+     },
+     {
+      "phase": "fall",
+      "u": 1,
+      "at": 0.72,
+      "pose": "the lead foot reaching down beyond the obstacle"
+     },
+     {
+      "phase": "land",
+      "u": 1,
+      "at": 0.84,
+      "pose": "LAND on the lead foot, already striding into the run"
+     }
+    ]
+   },
+   {
     "tag": "laxman.lunge",
     "clip": "lunge",
     "describe": "a 9 m blur: the body nearly horizontal, sword point leading, until he meets the first demon on the line",

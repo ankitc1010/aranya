@@ -97,7 +97,7 @@ describe('the forest near Panchavati', () => {
       t += 1 / 4;
       if (k % 12 === 0 && hero[1] < 12) hero = [2, hero[1] + 2];
       const kill = k % 8 === 7 && queue.length > 0 ? [queue.shift()!] : [];
-      const out = stepEncounter(encounter, s, t, hero, kill);
+      const out = stepEncounter(encounter, s, t, [hero], kill);
       s = out.state;
       queue.push(...out.spawn.map((x) => x.spec.id));
       peak = Math.max(peak, s.alive.length);

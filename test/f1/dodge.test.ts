@@ -19,7 +19,7 @@ const hero: Known = { id: HERO, pos: [0, 0, -10], visible: true, seen: 0, stance
 function ctx(def: CategoryDef<string>, threats: Percept['threats'], o: { act?: Partial<ActState<string>>; time?: number } = {}): BrainCtx {
   return {
     self: DEMON, body: body([0, 0], Math.PI), vitals: { health: def.vitals.health, poise: def.vitals.poise, lastHit: -10, state: { kind: 'up' } },
-    act: { ...initAct<string>(), ...o.act }, last: null, percept: { hostiles: [hero], threats }, orders: { role: 'pressure', tokens: ['melee'], goal: null }, time: o.time ?? 20,
+    act: { ...initAct<string>(), ...o.act }, last: null, percept: { hostiles: [hero], threats }, orders: { role: 'pressure', tokens: ['melee'], goal: null, target: null }, time: o.time ?? 20,
   };
 }
 /** The first instances from `from` whose roll for the demon passes, or fails, the category's chance. */

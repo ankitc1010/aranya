@@ -44,7 +44,7 @@ function attackPose(c: FoeCharacter, a: AttackDef, t: number, out: Pose): void {
 }
 
 function frame(tick: number, actors: readonly ActorFrame[], events: readonly WorldEvent[], projectiles: WorldFrame['projectiles'] = []): WorldFrame {
-  return { tick, hero: HERO, actors, projectiles, camera: { eye: [0, 0, 0], target: [0, 0, 1], fovY: 0.9 }, focus: { scale: 1, meter: 0, mode: 'real' }, cues: [], props: new Map(), events, hud: undefined as never };
+  return { tick, hero: HERO, actors, projectiles, wards: [], camera: { eye: [0, 0, 0], target: [0, 0, 1], fovY: 0.9 }, focus: { scale: 1, meter: 0, mode: 'real' }, cues: [], props: new Map(), events, hud: undefined as never };
 }
 
 async function main() {

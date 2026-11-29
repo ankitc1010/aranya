@@ -4,7 +4,7 @@ import { sparringPost } from '../mechanics/sparring-post';
 
 /** The slice: a small clearing in the morning light, a path through it, and two posts to strike and dash past. */
 export default defineStage({
-  hero: ram,
+  heroes: [ram],
   light: 'morning',
   seed: 7,
   ground: { size: 96, height: hills({ amp: 1.8, scale: 30, seed: 7 }), pathWidth: 1.6 },

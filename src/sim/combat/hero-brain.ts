@@ -38,7 +38,10 @@ export interface HeroLook {
   readonly reticle: Hud['reticle'];
 }
 
-export type HeroBrain = Extract<Brain<RamMove>, { readonly kind: 'hero' }> & { readonly look: HeroLook };
+/** A brother's player brain: the world reads its look, and resets it when a swap hands it the player. */
+export type PlayerBrain<M extends string = string> = Extract<Brain<M>, { readonly kind: 'hero' }> & { readonly look: HeroLook; reset(): void };
+
+export type HeroBrain = PlayerBrain<RamMove>;
 
 const RELATCH: Radians = (35 * Math.PI) / 180;
 /** Hip fire with nothing under the crosshair flies level along the view, this far. */
@@ -66,12 +69,17 @@ export function createHeroBrain(): HeroBrain {
   let aimPitch: Radians = AIM_PITCH;
   let wasAiming = false;
   let lastTarget: ActorId | null = null;
-  let look: HeroLook = { view: null, aiming: false, label: { fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
+  let look: HeroLook = { view: null, aiming: false, label: { hero: 'ram', fire: 'quickDraw', dodge: 'roll', jump: 'jump' }, reticle: { aiming: false, target: null, zone: null } };
 
   const brain: HeroBrain = {
     kind: 'hero',
     get look() {
       return look;
+    },
+    reset() {
+      basis = latched = lastTarget = null;
+      aimPitch = AIM_PITCH;
+      wasAiming = false;
     },
     decide(ctx: HeroBrainCtx): Intent<RamMove> {
       const input = ctx.input;
@@ -145,6 +153,7 @@ export function createHeroBrain(): HeroBrain {
         view,
         aiming: aiming || (upper !== null && UPPER_DRAWING.has(upper) && aimHeld),
         label: {
+          hero: 'ram',
           fire: upper === 'draw' ? 'fire' : near !== null && !grounded ? 'staff' : 'quickDraw',
           dodge: aiming ? 'dive' : sprinting ? 'slide' : 'roll',
           jump: over !== null ? 'leap' : 'jump',

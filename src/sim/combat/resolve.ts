@@ -1,8 +1,8 @@
-import type { Seconds, Vec3 } from '../math';
+import type { Seconds, Vec2, Vec3 } from '../math';
 import { wrapAngle } from '../math';
 import { HOSTILE, ZONE_DAMAGE, type ActorId, type Body, type BoneRole, type Faction, type HurtZone, type Intent, type Vitals, type VitalState } from './actor';
 import { FOCUS } from './time';
-import type { ActOut, HitSpec, Kit, MoveRef, Reaction } from './moves';
+import type { ActOut, GuardClass, HitShape, HitSpec, Kit, MoveRef, Reaction, Telegraph } from './moves';
 import type { CombatSpace } from './space';
 
 /**
@@ -65,6 +65,28 @@ export interface Impact {
   readonly into: { readonly actor: ActorId; readonly bone: BoneRole } | null;
 }
 
+/**
+ * A standing ring of light (a `ward` hit): `struck` holds the world time each hostile was last struck. It ends at
+ * `until`, world time.
+ */
+export interface Ward {
+  readonly id: number;
+  readonly owner: ActorId;
+  readonly faction: Faction;
+  readonly ref: MoveRef;
+  readonly hit: HitSpec;
+  /** The brother it rings, or its caster with no brother up. */
+  readonly around: ActorId;
+  readonly at: Vec2;
+  /** The height of the ground it stands on: its wall rises `height` from here. */
+  readonly floor: number;
+  readonly radius: number;
+  readonly height: number;
+  readonly every: Seconds;
+  readonly until: Seconds;
+  readonly struck: ReadonlyMap<ActorId, Seconds>;
+}
+
 /** A landed hit. `dir` is the direction it travelled, unit; `part` is which of its move's hits landed. */
 export interface Hit {
   readonly by: MoveRef;
@@ -79,6 +101,10 @@ export interface Hit {
   readonly push: number;
   /** The victim's health reached zero on this hit. */
   readonly lethal: boolean;
+  /** It met the victim's guard: blocked with the chip, or blocked and broke the guard. */
+  readonly guarded?: 'block' | 'broken';
+  /** It lands inside the victim's iframes: an `execute` hit, or a parry's stagger. */
+  readonly sure?: true;
 }
 
 /** One hurtbox in the world this tick. */
@@ -98,7 +124,7 @@ export interface ResolveIn {
    * `kit` gives the vitals' limits, poise regen and whether this actor goes down into a last stand; `intent` gives
    * where a missile aims (the hero's aim point, a demon's target).
    */
-  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string> }[];
+  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string>; readonly shielded: boolean; readonly ai?: { readonly deals: number; readonly takes: number } }[];
   readonly hurtboxes: readonly PlacedHurtbox[];
   readonly projectiles: readonly Projectile[];
   readonly space: CombatSpace;
@@ -106,6 +132,9 @@ export interface ResolveIn {
   bone(actor: ActorId, bone: BoneRole, local: Vec3, when: 'now' | 'last'): Vec3;
   /** The demon whose death ends the encounter, which the kill cam watches; null without one. */
   readonly last: ActorId | null;
+  /** The brother the player plays. */
+  readonly controlled: ActorId;
+  readonly wards: readonly Ward[];
 }
 
 export interface ResolveOut {
@@ -120,6 +149,9 @@ export interface ResolveOut {
   readonly impacts: readonly Impact[];
   /** Guided projectiles whose target dodged them this tick: the lock broke, and they fly past. */
   readonly evaded: readonly { readonly by: MoveRef; readonly projectile: number; readonly to: ActorId }[];
+  readonly wards: readonly Ward[];
+  /** Perfect parries this tick: `by` is the guard's move, `to` the attacker it staggered. */
+  readonly parries: readonly { readonly by: MoveRef; readonly to: ActorId }[];
 }
 
 export function resolve(i: ResolveIn): ResolveOut {
@@ -133,6 +165,7 @@ export function resolve(i: ResolveIn): ResolveOut {
   }
   const hits: Hit[] = [];
   const dodges: { by: MoveRef; to: ActorId }[] = [];
+  const parries: { by: MoveRef; to: ActorId }[] = [];
   /** Victims each hit of each instance struck this tick, by `instance:part`, beside the ones its Running already lists. */
   const struck = new Map<string, Set<ActorId>>();
   const isStruck = (a: Actor, ref: MoveRef, part: number, victim: ActorId) => {
@@ -140,32 +173,74 @@ export function resolve(i: ResolveIn): ResolveOut {
     return (r?.struck.some((x) => x.part === part && x.to === victim) ?? false) || (struck.get(`${ref.instance}:${part}`)?.has(victim) ?? false);
   };
 
-  /** Lands a hit, or logs a dodge inside the victim's iframes. Returns whether it landed. */
-  const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
-    const v = vitals.get(victim.id)!;
-    if (v.state.kind !== 'up') return false;
-    if (victim.act.invulnerable) {
-      dodges.push({ by, to: victim.id });
-      return false;
-    }
-    const { damage, poise } = damageOf(spec, zone, victim.act.armour);
-    const health = Math.max(0, v.health - damage);
-    const left = v.poise - poise;
-    const reaction = reactionOf(spec, left);
-    const lethal = health <= 0;
-    const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : { kind: 'dead', at: i.time };
-    vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
-    hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: spec.push, lethal });
+  const strikes = (by: MoveRef, part: number, victim: ActorId) => {
     const key = `${by.instance}:${part}`;
     let set = struck.get(key);
     if (!set) struck.set(key, (set = new Set()));
-    set.add(victim.id);
-    return true;
+    set.add(victim);
+  };
+
+  /**
+   * Lands a hit, or logs a dodge inside the victim's iframes, or meets his guard. `from` is the way back to the hit's
+   * source on the ground, for the guard's arc. A hit on a last stand reaches only a parry.
+   */
+  const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3, back: Vec2 | null, shot = false): Landing => {
+    const v = vitals.get(victim.id)!;
+    if (victim.shielded || (v.state.kind !== 'up' && v.state.kind !== 'lastStand')) return 'missed';
+    if (victim.act.invulnerable && !spec.execute) {
+      if (v.state.kind === 'up') dodges.push({ by, to: victim.id });
+      return 'missed';
+    }
+    const g = victim.act.guard;
+    const cls = guardClassOf(from.kit.moves[by.move]?.telegraph ?? null, spec);
+    const facing = victim.body.facing;
+    const inArc = g !== null && back !== null && Math.abs(wrapAngle(Math.atan2(back[0], back[1]) - facing)) <= g.arc / 2;
+    if (inArc && g.parry && cls === 'parry') {
+      const guardRef = guardRefOf(victim);
+      const away = Math.hypot(from.body.pos[0] - victim.body.pos[0], from.body.pos[2] - victim.body.pos[2]);
+      const toward: Vec3 = away > 1e-6 ? [(from.body.pos[0] - victim.body.pos[0]) / away, 0, (from.body.pos[2] - victim.body.pos[2]) / away] : [Math.sin(facing), 0, Math.cos(facing)];
+      const fv = vitals.get(from.id)!;
+      const left = fv.poise - PARRY.poise;
+      vitals.set(from.id, { ...fv, poise: left <= 0 ? from.kit.vitals.poise : left, lastHit: i.time });
+      hits.push({ by: guardRef, part: 0, to: from.id, zone: 'torso', at: [from.body.pos[0], from.body.pos[1] + CHEST, from.body.pos[2]], dir: toward, damage: 0, poise: PARRY.poise, reaction: 'stagger', push: PARRY.push, lethal: false, sure: true });
+      parries.push({ by: guardRef, to: from.id });
+      strikes(by, part, victim.id);
+      return 'guarded';
+    }
+    if (v.state.kind !== 'up') return 'missed';
+    const blocked = inArc && cls !== 'none';
+    // A blocked blow meets the sword before the chest, whatever it would have struck.
+    const raw = damageOf(spec, blocked ? 'torso' : zone, victim.act.armour);
+    const scaled = raw.damage * (from.ai?.deals ?? 1) * (victim.ai?.takes ?? 1);
+    const damage = blocked ? scaled * g!.chip : scaled;
+    const poise = blocked ? raw.poise * g!.poise : raw.poise;
+    // The last demon falls only to the player: his arrow or his finisher. Any other killing blow leaves it at 1, staggered.
+    const spared = victim.id === i.last && v.health - damage <= 0 && !(from.id === i.controlled && (shot || spec.execute));
+    const health = spared ? 1 : Math.max(0, v.health - damage);
+    const left = v.poise - poise;
+    const reaction = spared ? 'stagger' : reactionOf(spec, left);
+    const lethal = health <= 0;
+    const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : fallen(victim);
+    vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
+    const guarded = blocked ? { guarded: left <= 0 ? 'broken' as const : 'block' as const } : {};
+    hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: blocked ? spec.push * PARRY.blockPush : spec.push, lethal, ...guarded, ...(spec.execute ? { sure: true as const } : {}) });
+    strikes(by, part, victim.id);
+    return blocked ? 'guarded' : 'landed';
   };
 
   const hostiles = (a: Actor) => i.actors.filter((b) => (HOSTILE[a.faction] as readonly Faction[]).includes(b.faction));
+  /** A brother is an actor whose kit can go down; his brothers are the others on his side who can. */
+  const brothersOf = (a: Actor) => i.actors.filter((b) => b.id !== a.id && b.faction === a.faction && b.kit.down !== undefined);
+  const sameSide = (a: Actor, id: ActorId) => byId.get(id)?.faction === a.faction;
+  /** At zero health with no last stand: down while a brother is up, else dead. */
+  const fallen = (a: Actor): VitalState => {
+    const standing = a.kit.down !== undefined && brothersOf(a).some((b) => { const k = vitals.get(b.id)!.state.kind; return k === 'up' || k === 'lastStand'; });
+    return standing ? { kind: 'down', at: i.time, revive: 0 } : { kind: 'dead', at: i.time };
+  };
   const projectiles: Projectile[] = [];
   const survivors: Projectile[] = [];
+  /** The rekhas standing this tick, and those spawned by a ward hit going live. */
+  const wards: Ward[] = i.wards.filter((w) => i.time < w.until).map((w) => ({ ...w }));
 
   // Melee and root shapes, and missiles spawned this tick.
   for (const a of i.actors) {
@@ -176,7 +251,15 @@ export function resolve(i: ResolveIn): ResolveOut {
         if (live.first) projectiles.push(...spawn(a, ref, live.hit, live.part, shape, i, byId, boxes));
         continue;
       }
+      if (shape.kind === 'ward') {
+        if (live.first) {
+          const around = brothersOf(a).find((b) => vitals.get(b.id)!.state.kind === 'up') ?? a;
+          wards.push({ id: ref.instance, owner: a.id, faction: a.faction, ref, hit: live.hit, around: around.id, at: [around.body.pos[0], around.body.pos[2]], floor: around.body.pos[1], radius: shape.radius, height: shape.height, every: shape.every, until: i.time + shape.life, struck: new Map() });
+        }
+        continue;
+      }
       for (const victim of hostiles(a)) {
+        if (live.hit.execute && victim.id !== a.intent.target) continue;
         if (isStruck(a, ref, live.part, victim.id)) continue;
         const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
         if (touch === null) continue;
@@ -185,9 +268,29 @@ export function resolve(i: ResolveIn): ResolveOut {
         const dx = victim.body.pos[0] - a.body.pos[0], dz = victim.body.pos[2] - a.body.pos[2];
         const l = Math.hypot(dx, dz);
         const dir: Vec3 = l > 1e-6 ? [dx / l, 0, dz / l] : [Math.sin(a.body.facing), 0, Math.cos(a.body.facing)];
-        land(ref, live.part, a, live.hit, victim, touch.zone, touch.at, dir);
+        land(ref, live.part, a, live.hit, victim, touch.zone, touch.at, dir, [-dir[0], -dir[2]]);
       }
     }
+  }
+
+  // The rekha: a hostile inside the ring, or crossing into it, is struck and thrown out, at most once in its `every`.
+  // A demon in an armour window, or running a red-flash attack, crosses it.
+  for (const [k, w] of wards.entries()) {
+    const owner = byId.get(w.owner);
+    if (owner === undefined) continue;
+    const struck = new Map(w.struck);
+    for (const victim of i.actors) {
+      if (!(HOSTILE[w.faction] as readonly Faction[]).includes(victim.faction) || vitals.get(victim.id)!.state.kind !== 'up') continue;
+      const dx = victim.body.pos[0] - w.at[0], dz = victim.body.pos[2] - w.at[1];
+      const d = Math.hypot(dx, dz);
+      if (d > w.radius + CAPSULE || (struck.get(victim.id) ?? -Infinity) + w.every > i.time + 1e-9) continue;
+      const run = victim.act.state.body;
+      const flash = run !== null && victim.kit.moves[run.move]?.telegraph?.cue === 'redFlash';
+      if (victim.act.armour < 1 || flash) continue;
+      const out: Vec3 = d > 1e-6 ? [dx / d, 0, dz / d] : [Math.sin(victim.body.facing), 0, Math.cos(victim.body.facing)];
+      if (land(w.ref, 0, owner, w.hit, victim, 'torso', [victim.body.pos[0], victim.body.pos[1] + CHEST, victim.body.pos[2]], out, null) !== 'missed') struck.set(victim.id, i.time);
+    }
+    wards[k] = { ...w, struck };
   }
 
   // Projectiles: gravity or guidance, then the first of a static or a hostile hurtbox along this tick's path.
@@ -222,8 +325,16 @@ export function resolve(i: ResolveIn): ResolveOut {
     const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
     const dir: Vec3 = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
     const stop = (at: Vec3, into: Impact['into']): Impact => ({ projectile: p.id, owner: p.owner, ref: p.ref, at, dir, into });
+    // A missile meets a guard from the way it came, unless it falls in from above.
+    const across = Math.hypot(vel[0], vel[2]);
+    const back: Vec2 | null = across < FROM_ABOVE * speed ? null : [-vel[0] / across, -vel[2] / across];
     for (const m of meets) {
-      if (owner !== undefined && land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir)) {
+      const landing = owner === undefined ? 'missed' : land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir, back, true);
+      if (landing === 'guarded') {
+        stopped = stop(m.at, null);
+        break;
+      }
+      if (landing === 'landed') {
         struckBy.push(m.victim.id);
         if (pierce-- <= 0) {
           stopped = stop(m.at, { actor: m.victim.id, bone: m.bone });
@@ -236,19 +347,36 @@ export function resolve(i: ResolveIn): ResolveOut {
       }
     }
     if (stopped === null && wall <= 1) stopped = stop(lerp3(p.pos, to, wall), null);
+    if (stopped === null) {
+      const burnt = burns(wards, p, to);
+      if (burnt !== null) stopped = stop(burnt, null);
+    }
     const age = p.age + i.dt;
     if (stopped !== null) impacts.push(stopped);
     else if (age < p.spec.life) survivors.push({ ...p, pos: to, vel, age, struck: struckBy, guide: arrived ? null : guide });
   }
 
-  // The last stand: a kill of the one who downed him, or any headshot of his, recovers him; time running out kills him.
+  // The last stand: a kill of the one who downed him by either brother, a headshot of his, or his perfect parry,
+  // recovers him; time running out puts him down while his brother is up, else kills him.
   for (const a of i.actors) {
     const v = vitals.get(a.id)!;
     if (v.state.kind !== 'lastStand') continue;
     const by = v.state.by;
-    const saved = hits.some((h) => h.by.actor === a.id && (h.zone === 'head' || (h.to === by && h.lethal)));
+    const saved = hits.some((h) => (h.by.actor === a.id && h.zone === 'head') || (h.to === by && h.lethal && sameSide(a, h.by.actor))) || parries.some((p) => p.by.actor === a.id);
     if (saved) vitals.set(a.id, { ...v, health: a.kit.vitals.health * RECOVER, state: { kind: 'up' } });
-    else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: { kind: 'dead', at: i.time } });
+    else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: fallen(a) });
+  }
+
+  // A brother down: the one who is up standing over him, still and slow, revives him over REVIVE.time; leaving drains it.
+  for (const a of i.actors) {
+    const v = vitals.get(a.id)!;
+    if (v.state.kind !== 'down') continue;
+    const near = brothersOf(a).some((b) => {
+      const bv = vitals.get(b.id)!;
+      return bv.state.kind === 'up' && b.act.state.body === null && Math.hypot(b.body.vel[0], b.body.vel[2]) <= REVIVE.speed && Math.hypot(b.body.pos[0] - a.body.pos[0], b.body.pos[2] - a.body.pos[2]) <= REVIVE.within;
+    });
+    const revive = Math.max(0, v.state.revive + (near ? i.dt / REVIVE.time : -REVIVE.drain * i.dt));
+    vitals.set(a.id, revive >= 1 ? { health: a.kit.vitals.health * REVIVE.health, poise: a.kit.vitals.poise, lastHit: v.lastHit, state: { kind: 'up' } } : { ...v, state: { ...v.state, revive } });
   }
 
   // Poise refills once it has gone regenDelay without a hit.
@@ -260,10 +388,54 @@ export function resolve(i: ResolveIn): ResolveOut {
   }
 
   const old = new Set(i.projectiles.map((p) => p.id));
-  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded };
+  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded, wards, parries };
 }
 
 type Actor = ResolveIn['actors'][number];
+type Landing = 'landed' | 'guarded' | 'missed';
+
+/** A body inside a rekha is one whose centre is within the ring's radius plus this, its capsule's radius. */
+const CAPSULE = 0.3;
+
+/**
+ * Where a hostile missile's step crosses a standing rekha's wall from outside to inside below its height, if it does: it
+ * burns there. One that comes in over the wall's top falls inside and is not burnt.
+ */
+function burns(wards: readonly Ward[], p: Projectile, to: Vec3): Vec3 | null {
+  for (const w of wards) {
+    if (!(HOSTILE[w.faction] as readonly Faction[]).includes(p.faction)) continue;
+    const r0 = Math.hypot(p.pos[0] - w.at[0], p.pos[2] - w.at[1]), r1 = Math.hypot(to[0] - w.at[0], to[2] - w.at[1]);
+    if (r0 <= w.radius || r1 > w.radius) continue;
+    const k = (r0 - w.radius) / Math.max(1e-6, r0 - r1);
+    const at = lerp3(p.pos, to, k);
+    if (at[1] - w.floor <= w.height) return at;
+  }
+  return null;
+}
+
+/** A parry staggers the attacker with this poise and push; a block pushes the defender at this share of the hit's push. */
+const PARRY = { poise: 60, push: 2.5, blockPush: 0.4 } as const;
+/** A missile whose speed across the ground is under this share of its speed falls in from above: no guard meets it. */
+const FROM_ABOVE = 0.2;
+/** A hit whose top is at most this high is an ankle sweep: blocked, not parried. */
+const LOW_TOP = 0.8;
+
+/**
+ * What a guard can do against a hit, in this order: a red flash cannot be blocked or parried; a missile, a ring, or a
+ * hit whose top is at most LOW_TOP high can be blocked but not parried; every other melee hit can be either.
+ */
+export function guardClassOf(telegraph: Telegraph | null, hit: HitSpec): GuardClass {
+  if (telegraph?.cue === 'redFlash' || hit.shape.kind === 'ward') return 'none';
+  const s = hit.shape;
+  if (s.kind === 'missile' || s.kind === 'ring' || ((s.kind === 'arc' || s.kind === 'line') && s.height[1] <= LOW_TOP)) return 'block';
+  return 'parry';
+}
+
+/** The running move whose guard is up: the upper track's guard or block, else a body move's (the jolt). */
+function guardRefOf(a: Actor): MoveRef {
+  const r = [a.act.state.upper, a.act.state.body].find((x) => x !== null && a.kit.moves[x.move]?.guard !== undefined)!;
+  return { actor: a.id, move: r.move, instance: r.instance };
+}
 
 /** Height above the feet a melee hit is judged from for walls, and a missile without a bone aims from. */
 const CHEST = 1.35;
@@ -271,6 +443,8 @@ const CHEST = 1.35;
 const LAST_STAND: Seconds = FOCUS.lastStand.window * FOCUS.lastStand.world;
 /** The share of full health a recovered last stand gives back. */
 const RECOVER = 0.35;
+/** The revive: within this many metres, at this ground speed or under, for this many world seconds; it drains this share a second, and gives back this share of health. */
+const REVIVE = { within: 1.6, speed: 2, time: 2.5, drain: 0.5, health: 0.4 } as const;
 /** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
 /** A guided arrow's arc rises this share of its flight's length over the straight line at its middle: 0.9 m over 30 m. */
@@ -389,7 +563,7 @@ function bladeTouch(a: Actor, shape: Extract<HitSpec['shape'], { kind: 'blade' }
 }
 
 /** The root shapes, laid on the attacker's feet and facing, against a hurtbox sampled at its ends and middle. */
-function rootTouch(body: Body, shape: Exclude<HitSpec['shape'], { kind: 'blade' } | { kind: 'missile' }>, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
+function rootTouch(body: Body, shape: Exclude<HitShape, { kind: 'blade' } | { kind: 'missile' } | { kind: 'ward' }>, boxes: readonly PlacedHurtbox[]): { zone: HurtZone; at: Vec3 } | null {
   const fx = Math.sin(body.facing), fz = Math.cos(body.facing);
   const inside = (p: Vec3, r: number): boolean => {
     const h = p[1] - body.pos[1];

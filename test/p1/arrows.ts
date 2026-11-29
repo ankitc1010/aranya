@@ -44,7 +44,7 @@ function stageOf(): { stage: StageDef; models: readonly string[] } {
     // Undying, so the shot runs until it dodges an arrow; Ram backs off when it closes, so he keeps shooting rather than swinging the staff.
     const squad = [{ category: { ...sword, vitals: { ...sword.vitals, health: 1e6 } }, at: [1, 12] as [number, number] }];
     return {
-      stage: { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'one', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) },
+      stage: { ...panchavati, heroes: [panchavati.heroes[0]], spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'one', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) },
       models: [sword.model],
     };
   }
@@ -56,7 +56,7 @@ function stageOf(): { stage: StageDef; models: readonly string[] } {
 
 async function main() {
   const { stage, models } = stageOf();
-  const ram = await character('rama', stage.hero.clips);
+  const ram = await character('rama', stage.heroes[0].clips);
   const demons = new Map<string, { glb: ArrayBuffer; character: Character }>();
   for (const m of models) demons.set(m, await character(m, FOE_CLIPS));
   const game: Game = await createGame(stage, ram.character as never, [], new Map([...demons].map(([k, v]) => [k, v.character])));

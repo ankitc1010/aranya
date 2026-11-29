@@ -49,7 +49,7 @@ export interface AranyaHook {
     readonly pos: readonly [number, number, number];
     readonly yaw: number;
     readonly focus: { readonly mode: string; readonly scale: number };
-    readonly hud: { readonly health: number; readonly meter: number; readonly lastStand: number | null; readonly label: Record<string, string>; readonly reticle: { readonly aiming: boolean; readonly target: number | null; readonly zone: string | null } };
+    readonly hud: { readonly health: number; readonly meter: number; readonly lastStand: number | null; readonly label: Record<string, string | boolean>; readonly reticle: { readonly aiming: boolean; readonly target: number | null; readonly zone: string | null } };
     /** Where the camera looks, yaw with the hero's sense (toward +x positive): what the crosshair and hip fire follow. */
     readonly view: { readonly yaw: number };
     readonly others: readonly { readonly id: number; readonly pos: readonly [number, number, number]; readonly move: string; readonly health: number }[];

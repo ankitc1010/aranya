@@ -45,7 +45,7 @@ const ORBIT_DRAG = 2.6 / 60 / deg(150);
 
 function stage(mechanics: readonly MechanicSpec[], spawnYaw = 0): StageDef<'bow_draw' | 'bow_release'> {
   return defineStage({
-    hero: ram,
+    heroes: [ram],
     light: 'morning',
     seed: 3,
     ground: { size: 80, height: () => 0, pathWidth: 1 },

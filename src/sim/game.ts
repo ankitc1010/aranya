@@ -2,7 +2,6 @@ import type { Character, SeamWarning } from './character';
 import { placeProps, sampleGround, type Heightfield, type Placement, type StageDef } from './stage';
 import type { ActorId } from './combat/actor';
 import { DEFAULT_SETTINGS, type ControlSettings } from './combat/controls';
-import { createHeroBrain } from './combat/hero-brain';
 import { createWorld, type World, type WorldFrame } from './combat/world';
 
 /**
@@ -15,7 +14,7 @@ export interface Game extends World {
   readonly world: { readonly ground: Heightfield; readonly placements: readonly Placement[] };
 }
 
-/** The hero is always actor 1. */
+/** The hero the player starts as is always actor 1; his brother is 2. */
 export const HERO = 1 as ActorId;
 
 /** The hero's own frame: his actor in the world frame. */
@@ -24,24 +23,28 @@ export function heroOf(f: WorldFrame) {
 }
 
 /**
- * `others` holds every other character file the stage's encounter names (each category's model), parsed at the
+ * `others` holds every other character file the stage names (his brother's, each category's model), parsed at the
  * boundary like the hero's.
  */
 export async function createGame<C extends string>(
   stage: StageDef<C>,
-  character: Character<StageDef<C>['hero']['clips']>,
+  character: Character<StageDef<C>['heroes'][0]['clips']>,
   warnings: readonly SeamWarning[],
   others: ReadonlyMap<string, Character> = new Map(),
   settings: ControlSettings = DEFAULT_SETTINGS,
   /** A measurement's own hero: a health that keeps him standing, so a frame-rate run is eight demons fighting him throughout. */
   measure: { readonly heroHealth?: number } = {},
 ): Promise<Game> {
-  const kit = measure.heroHealth === undefined ? stage.hero.kit : { ...stage.hero.kit, vitals: { ...stage.hero.kit.vitals, health: measure.heroHealth } };
+  const first = stage.heroes[0];
+  const kit = measure.heroHealth === undefined ? first.kit : { ...first.kit, vitals: { ...first.kit.vitals, health: measure.heroHealth } };
   const ground = sampleGround(stage);
   const placements = placeProps(stage, ground);
-  const characters = new Map<string, Character>([...others, [stage.hero.file, character as unknown as Character]]);
+  const characters = new Map<string, Character>([...others, [first.file, character as unknown as Character]]);
   const world = await createWorld({
-    hero: { id: HERO, faction: 'ayodhya', file: stage.hero.file, kit, brain: createHeroBrain() },
+    heroes: [
+      { id: HERO, faction: 'ayodhya', file: first.file, kit, brain: first.brain(), ...(first.ally ? { ally: first.ally() } : {}) },
+      ...stage.heroes.slice(1).map((h, i) => ({ id: (HERO + 1 + i) as ActorId, faction: 'ayodhya' as const, file: h.file, kit: h.kit, brain: h.brain(), ...(h.ally ? { ally: h.ally() } : {}) })),
+    ],
     spawn: { at: [stage.spawn.at[0], 0, stage.spawn.at[1]], yaw: stage.spawn.yaw },
     arena: stage.arena ?? null,
     encounter: stage.encounter ?? null,

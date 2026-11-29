@@ -21,7 +21,7 @@ function ctx(def: CategoryDef<string>, o: { hero?: Known | null; orders?: Partia
     act: { ...initAct<string>(), ...o.act },
     last: null,
     percept: { hostiles: known ? [known] : [], threats: [] },
-    orders: { role: 'pressure', tokens: ['melee', 'ranged'], goal: null, ...o.orders },
+    orders: { role: 'pressure', tokens: ['melee', 'ranged'], goal: null, target: null, ...o.orders },
     time: o.time ?? 20,
   };
 }
