@@ -310,21 +310,30 @@ export default play({
         demon.show(false);
         const boss = s.spawn(maricha, 'deerClearing', { face: s.hero });
         s.objective({ text: 'Maricha', targets: [boss] }); // new line
-        // His phases: at two thirds he splits off shades to cover him, at a third he calls up the rest.
+        // His phases: at two thirds his maya splits two shades off him; at a third the clearing fills with them, and
+        // the music turns to the maya's.
         yield* s.race({ down: boss.defeated(), hurt: s.until(() => boss.health() < 0.66) });
         if (boss.alive()) {
-          s.fx('gold', boss.pos(), { size: 2, seconds: 1.5 });
+          s.fx('gold', boss.pos(), { size: 2.5, seconds: 1.5 });
+          s.sound('gold');
+          s.shake(0.25, 0.5);
           s.bark('maricha.cry', 'Raghava…');
-          s.foes([{ category: shade, at: 'clearingFar', role: 'flank' }, { category: shade, at: [36, 40] }]);
+          const split = s.foes([{ category: shade, at: 'clearingFar', role: 'flank' }, { category: shade, at: [36, 40] }]);
+          for (const f of split.members) s.fx('gold', f.pos(), { size: 1.4, seconds: 1.2 });
           yield* s.race({ down: boss.defeated(), hurt: s.until(() => boss.health() < 0.33) });
         }
         if (boss.alive()) {
-          s.fx('gold', boss.pos(), { size: 3, seconds: 2 });
-          s.shake(0.4, 0.8);
+          s.music('maya', { fade: 1 });
+          s.fx('smoke', 'clearing', { size: 7, seconds: 10 });
+          s.fx('gold', boss.pos(), { size: 3.5, seconds: 2 });
+          s.sound('roar');
+          s.shake(0.45, 0.9);
           s.bark('maricha.cry', 'Raghava, Raghava…', { seconds: 3 });
-          s.foes([{ category: shade, at: [44, 33] }, { category: shade, at: [37, 42.5], role: 'flank' }, { category: shade, at: [46, 40] }]);
+          const rest = s.foes([{ category: shade, at: [44, 33] }, { category: shade, at: [37, 42.5], role: 'flank' }, { category: shade, at: [46, 40] }]);
+          for (const f of rest.members) s.fx('gold', f.pos(), { size: 1.4, seconds: 1.2 });
           yield* boss.defeated();
         }
+        s.music(null, { fade: 2 });
         s.objective(null);
         fell = [boss.pos()[0], boss.pos()[2]];
         // The body lies until the encounter clears it; his last cry is the next beat's, where he fell.
