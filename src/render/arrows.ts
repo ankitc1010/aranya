@@ -26,8 +26,8 @@ const SPARK_S = 0.17;
 const TRAIL_M = 2.5;
 const TRAIL_S = 0.05;
 /** Smallest widths on screen, CSS px: readable at 30 m on a phone held sideways. */
-const PX = { shaft: 3, trail: 3.5, spark: 18, marker: 22 } as const;
-const FLY_CAP = 16, STUCK_CAP = 32, TRAIL_CAP = 16, SPARK_CAP = 8;
+const PX = { shaft: 3, trail: 3.5, spark: 18, marker: 22, glint: 24 } as const;
+const FLY_CAP = 16, STUCK_CAP = 32, TRAIL_CAP = 16, SPARK_CAP = 8, GLINT_CAP = 4;
 const VERTS_PER_TRAIL = 12, INDICES_PER_TRAIL = 24;
 const MARKER_GLIDE_S = 0.04;
 
@@ -125,7 +125,7 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
   const sparks = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({ map: starTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, forceSinglePass: true }),
-    SPARK_CAP * 2,
+    (SPARK_CAP + GLINT_CAP) * 2,
   );
   sparks.setColorAt(0, new THREE.Color());
   sparks.frustumCulled = false;
@@ -159,6 +159,10 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
   const color = new THREE.Color();
   const counts = { flying: 0, stuck: 0, sparks: 0, marker: false };
 
+  let unit = 0;
+  let eyeAt = new THREE.Vector3();
+  /** Metres that cover `px` CSS px at `at`'s distance from the eye. */
+  const metres = (px: number, at: THREE.Vector3) => px * unit * at.distanceTo(eyeAt);
   const fatten = (out: THREE.Matrix4, s: number) => (s > 1 ? out.multiply(fat.makeScale(s, s, 1)) : out);
 
   const addStuck = (impact: WorldFrame['events'][number] & { kind: 'impact' }, now: number) => {
@@ -215,12 +219,13 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         }
       }
       const now = clock - (1 - alpha) * DT * scale;
-      const unit = (2 * Math.tan((camera.fov * Math.PI) / 360)) / heightPx;
+      unit = (2 * Math.tan((camera.fov * Math.PI) / 360)) / heightPx;
       const cp = camera.position;
-      const metres = (px: number, at: THREE.Vector3) => px * unit * at.distanceTo(cp);
+      eyeAt = cp;
 
       let n = 0;
       let trailsN = 0;
+      let inst = 0;
       for (const pr of cur.projectiles) {
         if (pr.owner !== cur.hero || n >= FLY_CAP) continue;
         let was = pr;
@@ -234,6 +239,17 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         const s = Math.max(1, metres(PX.shaft, p) / 0.032);
         flying.setMatrixAt(n, fatten(m.compose(p, q, one), s));
         n += 1;
+
+        if (inst < GLINT_CAP * 2) {
+          const g = Math.max(0.2, metres(PX.glint, p));
+          sc.setScalar(g);
+          sparks.setMatrixAt(inst, m.compose(p, camera.quaternion, sc));
+          sparks.setColorAt(inst, color.setRGB(1, 0.8, 0.35));
+          sc.setScalar(g * 0.5);
+          sparks.setMatrixAt(inst + 1, m.compose(p, camera.quaternion, sc));
+          sparks.setColorAt(inst + 1, color.setRGB(1, 1, 1));
+          inst += 2;
+        }
 
         let slot = -1;
         for (let i = 0; i < TRAIL_CAP; i += 1) if (bornId[i] === pr.id) slot = i;
@@ -301,6 +317,7 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
       counts.stuck = k;
 
       let sp = 0;
+      const glints = inst;
       for (const s of sparkSlots) {
         if (!s.used) continue;
         const t = (now - s.born) / SPARK_S;
@@ -311,16 +328,16 @@ export function createArrowView(scene: THREE.Scene, boneOf: (actor: ActorId, rol
         const size = Math.max(s.size, metres(PX.spark, s.at)) * (0.55 + 0.45 * t);
         const fade = 1 - t * t;
         sc.setScalar(size);
-        sparks.setMatrixAt(sp * 2, m.compose(s.at, camera.quaternion, sc));
-        sparks.setColorAt(sp * 2, color.setRGB(1.2 * fade, 0.95 * fade, 0.45 * fade));
+        sparks.setMatrixAt(glints + sp * 2, m.compose(s.at, camera.quaternion, sc));
+        sparks.setColorAt(glints + sp * 2, color.setRGB(1.2 * fade, 0.95 * fade, 0.45 * fade));
         q2.copy(camera.quaternion).multiply(qz.setFromAxisAngle(fwd, Math.PI / 8));
         sc.setScalar(size * 0.55);
-        sparks.setMatrixAt(sp * 2 + 1, m.compose(s.at, q2, sc));
-        sparks.setColorAt(sp * 2 + 1, color.setRGB(fade, fade, fade));
+        sparks.setMatrixAt(glints + sp * 2 + 1, m.compose(s.at, q2, sc));
+        sparks.setColorAt(glints + sp * 2 + 1, color.setRGB(fade, fade, fade));
         sp += 1;
       }
-      sparks.count = sp * 2;
-      sparks.visible = sp > 0;
+      sparks.count = glints + sp * 2;
+      sparks.visible = sparks.count > 0;
       sparks.instanceMatrix.needsUpdate = true;
       if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
       counts.sparks = sp;
