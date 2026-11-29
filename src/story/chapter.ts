@@ -51,6 +51,8 @@ export interface Session {
   readonly state: SessionState;
   readonly beat: string;
   readonly inScene: boolean;
+  /** Every story actor's place and head, and the camera, for the headless run. */
+  debug(): unknown;
   tick(input: InputFrame): void;
   draw(alpha: number): void;
   /** Ends the session: cancels every script. */
@@ -171,21 +173,17 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         lookTargets.set(a, at);
       },
       act(clip, o) {
-        return sched.track(`${a.name}.act('${clip}')`, function* () {
-          startAct(a, clip, { hold: o?.hold ?? false, loop: o?.loop ?? false, speed: o?.speed ?? 1, blend: o?.blend ?? 0.2 });
-          const task = a.task;
-          yield* kit.until(() => a.task !== task || taskDone(a));
-        });
+        startAct(a, clip, { hold: o?.hold ?? false, loop: o?.loop ?? false, speed: o?.speed ?? 1, blend: o?.blend ?? 0.2 });
+        const task = a.task;
+        return started(() => a.task !== task || taskDone(a));
       },
       show(visible) {
         a.visible = visible;
       },
       fly(points, seconds, o) {
-        return sched.track(`${a.name}.fly(...)`, function* () {
-          startFly(a, points.map((p) => (Array.isArray(p) && p.length === 3 ? [p[0]!, ground(p[0]!, p[2]!) + p[1]!, p[2]!] : where(p))), seconds, o?.clip ?? null, o?.bank ?? true);
-          const task = a.task;
-          yield* kit.until(() => a.task !== task || taskDone(a));
-        });
+        startFly(a, points.map((p) => (Array.isArray(p) && p.length === 3 ? [p[0]!, ground(p[0]!, p[2]!) + p[1]!, p[2]!] : where(p))), seconds, o?.clip ?? null, o?.bank ?? true);
+        const task = a.task;
+        return started(() => a.task !== task || taskDone(a));
       },
     };
     handleOf.set(h, { pos: h.pos, head: h.head, yaw: h.yaw });
@@ -194,12 +192,18 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   const lookTargets = new Map<StoryActor, Place | null>();
 
   function moveStep(a: StoryActor, points: readonly Place[], o: MoveOpts<string> | undefined, run: boolean): Step<void> {
-    return sched.track(`${a.name}.walkTo(...)`, function* () {
-      const go = run || o?.run === true;
-      startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
-      const task = a.task;
-      yield* kit.until(() => a.task !== task || taskDone(a));
-    });
+    const go = run || o?.run === true;
+    startMove(a, points.map(where), { speed: o?.speed ?? (go ? RUN : WALK), within: o?.within ?? 0.4, run: go, face: o?.face !== undefined ? where(o.face) : null });
+    const task = a.task;
+    return started(() => a.task !== task || taskDone(a));
+  }
+
+  /**
+   * An actor's walk, act or flight starts when it is called; the step it returns waits for it to end. So a walk
+   * written without `yield*` runs alongside the lines, as a director would mean it, instead of being a misuse.
+   */
+  function started(done: () => boolean): Step<void> {
+    return { [Symbol.iterator]: () => kit.until(done)[Symbol.iterator]() };
   }
 
   const cast: Record<string, AnyActor> = {};
@@ -276,6 +280,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   function foeHandle(id: number, name: string): Foe<string> {
     const frame = () => game?.frames.cur.actors.find((a) => a.id === id);
     let seen = false;
+    let full = 0;
     const f: Foe<string> = {
       name,
       pos: () => frame()?.pos ?? [0, 0, 0],
@@ -291,7 +296,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       },
       health: () => {
         const a = frame();
-        return a ? Math.max(0, a.health) / 100 : dead.has(id) ? 0 : 1;
+        if (!a) return dead.has(id) ? 0 : 1;
+        full = Math.max(full, a.health);
+        return full > 0 ? Math.max(0, a.health) / full : 0;
       },
       defeated: () => sched.track(`${name}.defeated()`, function* () {
         yield* kit.until(() => !f.alive());
@@ -736,6 +743,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     get inScene() {
       return inScene;
     },
+    debug: () => ({
+      beat: beats[beatIndex]?.name,
+      state,
+      inScene,
+      foes: game?.frames.cur.actors.filter((a) => a.faction !== 'ayodhya').map((a) => ({ id: a.id, file: a.file, health: a.health, pos: a.pos.map((x) => +x.toFixed(1)) })) ?? [],
+      hero: heroFrame(lead)?.pos.map((x) => +x.toFixed(2)) ?? null,
+      view: lastView,
+      actors: [...actors.values()].map((a) => ({ name: a.name, pos: a.pos.map((x) => +x.toFixed(2)), yaw: +a.yaw.toFixed(2), clip: a.clip, visible: a.visible, head: hand.head(a.name)?.map((x) => +x.toFixed(2)) ?? null })),
+    }),
     tick(input) {
       const g = game;
       if (state === 'loading' || !g) return;

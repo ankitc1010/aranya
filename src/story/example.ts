@@ -32,18 +32,23 @@ export default play({
       *run(s, { tutorial, guide }) {
         const { sita, deer } = s.cast;
         yield* s.scene(function* () {
-          s.camera.wide('hut', { heading: 160, distance: 14, height: 6 });
-          s.camera.dolly({ eye: [4, 2, -10], at: sita }, 4);
+          s.camera.wide('hut', { heading: 20, distance: 14, height: 6 });
+          deer.act('graze', { loop: true });
           yield* s.caption('Panchavati, by the Godavari'); // new line
-          yield* s.all([sita.walkTo('yard', { within: 1.5 }), deer.act('alert')]);
+          s.camera.dolly({ eye: [-3, 1.7, -11], at: sita }, 3);
+          yield* sita.walkTo([-1.2, -13], { face: deer });
           sita.lookAt(deer);
-          s.camera.closeUp(sita, { side: 30, seconds: 1.2 });
+          s.camera.closeUp(sita, { side: 25 });
           yield* s.say('sita.delight', 'Look, by the trees. A deer, and all of it gold.');
-          yield* sita.act('point', { hold: true });
           s.camera.overShoulder(s.hero, deer, { side: 1 });
+          yield* sita.act('point', { hold: true });
+          yield* deer.act('alert');
+          s.camera.twoShot(s.hero, sita, { seconds: 1.2 });
           yield* s.say('rama.calm', 'Then I will learn which. Stay with Sita, Laxman. Do not leave her.');
-          s.camera.twoShot(s.hero, sita, { seconds: 1.5 });
-          yield* s.wait(0.8);
+          s.camera.orbit(s.hero, { radius: 4, height: 1.6, from: 200, to: 250, seconds: 3 });
+          yield* s.wait(3);
+          s.camera.track(deer, { offset: [2, 1.6, -4] });
+          yield* deer.runTo('glade');
         });
         yield* tutorial.teach('move', 'Walk out after the deer');
         const pack = s.foes([{ category: sword, at: 'edge' }, { category: archer, at: [6, 4] }]);

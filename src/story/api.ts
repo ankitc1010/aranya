@@ -72,7 +72,10 @@ export interface Actor<Mk extends string = string, Clip extends string = string>
   near(at: Place<Mk>, within?: number): boolean;
   /** Stand here at once, facing `face`. */
   place(at: Place<Mk>, face?: Place<Mk>): void;
-  /** Walks there on the ground and resolves on arrival. */
+  /**
+   * Walks there on the ground. The walk starts when this is called; `yield*` it to wait for the arrival, or leave it
+   * running alongside the lines. `act`, `runTo`, `path` and `fly` start at the call the same way.
+   */
   walkTo(at: Place<Mk>, o?: MoveOpts<Mk>): Step<void>;
   runTo(at: Place<Mk>, o?: MoveOpts<Mk>): Step<void>;
   /** Walks (or runs) each place in turn. */

@@ -115,19 +115,24 @@ if (!arg.only || arg.only === 'example') {
   await until(visible('.st-splash'), 20, 'the splash');
   await click('.st-splash');
   await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the letterbox');
-  await sleep(2500);
-  await still('scene-letterbox');
-  await until(visible('.st-box .st-text'), 20, 'a dialogue line');
-  await sleep(700);
-  await still('dialogue');
-  for (let i = 0; i < 12; i += 1) {
-    await tap();
-    await sleep(900);
+  // The lines advance on their own: a still every 1.3 s shows each shot in turn.
+  for (let i = 0; i < 16; i += 1) {
+    await sleep(1300);
+    await still(`example-${String(i).padStart(2, '0')}`);
+    console.log(i, JSON.stringify(await page.js('window.__story.session?.debug()')));
+    if (!(await page.js(`document.querySelector('#app')?.classList.contains('story-scene')`))) break;
   }
-  await still('scene-late');
-  await click('.st-skip');
-  await sleep(2500);
-  await still('after-scene');
+  await sleep(1500);
+  await still('example-after');
+  // Walk out (the move lesson), then the demons the beat spawns.
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await sleep(1200);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w' });
+  await sleep(3000);
+  await still('example-fight');
+  const dbg = await page.js('window.__story.session?.debug()');
+  console.log('after the scene', JSON.stringify({ beat: dbg?.beat, state: dbg?.state, foes: dbg?.foes, hero: dbg?.hero }));
+  if (!dbg || dbg.foes.length < 2) fail('the beat did not spawn its two demons');
 }
 if (arg.chapter) {
   console.log(`-- chapter ${arg.chapter}`);
