@@ -17,6 +17,7 @@ import type {
 import { createActor, finish, poseOf, startAct, startFly, startMove, stepActor, taskDone, yawTo, RUN, WALK, type ClipTable, type StoryActor } from './actors';
 import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, ease, type Director, type View } from './director';
 import { storyKit, NAMES, lineSeconds } from './kit';
+import { adjust, clear, NO_ADJUST, occludersOf, unblock, type Adjust, type Occluder } from './occlusion';
 import { createScheduler, type Script, type Step } from './script';
 import type { StoryAudio, StoryUi } from './ui';
 import type { CastPose, FxBurst } from '../render/story-cast';
@@ -341,10 +342,46 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     if (!c) return { eye: [0, 2, -5], at: [0, 1, 0], fov: DEFAULT_FOV };
     return { eye: c.eye, at: c.target, fov: (c.fovY * 180) / Math.PI };
   }
-  const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease) => {
+  /**
+   * Every shot, the beat's own and the director's, is taken through here: before it is taken, the eye is tested
+   * against the world's trunks, crowns, huts and blocks, and a shot that would put scenery in front of its subjects
+   * (or the camera inside a prop) is swung round, raised or brought in until they are in plain sight. A moving shot is
+   * tested again twice a second.
+   */
+  let occ: Occluder[] = [];
+  let current: { framer: (t: number) => View; subjects: () => readonly Vec3[]; adj: Adjust; t: number; checked: number } | null = null;
+  const LAST_RESORT: Adjust = { swing: 0, rise: 5, pull: 0.7 };
+  function solve(v: View, subjects: readonly Vec3[]): Adjust {
+    return unblock(occ, v, subjects) ?? LAST_RESORT;
+  }
+  function take(framer: (t: number) => View, seconds: number, e: import('./api').Ease | undefined, subjects?: () => readonly Vec3[]): void {
+    if (!director) return;
+    const subj = subjects ?? (() => [framer(0).at]);
+    const shot = { framer, subjects: subj, adj: NO_ADJUST, t: 0, checked: 0 };
+    shot.adj = solve(framer(seconds), subj());
+    current = shot;
+    director.order((t) => {
+      shot.t = t;
+      return adjust(framer(t), shot.adj);
+    }, seconds, e);
+  }
+  /** Twice a second the shot in use is tested again, for a subject who walked behind a tree. */
+  function recheck(): void {
+    const c = current;
+    if (!c || !director || c.t - c.checked < 0.5) return;
+    c.checked = c.t;
+    const v = adjust(c.framer(c.t), c.adj);
+    if (!clear(occ, v.eye, c.subjects())) c.adj = solve(c.framer(c.t), c.subjects());
+  }
+  const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease, subjects?: () => readonly Vec3[]) => {
     if (!director) return;
     directed = true;
-    director.order(framer, seconds ?? 0, e);
+    take(framer, seconds ?? 0, e, subjects);
+  };
+  const chestOf = (h: Vec3): Vec3 => [h[0], h[1] - 0.45, h[2]];
+  const seen = (p: Place): (() => readonly Vec3[]) => () => {
+    const h = headOrPoint(p);
+    return typeof p === 'object' && !Array.isArray(p) ? [h, chestOf(h)] : [h];
   };
   /** True once the beat has ordered a shot since the last line began: coverage then leaves the camera alone. */
   let directed = false;
@@ -359,15 +396,15 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     const c: Vec3 = near.reduce<Vec3>((m, a) => [m[0] + a.pos[0] / near.length, m[1] + a.pos[1] / near.length, m[2] + a.pos[2] / near.length], [0, 0, 0]);
     const spread = Math.max(2, ...near.map((a) => Math.hypot(a.pos[0] - c[0], a.pos[2] - c[2])));
     const heading = lead.yaw + 0.5;
-    director.order((t) => {
+    take((t) => {
       const v = wide(c, (heading * 180) / Math.PI, spread * 1.6 + 6 - 1.2 * ease('inOut', t / 7), spread * 0.45 + 2.6);
       return { ...v, fov: DEFAULT_FOV };
-    }, 0);
+    }, 0, undefined, () => near.map((a) => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.5, a.pos[2]]));
   }
   const actorOf = (a: AnyActor) => handleOf.get(a)!;
   const camera: CameraKit<string> = {
-    cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0),
-    dolly: (s, seconds, o) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), seconds, o?.ease),
+    cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0, undefined, seen(s.at)),
+    dolly: (s, seconds, o) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), seconds, o?.ease, seen(s.at)),
     pan(from, to, seconds, o) {
       const dir = heading();
       const z = o?.zoom;
@@ -388,21 +425,21 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       }, 0);
     },
     closeUp(who, o) {
-      order(() => ({ ...closeUp(actorOf(who).head(), actorOf(who).yaw(), o?.side ?? 35, o?.distance ?? 1.35), fov: o?.fov ?? 34 }), o?.seconds, o?.ease);
+      order(() => ({ ...closeUp(actorOf(who).head(), actorOf(who).yaw(), o?.side ?? 35, o?.distance ?? 1.35), fov: o?.fov ?? 34 }), o?.seconds, o?.ease, () => [actorOf(who).head()]);
     },
     twoShot(a, b, o) {
       const fov = o?.fov ?? DEFAULT_FOV;
-      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease);
+      order(() => ({ ...twoShot(actorOf(a).head(), actorOf(b).head(), o?.side ?? 1, o?.distance, o?.height ?? 0.25, fov), fov }), o?.seconds, o?.ease, () => [actorOf(a).head(), actorOf(b).head()]);
     },
     overShoulder(over, at, o) {
-      order(() => ({ ...overShoulder(actorOf(over).head(), headOrPoint(at), o?.side ?? 1), fov: o?.fov ?? 38 }), o?.seconds, o?.ease);
+      order(() => ({ ...overShoulder(actorOf(over).head(), headOrPoint(at), o?.side ?? 1), fov: o?.fov ?? 38 }), o?.seconds, o?.ease, () => [headOrPoint(at)]);
     },
     wide(at, o) {
       order(() => ({ ...wide(where(at), o?.heading ?? 0, o?.distance ?? 16, o?.height ?? 7), fov: o?.fov ?? 45 }), o?.seconds, o?.ease);
     },
     track(who, o) {
       const off = o?.offset ?? [1.2, 1.7, 3.2];
-      order(() => ({ ...track(actorOf(who).pos(), actorOf(who).yaw(), actorOf(who).head(), off), fov: o?.fov ?? DEFAULT_FOV }), o?.seconds, o?.ease);
+      order(() => ({ ...track(actorOf(who).pos(), actorOf(who).yaw(), actorOf(who).head(), off), fov: o?.fov ?? DEFAULT_FOV }), o?.seconds, o?.ease, () => [actorOf(who).head(), chestOf(actorOf(who).head())]);
     },
     shake(amount, seconds) {
       shakes.push({ kind: 'shake', amp: amount, ms: seconds * 1000 });
@@ -473,6 +510,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     for (const p of puppets.values()) p.visible = false;
     lastView = null;
     director = null;
+    current = null;
   }
 
   function scene<T>(body: () => Script<T>): Step<T> {
@@ -623,9 +661,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       const f = [Math.sin(speaker.yaw), Math.cos(speaker.yaw)] as const;
       const probe = twoShot(head(speaker), head(listener), 1, undefined, 0.25, DEFAULT_FOV).eye;
       const side: 1 | -1 = (probe[0] - speaker.pos[0]) * f[0] + (probe[2] - speaker.pos[2]) * f[1] >= 0 ? 1 : -1;
-      director.order(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0);
+      take(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0, undefined, () => [head(speaker), head(listener)]);
     } else if (listener && faces && i % 2 === 1) {
-      director.order(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0);
+      take(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0, undefined, () => [head(speaker)]);
     } else {
       const side = (): number => {
         if (!listener) return i % 4 === 0 ? 28 : -28;
@@ -633,7 +671,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         return Math.max(-45, Math.min(45, (off * 180) / Math.PI));
       };
       const s0 = side();
-      director.order((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0);
+      take((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0, undefined, () => [head(speaker)]);
     }
     lastSpeaker = speaker;
   }
@@ -644,7 +682,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       yield* kit.wait(seconds * 0.5);
       const head = (a: StoryActor): Vec3 => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.6, a.pos[2]];
       const side = Math.max(-40, Math.min(40, (wrapAngle(yawTo(listener.pos, speaker.pos) - listener.yaw) * 180) / Math.PI));
-      director?.order(() => ({ ...closeUp(head(listener), listener.yaw, side, 1.5), fov: 32 }), 0);
+      take(() => ({ ...closeUp(head(listener), listener.yaw, side, 1.5), fov: 32 }), 0, undefined, () => [head(listener)]);
       yield* kit.wait(1.5);
       cover(speaker);
       yield* kit.until(() => false);
@@ -841,6 +879,8 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     lastView = null;
     const stage = stageFor(index);
     game = await hand.buildGame(stage);
+    // `?noocclusion` takes shots as written, for a before-and-after of the director's occlusion test.
+    occ = new URLSearchParams(globalThis.location?.search ?? '').has('noocclusion') ? [] : occludersOf(game.world.placements, spec.world.arena?.blocks ?? [], ground);
     if (stopped) return;
     if (viewToo) await hand.buildView(stage, game, light, castNames);
     if (stopped) return;
@@ -983,7 +1023,10 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         stepActor(a, dt, ground);
         if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
       }
-      if (director) lastView = director.step(DT);
+      if (director) {
+        recheck();
+        lastView = director.step(DT);
+      }
       try {
         sched.step();
         if (establishPending) {

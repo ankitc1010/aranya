@@ -18,6 +18,8 @@ const { values: arg } = parseArgs({
     seconds: { type: 'string', default: '60' },
     watch: { type: 'boolean', default: false },
     every: { type: 'string', default: '2.5' },
+    query: { type: 'string', default: '' },
+    tag: { type: 'string', default: '' },
   },
 });
 const W = 844, H = 390;
@@ -234,7 +236,7 @@ if (arg.only === 'continue') {
 }
 if (arg.chapter) {
   console.log(`-- chapter ${arg.chapter}`);
-  await page.send('Page.navigate', { url: `${arg.base}?storylog&chapter=${arg.chapter}&lead=${arg.lead}&beat=${arg.beat}` });
+  await page.send('Page.navigate', { url: `${arg.base}?storylog&chapter=${arg.chapter}&lead=${arg.lead}&beat=${arg.beat}${arg.query}` });
   await until(visible('.st-splash'), 20, 'the splash');
   await click('.st-splash');
   const end = Date.now() + Number(arg.seconds) * 1000;
@@ -243,7 +245,7 @@ if (arg.chapter) {
     await sleep(arg.watch ? Number(arg.every) * 1000 : 1500);
     n += 1;
     if (arg.watch) {
-      await still(`watch-${arg.chapter}-${String(n).padStart(3, '0')}`);
+      await still(`watch-${arg.chapter}${arg.tag}-${String(n).padStart(3, '0')}`);
       continue;
     }
     if (await page.js(visible('.st-skip')).catch(() => false)) await click('.st-skip');
