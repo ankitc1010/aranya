@@ -45,7 +45,7 @@ class Motion:
     source: str = 'film'
     note: str = ''
     face: Face = None                    # the expression the clip plays with
-    events: dict = field(default_factory=dict)   # name -> t in 0..1
+    events: dict = field(default_factory=dict)   # name -> t in 0..1 of the clip; the sidecar gets seconds (anim.event_seconds)
     yaw: Callable[[float], float] = None # authored turns: degrees the root turns by t
     turn: float = 0.                     # degrees the whole figure is turned by (the archer faces the bow along +x; -90 puts the arrow on +z)
     plant: bool = False                  # anim.plant rolls the planted feet without slipping

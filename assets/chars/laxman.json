@@ -823,7 +823,7 @@
    "frames": 31,
    "face": "strike",
    "events": {
-    "hit": 0.4
+    "hit": 0.2
    },
    "translatedBones": [
     "hips",
@@ -895,7 +895,7 @@
    "frames": 31,
    "face": "strike",
    "events": {
-    "hit": 0.6
+    "hit": 0.3
    },
    "translatedBones": [
     "hips",
@@ -967,7 +967,7 @@
    "frames": 41,
    "face": "strike",
    "events": {
-    "hit": 0.2857
+    "hit": 0.1905
    },
    "translatedBones": [
     "hips",

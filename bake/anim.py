@@ -16,6 +16,14 @@ CONTACT_Y = .08       # figure units above the floor that still count as touchin
 PATCH = .04           # sole points this close to the floor (4.5 mm) are touching it
 
 
+def event_seconds(m, seconds):
+    """a Motion's events (fractions of the clip, cast.Motion.events) in seconds, as the sidecar carries them; an event outside its
+    clip stops the bake, because the runtime refuses the character (parseCharacter's unknownEvent)"""
+    bad = {k: t for k, t in m.events.items() if not 0. <= t <= 1.}
+    if bad: raise ValueError(f'{m.name}: events {bad} lie outside the clip (cast.Motion.events are fractions 0..1)')
+    return {k: round(float(t) * seconds, 4) for k, t in m.events.items()}
+
+
 def frames(m):
     """sample times (seconds) and clip parameters t in 0..1; a loop ends on its first frame again so LINEAR playback wraps clean"""
     n = max(1, round(m.period * FPS)); ts = np.arange(n + 1) / FPS

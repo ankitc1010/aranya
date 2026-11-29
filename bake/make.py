@@ -130,7 +130,7 @@ def build(cid, spec):
         ref = meta.get(m.speed_of, {}).get('rootSpeed'); ts, Us, G, feet, _ = AN.sample(m, fig, rig, soles, ref=ref); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
         prof = [m.speed(min(u, 1.)) * ref for u in AN.frames(m)[1]] if m.speed else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
-                            face=next((k for k, f in exprs.items() if f == (m.face or Face())), 'neutral'), events=m.events,
+                            face=next((k for k, f in exprs.items() if f == (m.face or Face())), 'neutral'), events=AN.event_seconds(m, float(ts[-1])),
                             translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant, **AN.contacts(m, feet, ts, K, prof))
         meta[m.name].update(m.link)
         if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
