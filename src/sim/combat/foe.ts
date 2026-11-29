@@ -2,7 +2,7 @@ import type { Seconds } from '../math';
 import type { MoveTuning } from '../move';
 import type { MotionNeed } from '../anim/motion';
 import type { BrainCtx, HurtboxDef, Intent, Senses, VitalsDef } from './actor';
-import type { Counter, Drive, HitSpec, Kit, Phase, Reaction, Telegraph, Window } from './moves';
+import type { Drive, HitSpec, Kit, Phase, Reaction, Window } from './moves';
 import type { Role, TokenKind } from './squad';
 
 /**
@@ -19,11 +19,27 @@ import type { Role, TokenKind } from './squad';
  * fewer than five attacks.
  */
 
+/**
+ * The counter that beats an attack. Each names the player skill it rewards, and the probe logs which one landed.
+ *   dodgeThrough  roll through it: the roll's iframes cover its live window
+ *   dodgeOut      leave its area: it lingers past any iframes (a ring, a sweep)
+ *   interrupt     hit the user during the windup: low poise while winding up, it staggers
+ *   cover         break line of sight: a ranged attack that cover stops
+ *   headshot      a weak spot opens during the windup
+ *   sidestep      strafe off its line: fast and straight, it cannot turn once live
+ *   jump          a low sweep a jump or vault clears
+ *   close         get inside its reach: a long weapon's dead zone
+ */
+export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'headshot' | 'sidestep' | 'jump' | 'close';
+
+/** The cues a category's attacks warn with. Each is drawn by the renderer and the audio. */
+export type TelegraphCue = 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
+
 export interface AttackDef {
   readonly id: string;
   /** Distance band, metres, from which the brain may start it. */
   readonly range: readonly [min: number, max: number];
-  readonly telegraph: Telegraph;
+  readonly telegraph: { readonly cue: TelegraphCue; readonly lead: Seconds };
   readonly windup: Seconds;
   readonly active: Seconds;
   readonly recover: Seconds;

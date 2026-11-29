@@ -14,7 +14,8 @@ import type { CombatSpace } from './space';
  */
 
 export interface ProjectileSpec {
-  readonly kind: 'arrow' | 'stone' | 'spear' | 'fire';
+  /** An art key: the hero's renderer draws the hero's arrows, `render/encounter.ts` draws the rest by this key, and an unknown key draws a plain dart. */
+  readonly kind: string;
   readonly speed: number;
   /** Downward acceleration, m/s². Arrows drop at less than g so a 40 m shot needs a readable lift, not a lob. */
   readonly gravity: number;

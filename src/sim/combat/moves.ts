@@ -71,22 +71,9 @@ export interface HitSpec {
   readonly throughCover?: boolean;
 }
 
-/**
- * The counter that beats an attack. Each names the player skill it rewards, and the probe logs which one landed.
- *   dodgeThrough  roll through it: the roll's iframes cover its live window
- *   dodgeOut      leave its area: it lingers past any iframes (a ring, a sweep)
- *   interrupt     hit the user during the windup: low poise while winding up, it staggers
- *   cover         break line of sight: a ranged attack that cover stops
- *   headshot      a weak spot opens during the windup
- *   sidestep      strafe off its line: fast and straight, it cannot turn once live
- *   jump          a low sweep a jump or vault clears
- *   close         get inside its reach: a long weapon's dead zone
- */
-export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'headshot' | 'sidestep' | 'jump' | 'close';
-
-/** How an attack warns. Each is a cue the renderer and the audio draw; `lead` is seconds before the hit goes live. */
+/** How an attack warns: `cue` is a category's `TelegraphCue`, which the renderer and the audio draw; `lead` is seconds before the hit goes live. */
 export interface Telegraph {
-  readonly cue: 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
+  readonly cue: string;
   readonly lead: Seconds;
 }
 
@@ -112,6 +99,8 @@ export interface MoveDef<M extends string> {
   /** Poise damage taken is scaled by `scale` inside `window`: hyper armour on a brute's charge. */
   readonly armour?: { readonly window: Window; readonly scale: number };
   readonly hits?: readonly HitSpec[];
+  /** An attack's warning, carried into the `started` event. */
+  readonly telegraph?: Telegraph;
   /** Ground motion the move imposes, in its own frame: a dodge's lunge, a charge, a slide's decay. */
   readonly drive?: Drive;
   /** Turn rate toward the target or aim while it runs: tracking during a windup, none once live. */
