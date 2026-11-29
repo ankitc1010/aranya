@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { rules, ruleOf } from '../tools/owners.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const OWNERS = ['P1', 'F1', 'M1', 'shared', 'coordinator'];
+const OWNERS = ['P1', 'F1', 'M1', 'X1', 'shared', 'coordinator'];
 
 describe('ownership', () => {
-  it('every rule names one of the five owners, and the last rule is the catch-all', () => {
+  it('every rule names a known owner, and the last rule is the catch-all', () => {
     expect(rules.filter((r) => !OWNERS.includes(r.owner)).map((r) => `${r.glob} -> ${r.owner}`)).toEqual([]);
     expect(rules.at(-1)).toEqual({ glob: '**', owner: 'coordinator' });
   });

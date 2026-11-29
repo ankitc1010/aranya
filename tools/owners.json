@@ -14,6 +14,8 @@
   {"glob": "src/sim/combat/arena.ts", "owner": "coordinator"},
   {"glob": "src/sim/math.ts", "owner": "coordinator"},
   {"glob": "docs/DESIGN_COMBAT.md", "owner": "shared"},
+  {"glob": "docs/DESIGN_LAXMAN.md", "owner": "X1"},
+  {"glob": "docs/laxman/**", "owner": "X1"},
   {"glob": ".audit/f1.tsv", "owner": "F1"},
   {"glob": "test/f1/perf*", "owner": "P1"},
   {"glob": "test/f1/profile*", "owner": "P1"},

@@ -39,16 +39,18 @@ export function changedFiles(base) {
 }
 
 function main() {
-  const [unit, base = 'main'] = process.argv.slice(2);
-  if (!['P1', 'F1', 'M1'].includes(unit)) {
-    console.error('usage: node tools/owners.mjs <P1|F1|M1> [base]');
+  const [unit = '', base = 'main'] = process.argv.slice(2);
+  const units = new Set(rules.map((r) => r.owner).filter((o) => o !== 'coordinator' && o !== 'shared'));
+  const mine = unit.split(',');
+  if (!mine.every((u) => units.has(u))) {
+    console.error(`usage: node tools/owners.mjs <unit[,unit...]> [base]; units: ${[...units].join(', ')}`);
     process.exit(2);
   }
   let foreign = 0;
   for (const file of changedFiles(base)) {
     const { owner } = ruleOf(file);
-    const note = owner === unit ? 'ok' : owner === 'shared' ? 'shared: append under your own heading' : `FOREIGN: belongs to ${owner}`;
-    if (owner !== unit && owner !== 'shared') foreign++;
+    const note = mine.includes(owner) ? 'ok' : owner === 'shared' ? 'shared: append under your own heading' : `FOREIGN: belongs to ${owner}`;
+    if (!mine.includes(owner) && owner !== 'shared') foreign++;
     console.log(`${owner.padEnd(11)} ${file}  ${note}`);
   }
   console.log(foreign === 0 ? `${unit}: every changed file is yours or shared` : `${unit}: ${foreign} changed file(s) belong to someone else`);
