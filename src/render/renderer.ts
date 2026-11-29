@@ -176,8 +176,10 @@ export async function createRenderer(
   scene.add(flash);
 
   const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
-  // The demons, their projectiles and the arena's blocks, under the hero's film light: F1's view, on encounter stages.
-  const encounter = stage.encounter === undefined ? null : await createEncounterView(scene, demons, stage.arena ?? null, light);
+  // Every other actor, their projectiles and the arena's blocks, under the hero's film light: F1's view, on any stage
+  // with an encounter, an arena or a mechanic's actors (a gym's targets).
+  const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
+  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
   scene.add(heroView.root);
   for (const t of heroView.textures) extraTextures.add(t);
   const pose = createPose(hero.character.rig.names.length);

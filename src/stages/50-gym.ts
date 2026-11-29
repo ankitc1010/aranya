@@ -25,7 +25,8 @@ export default defineStage({
     trainingTarget({ at: [-7, 29] }),
     trainingTarget({ at: [8, 34] }),
     trainingTarget({ at: [-3, 38] }),
-    trainingTarget({ at: [-7, 3], spar: { every: 2.5, damage: 34 } }),
+    // Three swats down him; three quick-draws from the ground win the last stand back.
+    trainingTarget({ at: [-7, 3], health: 50, spar: { every: 2.5, damage: 34 } }),
   ],
   arena: defineArena({
     blocks: [

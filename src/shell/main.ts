@@ -114,7 +114,10 @@ async function bootGame(): Promise<void> {
   if (!parsed.ok) return showSeamCard(file, parsed.errors);
 
   // Every model the encounter names, parsed at the same door as the hero's, with the demons' clip needs.
-  const models = [...new Set(stage.encounter?.waves.flatMap((w) => w.spawns.map((s) => s.category.model)) ?? [])];
+  const models = [...new Set([
+    ...(stage.encounter?.waves.flatMap((w) => w.spawns.map((s) => s.category.model)) ?? []),
+    ...stage.mechanics.flatMap((m) => (m.actors ?? []).map((a) => a.file)),
+  ])].filter((m) => m !== file);
   const demons = new Map<string, { readonly glb: ArrayBuffer; readonly character: Character }>();
   for (const [model, bin, car] of await Promise.all(models.map(async (m) => [m, ...(await Promise.all([bytes(`chars/${m}.glb`), json(`chars/${m}.json`)]))] as const))) {
     const p = await parseCharacter(bin as ArrayBuffer, car, FOE_CLIPS);

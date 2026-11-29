@@ -37,7 +37,22 @@ export interface AranyaHook {
    * (test/p1/replay.test.ts) feeds the same frames to the same world and reads the same numbers, tick by tick.
    */
   inputs(): { readonly frames: readonly InputFrame[]; readonly resets: readonly number[]; readonly reads: readonly number[] };
-  state(): { readonly tick: number; readonly action: string; readonly upper: string | null | undefined; readonly speed: number; readonly warnings: readonly SeamWarning[] };
+  /**
+   * The hero as the last tick left him, for a driver to steer a script by: what he does on both tracks, where he is and
+   * faces, his ground speed, the time scale and its mode, the HUD's numbers, and the other actors' places and moves.
+   */
+  state(): {
+    readonly tick: number;
+    readonly action: string;
+    readonly upper: string | null | undefined;
+    readonly speed: number;
+    readonly pos: readonly [number, number, number];
+    readonly yaw: number;
+    readonly focus: { readonly mode: string; readonly scale: number };
+    readonly hud: { readonly health: number; readonly meter: number; readonly lastStand: number | null; readonly label: Record<string, string> };
+    readonly others: readonly { readonly id: number; readonly pos: readonly [number, number, number]; readonly move: string; readonly health: number }[];
+    readonly warnings: readonly SeamWarning[];
+  };
 }
 
 declare global {
@@ -81,7 +96,14 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
       const cur = heroOf(game.frames.cur), prev = heroOf(game.frames.prev);
       const dx = cur.pos[0] - prev.pos[0];
       const dz = cur.pos[2] - prev.pos[2];
-      return { tick: game.frames.cur.tick, action: cur.move, upper: cur.upper, speed: Math.hypot(dx, dz) / DT, warnings: game.warnings };
+      const f = game.frames.cur;
+      return {
+        tick: f.tick, action: cur.move, upper: cur.upper, speed: Math.hypot(dx, dz) / DT, pos: cur.pos, yaw: cur.yaw,
+        focus: { mode: f.focus.mode, scale: f.focus.scale },
+        hud: { health: f.hud.health, meter: f.hud.meter, lastStand: f.hud.lastStand, label: { ...f.hud.label } },
+        others: f.actors.filter((a) => a.id !== f.hero).map((a) => ({ id: a.id, pos: a.pos, move: a.move, health: a.health })),
+        warnings: game.warnings,
+      };
     },
   };
   window.__aranya = hook;
