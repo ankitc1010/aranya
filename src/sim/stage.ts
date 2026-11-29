@@ -54,7 +54,7 @@ export interface Scatter {
 export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post' | PanchavatiKind;
 
 /** Chapter 1's own kinds, art in src/world/panchavati/art.ts. */
-export type PanchavatiKind = 'hut' | 'ashoka' | 'bamboo' | 'brook' | 'reed' | 'river' | 'plantain';
+export type PanchavatiKind = 'hut' | 'ashoka' | 'bamboo' | 'brook' | 'reed' | 'river' | 'plantain' | 'moss' | 'stone';
 
 /** The collider each kind gets at scale 1, or null for foliage, which nothing collides with. */
 export const PROP_BODIES = {
@@ -72,6 +72,8 @@ export const PROP_BODIES = {
   // The Godavari's bank: taller than any leap.
   river: { radius: 4, height: 2.5 },
   plantain: { radius: 0.2, height: 2.4 },
+  moss: null,
+  stone: { radius: 0.55, height: 2.6 },
 } as const satisfies Record<PropKind, { readonly radius: number; readonly height: number } | null>;
 
 /** Heights on a square grid centred on the origin: `res` samples a side, row-major by z then x, `size` metres a side. */

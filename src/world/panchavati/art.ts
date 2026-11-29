@@ -196,7 +196,32 @@ function plantain<G>(k: ArtKit<G>): G {
   return k.merge(parts);
 }
 
-const RECIPES: { readonly [K in PanchavatiKind]: (k: ArtKit<unknown>) => unknown } = { hut, ashoka, bamboo, brook, reed, river, plantain };
+/** The glade's floor: tufts of dark leaves holding blue and violet flowers that grow nowhere else in the forest. */
+function moss<G>(k: ArtKit<G>): G {
+  const leaf = k.linear(0x24502c), blue = k.linear(0x4050c8), violet = k.linear(0x8a40c0), gold = k.linear(0xe8b830);
+  const parts: G[] = [];
+  const r = rng(191);
+  for (let i = 0; i < 60; i += 1) {
+    const a = r() * Math.PI * 2, d = 1.5 + Math.sqrt(r()) * 5.5;
+    const at: RGB = [Math.sin(a) * d, 0, Math.cos(a) * d];
+    const c = i % 9 === 0 ? gold : r() < 0.5 ? blue : violet;
+    parts.push(k.blob(0.22, 0, [1.3, 0.45, 1.3], 0.3, 200 + i, [at[0], 0.06, at[2]], () => leaf));
+    parts.push(k.blob(0.08 + r() * 0.04, 0, [1, 0.7, 1], 0.2, 300 + i, [at[0], 0.2, at[2]], () => c));
+  }
+  return k.merge(parts);
+}
+
+/** A standing stone, older than the hermits: leaning, moss on its north face, a carved ring worn nearly away. */
+function stone<G>(k: ArtKit<G>): G {
+  const grey = k.linear(0x7a7468), light = k.linear(0xa8a090), mossy = k.linear(0x4a6a34), carve = k.linear(0x55504a);
+  const face: Paint = (x, y, z) => (z < -0.15 && y > 0.4 ? mossy : Math.abs(Math.hypot(x, y - 1.7) - 0.28) < 0.05 && z > 0.2 ? carve : mix(grey, light, y / 2.6));
+  return k.merge([
+    k.place(k.blob(1, 1, [0.45, 1.35, 0.32], 0.12, 210, [0, 1.25, 0], face), [0.08, 0, 0.05], [0, 0, 0]),
+    k.blob(0.35, 0, [1.2, 0.5, 1], 0.3, 211, [0.3, 0.1, 0.2], () => mossy),
+  ]);
+}
+
+const RECIPES: { readonly [K in PanchavatiKind]: (k: ArtKit<unknown>) => unknown } = { hut, ashoka, bamboo, brook, reed, river, plantain, moss, stone };
 
 const GREENS: readonly RGB[] = [[1, 1, 1], [1.1, 1.05, 0.85], [0.9, 1.02, 0.92]];
 
@@ -211,5 +236,7 @@ export function panchavatiArt<G>(k: ArtKit<G>): { readonly [K in PanchavatiKind]
     reed: { geometry: build('reed'), ink: false, far: 40, tints: GREENS },
     river: { geometry: build('river'), ink: false, far: 160, tints: [[1, 1, 1]] },
     plantain: { geometry: build('plantain'), ink: true, far: 60, tints: GREENS },
+    moss: { geometry: build('moss'), ink: false, far: 90, tints: [[1, 1, 1]] },
+    stone: { geometry: build('stone'), ink: true, far: 110, tints: [[1, 1, 1], [0.92, 0.95, 1], [1.05, 1, 0.92]] },
   };
 }

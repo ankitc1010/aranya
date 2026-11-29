@@ -45,6 +45,13 @@ function scenery(): readonly Prop[] {
       out.push({ kind: 'bamboo', at: [p.at[0] + Math.cos(p.yaw) * off * side, p.at[1] - Math.sin(p.yaw) * off * side], yaw: r() * 6.28, scale: 0.85 + r() * 0.35 });
     }
   }
+  // The glade of illusions: a floor of moss and strange flowers inside a broken ring of standing stones.
+  out.push({ kind: 'moss', at: MARKS.glade, yaw: 0.3 });
+  for (let i = 0; i < 9; i += 1) {
+    if (i === 6) continue;
+    const a = (i / 9) * Math.PI * 2 + 0.2;
+    out.push({ kind: 'stone', at: [MARKS.glade[0] + Math.sin(a) * 8.6, MARKS.glade[1] + Math.cos(a) * 8.6], yaw: a + Math.PI, scale: 0.85 + r() * 0.35 });
+  }
   for (const [i, at] of ([[-31.5, -40], [-28.5, -41.5], [-30.5, -44.5], [-27.5, -45]] as const).entries()) out.push({ kind: 'plantain', at, yaw: i * 1.7, scale: 0.9 + i * 0.05 });
   for (let z = -68; z <= 68; z += 6) out.push({ kind: 'river', at: [RIVER_X + Math.sin(z * 0.05) * 2.5, z], yaw: Math.PI / 2 });
   for (let z = -60; z <= 30; z += 3.4) out.push({ kind: 'reed', at: [RIVER_X + 6.8 + r() * 1.4, z + r()], yaw: r() * 6.28, scale: 0.9 + r() * 0.5 });
