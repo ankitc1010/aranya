@@ -1,21 +1,24 @@
 #!/usr/bin/env node
-// Plays the built slice the way a thumb does: CDP touch points on the on-screen controls only, at the rects
-// `__aranya.layout()` reports. Runs, turns, dashes, attacks, cancels, reverses and swings the camera, then reads
-// `__aranya.metrics()`: frame interval in JS, render counts, and the simulation's animation numbers.
+// Plays the built game the way a thumb does: CDP touch points on the floating stick, the look area and the buttons,
+// at the rects `__aranya.layout()` reports. It runs the gym's kit end to end, steering by `__aranya.state()`, then
+// reads `__aranya.metrics()` for the numbers the owner's gates name.
 //
-//   npm run build && npx vite preview --port 4200 --strictPort &
-//   flock ~/Projects/Games/.gpu.lock node test/browser/drive.mjs --out out/drive/844x390.json --shots out/shots
+//   npm run build && node node_modules/vite/bin/vite.js preview --port 4230 --strictPort &
+//   flock ~/Projects/Games/.gpu.lock node test/browser/drive.mjs --base http://localhost:4230/ --query '&stage=gym' \
+//     --out out/drive/kit-844x390.json --shots out/shots/kit
+//   ... --only shots   boots the gym and screenshots the plain view at --res
 //
-// Exits non-zero on a console error, a failed request, or a touch the latch never saw.
+// Exits non-zero on a missed step, a console error, or a failed request.
+// World frame: yaw 0 faces +z and a positive yaw turns toward +x; the stick's right is -x for a hero facing +z.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fingers, launch, phone, sleep, watchProblems } from './cdp.mjs';
 
 const { values: arg } = parseArgs({
   options: {
-    base: { type: 'string', default: 'http://localhost:4200/' },
+    base: { type: 'string', default: 'http://localhost:4230/' },
     res: { type: 'string', default: '844x390' },
     dpr: { type: 'string', default: '3' },
     throttle: { type: 'string', default: '4' },
@@ -23,7 +26,7 @@ const { values: arg } = parseArgs({
     out: { type: 'string', default: '' },
     shots: { type: 'string', default: '' },
     only: { type: 'string', default: '' },
-    query: { type: 'string', default: '' },
+    query: { type: 'string', default: '&stage=gym' },
     headed: { type: 'boolean', default: false },
   },
 });
@@ -33,6 +36,12 @@ const { page, close, pid } = await launch({ width: W, height: H, headed: arg.hea
 const problems = watchProblems(page);
 const log = (...a) => console.log(`[${arg.res}]`, ...a);
 let exit = 0;
+
+const RAD = Math.PI / 180;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const fx = (n, d = 2) => (typeof n === 'number' ? n.toFixed(d) : String(n));
 
 async function shot(name) {
   if (!arg.shots) return null;
@@ -44,104 +53,407 @@ async function shot(name) {
   return file;
 }
 
-try {
+async function boot() {
   await Promise.all(['Runtime.enable', 'Page.enable', 'Network.enable'].map((m) => page.send(m)));
   await phone(page, { width: W, height: H, dpr: Number(arg.dpr) });
   await page.send('Page.navigate', { url: `${arg.base}?probe${arg.query}` });
   for (let i = 0; i < 300 && !(await page.js('!!window.__aranya').catch(() => false)); i += 1) await sleep(100);
-  const L = await page.js('__aranya.layout()');
+  return page.js('__aranya.layout()');
+}
+
+async function renderer() {
+  return page.js(`(() => { const c = document.querySelector('canvas'); const gl = c && (c.getContext('webgl2') || c.getContext('webgl')); const x = gl && gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`);
+}
+
+async function main() {
+  const L = await boot();
   if (L.kind === 'portrait') {
     await sleep(800);
     await shot('portrait');
     log('portrait layout shown');
-  } else {
-    while ((await page.js('__aranya.state().tick')) < 90) await sleep(100);
-    const gpu = await page.js(`(() => { const c = document.querySelector('canvas'); const gl = c && (c.getContext('webgl2') || c.getContext('webgl')); const x = gl && gl.getExtension('WEBGL_debug_renderer_info'); return x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()`);
-    log('renderer', gpu);
-    const c = L.controls;
-    const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-    const pad = mid(c.dpad);
-    const reach = c.dpad.w / 2;
-    const f = fingers(page);
-    const thumb = (dx, dy) => f.move(1, pad.x + dx * reach, pad.y + dy * reach);
-    const tap = async (b, ms = 70) => { const p = mid(c[b]); await f.tap(2, p.x, p.y, ms); };
-    const state = () => page.js('__aranya.state()');
-    const seen = [];
-    const expect = async (what, ok) => { const s = await state(); seen.push({ what, ...s }); if (!ok(s)) { exit = 1; log('MISSED', what, JSON.stringify(s)); } };
-
-    if (arg.only === 'shot') {
-      await f.press(1, pad.x, pad.y);
-      await thumb(0, -0.9);
-      await sleep(1200);
-      await shot('run');
-      await f.release(1);
-    } else {
-      await page.js('__aranya.reset()');
-      await f.press(1, pad.x, pad.y);
-      await thumb(0, -0.9);
-      await sleep(1500);
-      await expect('run', (s) => s.speed > 3);
-      await shot('run');
-      await thumb(0.8, -0.5);
-      await sleep(700);
-      await thumb(-0.8, -0.5);
-      await sleep(700);
-      await thumb(0, -0.9);
-      await tap('b');
-      await sleep(90);
-      await expect('roll', (s) => s.action === 'roll');
-      await shot('dash');
-      await sleep(900);
-      await thumb(0, 0.9);
-      await sleep(900);
-      await expect('reversal', (s) => s.speed > 2);
-      await f.release(1);
-      await sleep(900);
-      await expect('stop', (s) => s.speed < 0.3);
-      await tap('a');
-      await sleep(120);
-      await expect('quick-draw', (s) => s.upper === 'quickDraw');
-      await shot('attack');
-      await sleep(60);
-      await tap('b');
-      await sleep(60);
-      await expect('roll cuts the quick-draw', (s) => s.action === 'roll' && s.upper === null);
-      await sleep(600);
-      const p = mid(c.r);
-      await f.press(3, p.x, p.y);
-      await sleep(500);
-      await f.release(3);
-      await shot('orbit');
-      const anim = await page.js('__aranya.metrics()');
-
-      await page.send('Emulation.setCPUThrottlingRate', { rate: Number(arg.throttle) });
-      await f.press(1, pad.x, pad.y);
-      await thumb(0, -0.9);
-      await sleep(2000);
-      await page.js('__aranya.reset()');
-      const t0 = Date.now();
-      for (let k = 0; Date.now() - t0 < Number(arg.measure) * 1000; k += 1) {
-        await thumb(Math.sin(k * 0.7) * 0.8, -0.7);
-        if (k % 6 === 5) await tap('b');
-        await sleep(400);
-      }
-      const perf = await page.js('__aranya.metrics()');
-      await f.release(1);
-      await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-
-      if (arg.out) writeFileSync(resolve(arg.out.replace(/\.json$/, '-inputs.json')), JSON.stringify(await page.js('__aranya.inputs()')));
-      const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, scripted: anim, throttled: perf, checks: seen, warnings: (await state()).warnings };
-      if (arg.out) { mkdirSync(dirname(resolve(arg.out)), { recursive: true }); writeFileSync(resolve(arg.out), JSON.stringify(report, null, 2)); log('wrote', resolve(arg.out)); }
-      log('frame ms (4x throttle)', JSON.stringify(perf.frameMs), 'work ms', JSON.stringify(perf.workMs), 'render', JSON.stringify(perf.render));
-      log('foot slide cm', JSON.stringify(anim.footSlideCm), 'pose jump', JSON.stringify(anim.poseJumpDeg));
-      log('input to motion', JSON.stringify(anim.inputToMotion), 'lean', JSON.stringify(anim.lean));
-    }
+    return;
   }
+  while ((await page.js('__aranya.state().tick')) < 90) await sleep(100);
+  const gpu = await renderer();
+  log('renderer', gpu);
+  if (arg.only === 'shots') {
+    await sleep(600);
+    await shot('plain');
+    return;
+  }
+  await drive(L, gpu);
+}
+
+async function drive(L, gpu) {
+  const mid = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+  const f = fingers(page);
+  const state = () => page.js('__aranya.state()');
+  const metrics = () => page.js('__aranya.metrics()');
+  const [sx, sy] = mid(L.hit.stick);
+  const R = L.controls.stick.w / 2;
+  const look = L.look[0];
+  const checks = [];
+  const numbers = {};
+  const num = (name, value, gate = null) => {
+    const pass = gate === null ? null : gate(value);
+    numbers[name] = { value, pass };
+    log(`${name} = ${typeof value === 'object' ? JSON.stringify(value) : fx(value, 3)}${pass === null ? '' : pass ? ' [gate ok]' : ' [GATE MISSED]'}`);
+    if (pass === false) exit = 1;
+  };
+  const check = (what, ok, s, extra = '') => {
+    checks.push({ what, ok, extra, state: s && { tick: s.tick, action: s.action, upper: s.upper, speed: s.speed, pos: s.pos, yaw: s.yaw, focus: s.focus, hud: s.hud } });
+    log(ok ? 'ok    ' : 'MISSED', what, ok ? extra : `${extra} ${JSON.stringify(s && { action: s.action, upper: s.upper, speed: +fx(s.speed), pos: s.pos.map((v) => +fx(v, 1)), focus: s.focus, health: s.hud.health })}`);
+    if (!ok) exit = 1;
+  };
+
+  // The stick: 0 degrees is straight up, positive is right; `mag` is in stick radii. Fingers: 1 stick, 2 look,
+  // 3 Aim held, 4 a tapped button.
+  let stickDown = false;
+  const push = async (deg, mag = 0.8) => {
+    const x = sx + Math.sin(deg * RAD) * mag * R, y = sy - Math.cos(deg * RAD) * mag * R;
+    if (!stickDown) { await f.press(1, sx, sy); stickDown = true; }
+    await f.move(1, x, y);
+  };
+  const stickOff = async () => {
+    if (!stickDown) return;
+    await f.move(1, sx, sy);
+    await f.release(1);
+    stickDown = false;
+  };
+  const tap = (b, ms = 70) => f.tap(4, ...mid(L.controls[b]), ms);
+  const aimDown = () => f.press(3, ...mid(L.controls.aim));
+  const aimUp = () => f.release(3);
+  const drag = async (frac, ms = 90) => {
+    const dx = frac * H;
+    let x0 = look.x + look.w / 2 - dx / 2;
+    const y0 = look.y + look.h / 2;
+    await f.press(2, x0, y0);
+    const n = 6;
+    for (let i = 1; i <= n; i += 1) { await f.move(2, x0 + (dx * i) / n, y0); await sleep(ms / n); }
+    await f.release(2);
+  };
+  const until = async (pred, ms = 2000, step = 20) => {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await state();
+      if (pred(s)) return s;
+      if (Date.now() - t0 > ms) return null;
+      await sleep(step);
+    }
+  };
+
+  // Steers the view until the hero's yaw is within `tol` of `target`: positive yaw is toward +x, a drag right turns toward -x.
+  const turnTo = async (target, aiming = false, tol = 4 * RAD) => {
+    const perH = (aiming ? 70 : 150) * RAD * (aiming ? 1 : 2.4);
+    for (let i = 0; i < 25; i += 1) {
+      const s = await state();
+      const err = wrap(target - s.yaw);
+      if (Math.abs(err) < tol) return s;
+      await drag(clamp((-err / perH) * 0.8, -0.45, 0.45), 60);
+      await sleep(80);
+    }
+    return state();
+  };
+  // Runs at the jog toward (x, z), turning the view as he goes, and stops within `tol`.
+  const goto = async (x, z, tol = 0.8, ms = 20000) => {
+    const t0 = Date.now();
+    await push(0, 0.8);
+    for (;;) {
+      const s = await state();
+      const dx = x - s.pos[0], dz = z - s.pos[2];
+      if (Math.hypot(dx, dz) < tol) { await stickOff(); await sleep(350); return state(); }
+      if (Date.now() - t0 > ms) { await stickOff(); return state(); }
+      const err = wrap(Math.atan2(dx, dz) - s.yaw);
+      if (Math.abs(err) > 0.07) await drag(clamp((-err / (150 * RAD * 2.4)) * 0.8, -0.3, 0.3), 50);
+      else await sleep(60);
+    }
+  };
+
+  await page.js('__aranya.reset()');
+
+  // 2. run, strafe right, strafe left
+  await push(0);
+  await sleep(1000);
+  let s = await state();
+  check('run forward', s.speed > 4, s, `speed ${fx(s.speed)}`);
+  await push(90);
+  await sleep(1000);
+  s = await state();
+  check('strafe right', s.speed > 4, s, `speed ${fx(s.speed)}`);
+  await push(-90);
+  await sleep(1000);
+  s = await state();
+  check('strafe left', s.speed > 4, s, `speed ${fx(s.speed)}`);
+  await stickOff();
+  await sleep(500);
+
+  // 3. sprint lock
+  await push(0, 1.3);
+  await sleep(1100);
+  s = await state();
+  check('sprint held past the ring', s.speed > 7, s, `speed ${fx(s.speed)}`);
+  await f.release(1);
+  stickDown = false;
+  await sleep(500);
+  s = await state();
+  check('sprint locked with no finger on the stick', s.speed > 7, s, `speed ${fx(s.speed)}`);
+  await f.tap(1, sx, sy, 60);
+  await sleep(700);
+  s = await state();
+  check('touching the stick breaks the lock', s.speed < 1, s, `speed ${fx(s.speed)}`);
+
+  // 4. slides, from a short sprint and a full one
+  const slides = [];
+  for (const [label, lead] of [['short', 200], ['full', 1500]]) {
+    await goto(4.5, -12);
+    await goto(4.5, -9, 0.6);
+    await turnTo(0);
+    await push(0, 1.3);
+    await sleep(lead);
+    const before = await state();
+    await tap('dodge');
+    const t0 = Date.now();
+    const into = await until((x) => x.action === 'slide', 600, 15);
+    check(`${label} sprint then Dodge slides`, !!into, into ?? (await state()), `entry ${fx(before.speed)} m/s`);
+    let end = into;
+    if (into) end = (await until((x) => x.action !== 'slide', 3000, 15)) ?? (await state());
+    await stickOff();
+    const d = dist(before.pos, end.pos);
+    slides.push({ label, entrySpeed: before.speed, distance: d, ms: Date.now() - t0 });
+    num(`slide ${label} entry m/s`, before.speed);
+    num(`slide ${label} distance m`, d);
+    await sleep(600);
+  }
+  num('slide distance grows with entry speed', slides[1].distance > slides[0].distance && slides[1].entrySpeed > slides[0].entrySpeed, (v) => v);
+
+  // 5. vault the ruin
+  await goto(0, -2);
+  await goto(0, 3, 0.5);
+  await turnTo(0);
+  await push(0, 0.8);
+  const near = await until((x) => x.pos[2] > 6.3, 4000, 10);
+  await tap('jump');
+  const vs = await until((x) => x.action === 'vault', 500, 15);
+  check('Jump at the ruin vaults', !!vs, vs ?? (await state()), `z ${fx(near?.pos[2])}`);
+  const past = await until((x) => x.action !== 'vault' && x.action !== 'vaultLand', 2500, 20);
+  await sleep(300);
+  s = await state();
+  check('vault ends past z 9', s.pos[2] > 9, s, `z ${fx(s.pos[2])}`);
+
+  // 6. roll with the stick held
+  await push(0, 0.8);
+  await sleep(250);
+  await tap('dodge');
+  const roll = await until((x) => x.action === 'roll', 300, 15);
+  check('Dodge with the stick held rolls', !!roll, roll ?? (await state()));
+  await until((x) => x.action !== 'roll', 2000, 20);
+  await stickOff();
+
+  // 7 and 8. draw while running, loose, quick-draw. Run south, away from the targets.
+  await goto(5, 11);
+  await turnTo(Math.PI);
+  await push(0, 0.8);
+  await aimDown();
+  const dr = await until((x) => x.upper === 'draw' && x.speed > 4, 1200, 20);
+  check('Aim while running draws at speed', !!dr, dr ?? (await state()), `speed ${fx(dr?.speed ?? 0)}`);
+  await shot('draw-run');
+  await stickOff();
+  await sleep(600);
+  await tap('fire');
+  const rel = await until((x) => x.upper === 'release', 400, 15);
+  check('Fire while drawn looses', !!rel, rel ?? (await state()));
+  await sleep(700);
+  await aimUp();
+  await sleep(400);
+  await tap('fire');
+  const qd = await until((x) => x.upper === 'quickDraw', 400, 15);
+  check('Fire without Aim quick-draws', !!qd, qd ?? (await state()));
+  await sleep(900);
+
+  // 9. dive with a shot
+  await goto(5, -2);
+  await turnTo(Math.PI);
+  await aimDown();
+  await sleep(500);
+  await push(90, 0.8);
+  await sleep(350);
+  await tap('dodge');
+  await sleep(150);
+  await tap('fire');
+  const dv = await until((x) => x.action === 'dive', 400, 10);
+  check('Dodge while aiming dives', !!dv, dv ?? (await state()));
+  const dm = await until((x) => x.focus.mode === 'dive', 500, 10);
+  check('the dive slows time to about 0.45', !!dm && Math.abs(dm.focus.scale - 0.45) < 0.1, dm ?? (await state()), `scale ${fx(dm?.focus.scale)}`);
+  await sleep(150);
+  await shot('dive-shot');
+  await until((x) => x.action !== 'dive', 3000, 30);
+  await stickOff();
+  await aimUp();
+  await sleep(800);
+
+  // 10. cover with a peek
+  await goto(0, -1);
+  await goto(0, 5, 0.6);
+  await turnTo(0);
+  await push(0, 0.8);
+  const cov = await until((x) => x.action === 'cover', 3500, 20);
+  await stickOff();
+  check('pushing into the ruin takes cover', !!cov, cov ?? (await state()));
+  await aimDown();
+  const peek = await until((x) => x.upper === 'draw', 1000, 20);
+  check('Aim in cover draws', !!peek, peek ?? (await state()));
+  await sleep(300);
+  await shot('cover-peek');
+  await tap('fire');
+  await sleep(500);
+  await aimUp();
+  await sleep(300);
+  await push(180, 0.8);
+  const cl = await until((x) => x.action === 'coverLeave', 1500, 15);
+  check('pushing away leaves cover', !!cl, cl ?? (await state()));
+  const lo = await until((x) => x.action === 'loco', 2500, 20);
+  check('cover leave ends in loco', !!lo, lo ?? (await state()));
+  await stickOff();
+  await sleep(400);
+
+  // 11. Divya Drishti
+  await tap('focus');
+  const dd = await until((x) => x.focus.mode === 'focus', 1000, 15);
+  check('Focus enters Divya Drishti at about 0.3', !!dd && Math.abs(dd.focus.scale - 0.3) < 0.08, dd ?? (await state()), `scale ${fx(dd?.focus.scale)}`);
+  await sleep(300);
+  await shot('divya-drishti');
+  await tap('focus');
+  const rl = await until((x) => x.focus.mode === 'real', 2000, 20);
+  check('Focus again returns to real time', !!rl, rl ?? (await state()));
+
+  const scripted = await metrics();
+  num('input to motion max ticks', scripted.inputToMotion.max, (v) => v <= 1);
+  num('input to motion mean ticks', scripted.inputToMotion.mean);
+  num('input to motion samples', scripted.inputToMotion.samples);
+  num('foot slide loco max cm', scripted.footSlideCm.loco.max, (v) => v <= 2);
+  num('foot slide loco p95 cm', scripted.footSlideCm.loco.p95);
+  num('pose jump worst ratio', scripted.poseJumpDeg.worstRatio, (v) => v <= 1.5);
+  num('lean rms error deg', scripted.lean.rmsErrorDeg);
+
+  // 12. aim settle in eight directions, camera facing south from open ground
+  await goto(5, -8);
+  await turnTo(Math.PI);
+  await aimDown();
+  await sleep(400);
+  const settle = [];
+  for (let k = 0; k < 8; k += 1) {
+    const deg = k * 45;
+    await page.js('__aranya.reset()');
+    await push(deg, 0.8);
+    await sleep(500);
+    await drag(30 / 70, 160);
+    await sleep(500);
+    await drag(-30 / 70, 160);
+    await sleep(500);
+    const m = (await metrics()).aimSettle;
+    settle.push({ deg, ...m });
+    num(`aim settle ${deg} deg max ms`, m.maxMs, (v) => v <= 150);
+    num(`aim settle ${deg} deg settled deg`, (m.settledDeg * 180) / Math.PI > 10 ? m.settledDeg : m.settledDeg, (v) => v <= 3);
+    num(`aim settle ${deg} deg samples`, m.samples);
+  }
+  await stickOff();
+  await aimUp();
+  await sleep(500);
+
+  // 13. the staff
+  await goto(0, 12);
+  await goto(0, 22, 1.7, 15000);
+  await tap('fire');
+  const st = await until((x) => x.upper === 'staff', 400, 10);
+  check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `d ${fx(dist((await state()).pos, [0, 0, 22]))}`);
+  await sleep(1200);
+
+  // 14. kill cam and last stand
+  const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
+  await goto(0, 15, 1.0);
+  const killed = [];
+  for (let round = 0; round < 6; round += 1) {
+    s = await state();
+    const alive = s.others.filter((o) => o.id !== 6 && o.health > 0).sort((a, b) => dist(s.pos, a.pos) - dist(s.pos, b.pos));
+    if (alive.length === 0) break;
+    const t = alive[0];
+    await aimDown();
+    await turnTo(Math.atan2(t.pos[0] - s.pos[0], t.pos[2] - s.pos[2]), true, 3 * RAD);
+    await sleep(600);
+    for (let shots = 0; shots < 6; shots += 1) {
+      await tap('fire');
+      await sleep(900);
+      const now = (await state()).others.find((o) => o.id === t.id);
+      if (now.health <= 0) { killed.push(t.id); break; }
+    }
+    await aimUp();
+    await sleep(500);
+  }
+  s = await state();
+  check('four far targets down by aimed arrows', s.others.filter((o) => o.id !== 6 && o.health <= 0).length === 4, s, `killed ${killed.join(',')}`);
+
+  await goto(-7, 7, 1.2);
+  await goto(-7, 4.4, 0.7);
+  const ls = await until((x) => x.action === 'lastStand', 14000, 40);
+  check('three swats down him into last stand', !!ls, ls ?? (await state()));
+  if (ls) {
+    check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
+    await shot('last-stand');
+    let kc = null;
+    for (let i = 0; i < 8 && !kc; i += 1) {
+      await tap('fire');
+      kc = await until((x) => x.focus.mode === 'killcam', 900, 15);
+    }
+    check('the last hostile\'s death rides the kill cam', !!kc, kc ?? (await state()));
+    if (kc) await shot('kill-cam');
+    const up = await until((x) => x.hud.health > 0 && x.action !== 'lastStand' && x.action !== 'down', 15000, 100);
+    check('he gets up with health above 0', !!up, up ?? (await state()), `health ${up?.hud.health}`);
+  }
+  const fin = await state();
+  log('after step 14', JSON.stringify({ action: fin.action, focus: fin.focus, health: fin.hud.health, others: fin.others.map((o) => [o.id, o.health, o.move]) }));
+
+  // 15. throttled sweep
+  await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await sleep(1500);
+  await goto(0, -12, 1.5, 25000);
+  await page.send('Emulation.setCPUThrottlingRate', { rate: Number(arg.throttle) });
+  await page.js('__aranya.reset()');
+  const t0 = Date.now();
+  await push(0, 0.8);
+  for (let k = 0; Date.now() - t0 < Number(arg.measure) * 1000; k += 1) {
+    await push(Math.sin(k * 0.7) * 60, 0.8);
+    await drag(-0.07, 60);
+    if (k % 6 === 5) await tap('dodge');
+    await sleep(300);
+  }
+  const perf = await metrics();
+  await stickOff();
+  await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  num('frame ms median under throttle', perf.frameMs.median, (v) => v <= 17);
+  num('frame ms p95 under throttle', perf.frameMs.p95);
+  num('work ms median under throttle', perf.workMs.median);
+  num('work ms p95 under throttle', perf.workMs.p95);
+  num('draw calls', perf.render.drawCalls ?? perf.render);
+  log('render', JSON.stringify(perf.render));
+
+  const warnings = (await state()).warnings;
+  if (arg.out) {
+    writeFileSync(resolve(arg.out.replace(/\.json$/, '-inputs.json')), JSON.stringify(await page.js('__aranya.inputs()')));
+    const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, checks, numbers, scripted, aimSettle: settle, slides, throttled: perf, warnings };
+    mkdirSync(dirname(resolve(arg.out)), { recursive: true });
+    writeFileSync(resolve(arg.out), JSON.stringify(report, null, 2));
+    log('wrote', resolve(arg.out));
+  }
+}
+
+try {
+  await main();
 } catch (e) {
   exit = 1;
   console.error(e);
 } finally {
   if (problems.length) { exit = 1; for (const p of problems) log('PROBLEM', p); }
+  await page.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
   await close();
   log('chrome', pid, 'closed; exit', exit);
   process.exit(exit);
