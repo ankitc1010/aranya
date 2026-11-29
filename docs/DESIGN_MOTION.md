@@ -1,0 +1,226 @@
+# Design: the motion source
+
+Unit M1 chose where Ram's new movement comes from, by measurement, and built it. This page gives the choice and the options that lost, how each move is made, and the seam to the runtime.
+
+## Problem
+
+The owner played the slice and asked for movement that is "more dynamic". They want PUBG's shooter feel and Max Payne's cinematic combat:
+
+- momentum from a sprint into slides, rolls and leaps;
+- vaults;
+- strafing in any direction;
+- a torso that aims on its own while the legs keep running.
+
+They pointed to NVIDIA's MotionBricks, "or inspire something from an open source library regarding movement". FRAME_COMBAT item 1 lists the moves and their gates.
+
+Three things make this hard:
+
+- **The film's look.** The film is stylized. Motion capture, and any model trained on it, is realistic.
+- **The phone.** Ram must hold 60 fps at 844x390 under a 4x CPU throttle, inside a 6 MB first-play download.
+- **Licences.** Most large motion datasets forbid a commercial game.
+
+## MotionBricks, from NVIDIA's own sources
+
+These facts come from the model card at huggingface.co/nvidia/MotionBricks, the code at github.com/NVlabs/motionbricks (commit 54fc563), the project page and arXiv 2604.24833.
+
+- **What it is.** A modular latent generative model with three networks and about 200 million parameters:
+  - a pose VQ-VAE (23.4M);
+  - a pose predictor, a masked token transformer (136.5M);
+  - a root predictor that also picks the duration (40.4M).
+- **Skeleton.** SOMA, 30 joints with no fingers: hips, three spine joints, two neck joints, head, jaw, eyes, clavicles, arms, forearms, hands with a thumb tip and a middle-finger tip, and legs with toes. It is y up, +z forward and +x the body's left, which are the film's axes. It works in metres at 30 Hz.
+- **What it takes.** Four context poses and one to four target poses. A target can give:
+  - a whole body;
+  - only where the root should be and which way it should face;
+  - both, with the body left free.
+- **What it gives.** 6 to 16 tokens of four frames each, so 0.6 to 1.9 s of motion after the boundary frames are trimmed. Each frame has the root, the joint positions, 6D global rotations and four foot contacts. The model chooses the length inside the range it is allowed. Longer motion chains generations, each one's last four frames being the next one's context.
+- **Speed.**
+  - NVIDIA reports 2.5 ms a generation (FP32, TensorRT, RTX 4090).
+  - On this desktop under ONNX Runtime on the CPU, we measured 85 ms on one thread and 38 ms on four.
+  - Ram's whole set is 274 generations and rebuilds from a cold cache in 33 s.
+- **Smart primitives.** A primitive places target poses around an object. The repository ships eight:
+  - avoidance (ducking under an obstacle);
+  - jumps over 0.5 and 0.75 m obstacles;
+  - three locomotion blend spaces (forward speeds, strafing, crouched strafing);
+  - locomotion styles;
+  - sitting.
+
+  They cover our strafe, crouch walk and vault in idea only, and nothing else. Every shipped primitive takes its target poses from the bundled sample clips, which their licence limits to evaluating NVIDIA's technology. So none ships here. The idea carries over: our targets are the film's poses, placed where the move should go.
+- **Licences.** The weights allow a commercial game. The sample clips and BONES-SEED do not. `public/chars/CREDITS.md` gives each term and what it asks of us.
+
+## The choice
+
+**Ram's movement is MotionBricks run offline on the film's rig, baked into his glTF as clips. The runtime blends those clips with a 2D blend space over direction and speed, behind unit D1's `MotionSource` seam.**
+
+The options, measured on Ram:
+
+| | A. MotionBricks offline, clips, blend space (chosen) | B. Motion matching over a MotionBricks database | C. MotionBricks live in the browser | D. Another open source (CMU) | E. Today: film clips only |
+| --- | --- | --- | --- | --- | --- |
+| Foot slide while planted, in the bake | 0.12 to 0.91 cm per loop (median 0.27) | same data | not reached | not built | run 0.33, walk 0.19 |
+| Foot slide, raw source on one scripted capsule, before foot IK, p95 / max | 23.6 / 72.3 cm | 30.9 / 82.1 cm (best tuning) | | | |
+| Largest pose jump, raw source, worst ratio to the clips' motion | 5.0 (1.53 when a 0.15 weight change starts a blend) | 1.24 | | | slice gate 1.5 holds |
+| Body against the capsule's direction, mean | 0.3° | 8.5 to 9.9° (locked to 8 directions) | | | forward only |
+| Cost per character per tick at 4x | 61 µs mean | 47 to 58 µs | 1012 ms a generation on 1 WASM thread (42 ms a tick spread over 24 ticks) | | today's animator |
+| Download per character | Ram's glb 1.68 to 2.54 MB for 48 clips | same, plus 0 to 25 KB of features | 349 MB gzipped FP16 model | | 1.68 MB |
+| Moves it covers | all of FRAME_COMBAT item 1 | locomotion only, at this data | all, in principle | what CMU has captured | none of the new ones |
+
+Notes on the rows:
+
+- **Rows 2 to 4.** They come from a throwaway prototype that played the same 16 strafe loops through both sources on one scripted capsule. It measured each raw source before the runtime's foot locks and IK, at the hero's run speed of 5.6 m/s, which plays the 2.8 m/s loops about twice too fast. The production numbers after the feet layer are in Gates.
+- **The motion matcher.** It searched every 6 or 10 ticks, with Holden's feature weights and a tuned variant.
+- **Row 5.** For C, it was measured in headless Chrome at 4x with onnxruntime-web 1.24.3.
+
+Why A wins:
+
+- **C is out on size alone.** Its model is 58 times the whole first-play budget. One generation also costs a second on a throttled thread, and session creation takes 22 s.
+- **B loses to A on the same data.** It slides more and steers worse. Both sources fail in the same places, reversals and stops, because the data has no transitions there. B would need generated brake, pivot and start clips, 16 to 24 directions, and run data at game speed before its search could beat hand-picked blends. It costs the same as A, so cost does not decide.
+- **D was not needed.** The brief asks for another open source only if MotionBricks fails, and it did not fail.
+  - CMU's data is free for commercial products. It cannot be resold as data.
+  - LAFAN1 is CC BY-NC-ND, so it is out.
+  - The retarget below takes any skeleton's joint positions, so CMU stays a fallback for moves the model cannot make.
+- **E is the baseline the slice shipped.** The film has no strafes, rolls, slides, vaults, cover or falls, and authoring forty of them by hand is what MotionBricks saves.
+
+## How the film's look survives
+
+Motion capture is realistic and the film is stylized. Five rules keep Ram the film's Ram.
+
+1. **The film's rig builds every frame.** Each generated frame is fitted to the film's Pose parameters (`bake/motion/retarget.py`):
+   - the pelvis place and turn;
+   - the chest and head turns;
+   - wrist and ankle targets with their elbow and knee poles;
+   - foot yaw and pitch;
+   - hand directions.
+
+   `lau.rig.solve` then rebuilds the body. So the limb lengths, hip width, hands and IK are the film's in every frame, by construction. A round trip from film to SOMA and back moves a joint 0.02 to 0.15 film units (2 mm to 1.7 cm).
+2. **Distances scale through the leg.** A SOMA position is scaled by the ratio of the two legs (0.965) about the ankle's standing height. A stride or a crouch keeps its proportion to Ram's body. Ankles are placed from the film's own hip, because his pelvis is narrower than SOMA's.
+3. **The film's poses are the targets.**
+   - The context and every target are film poses converted to SOMA: Ram's idle, his run and sprint, STRUCK, the rakshasas' K_FALL and K_DOWN, and key poses authored on his rig.
+   - Each generation ends exactly on its target, after the engine's endpoint correction.
+   - The hand shapes are the film's (the bow grip on the left).
+4. **Free running stays the film's.** Ram running or sprinting toward where he faces plays the film's own walk, run and sprint. MotionBricks fills what the film never drew: the strafes, crouch, falls and recoveries.
+5. **The bow covers the arms.** While Ram aims, the upper-body set replaces his arms with the film's archer, laid over the legs.
+
+Measured posture, mean over each clip:
+
+| Clip | Spine lean | Chest pitch | Head pitch | Hands above the hips |
+| --- | --- | --- | --- | --- |
+| film run | 12.5° | 17.4° | 6.2° | 23.7 cm |
+| strafe_run_f | 10.4° | 15.5° | 8.0° | 1.5 cm |
+| strafe_run_l | 10.0° | 16.6° | 13.8° | -4.9 cm |
+| film walk | 2.3° | 5.0° | 3.0° | 1.0 cm |
+| strafe_walk_f | 3.7° | 7.6° | -1.4° | -8.2 cm |
+| crouch_f | 19.1° | 24.7° | 18.4° | -3.0 cm |
+
+The trunk matches the film's within about 2°. The difference is the arms: the film carries its fists high, and the generated strafes let them hang. That only shows when Ram strafes without aiming, because aiming replaces the arms. The crouch looks down 18°, which the look and aim layers lift toward their target.
+
+The film engine's own render of the retargeted pose, against the baked glTF in three.js (silhouette IoU, front and side):
+
+| Clip, time | IoU | The film's run for comparison |
+| --- | --- | --- |
+| strafe_run_l 0.2 s | .894 / .903 | run 0.167 s: .930 / .903 |
+| strafe_run_f 0.2 s | .919 / .884 | |
+| crouch_f 0.3 s | .911 / .879 | |
+| slide 0.6 s | .879 / .853 | |
+| vault 0.5 s | .913 / .908 | |
+
+The skin weights stay fitted on the film's own fifteen clips (`fit` in the roster), so the film's clips rebake byte-identical. The slide, the most extreme pose, skins worst.
+
+Stills:
+
+- `docs/motion/run_film_vs_motionbricks.jpg`: the film's run above a MotionBricks forward strafe.
+- `docs/motion/strafe_and_crouch.jpg`.
+- `docs/motion/film_engine_vs_glb.jpg`: the film engine beside three.js on the same pose.
+- `docs/motion/oneshots.jpg`: slide, vault, jump, rolls, dive, stagger, get-up, last stand and peek.
+
+## How each move is made
+
+`bake/motion/ram.py` holds Ram's set, and `bake/motion/moves.py` holds the builders. Each move becomes a `cast.Motion`, which the existing bake samples at 60 Hz, plants and writes like any film clip. A generation is cached on disk under a hash of its inputs. The model is deterministic (argmax tokens, one ONNX thread), so a cold rebuild gives a byte-identical glb.
+
+| Moves | Clips | How |
+| --- | --- | --- |
+| Strafe at a walk and a run | `strafe_walk_<d>`, `strafe_run_<d>` for d in f fl l bl b br r fr | `loop_motion`: from the film's idle, chained generations toward four root-only targets 0.8 s ahead along the velocity, facing forward. The steadiest gait cycle is cut out and its seam spread over the loop. 1.1 to 1.3 m/s and 2.6 to 3.0 m/s. |
+| Crouch walk | `crouch_<d>`, `crouch_idle` | As the strafes, but every target carries the authored `CROUCH` body along the velocity. With root-only targets the model stands up, even with the target height pinned. |
+| Sprint | `sprint` | The film's, unchanged. |
+| Roll | `roll_f`, `roll_b`, `roll_l`, `roll_r` | Authored on the film's rig: the `LAND` crouch, a tucked `BALL` turned one full circle about the axis across the travel in 0.32 s, then a rise. MotionBricks' shortest generation (0.6 s) is longer than the whole roll. |
+| Shoot-dodge dive | `dive_b`, `dive_l`, `dive_r` | Authored push and air (`DIVE_AIR_B` turned toward the dive), then MotionBricks lands him on his back. |
+| Slide | `slide` | The sprint is the context only, trimmed off. An authored 0.12 s drop leads into `SLIDE`, held 0.9 s. MotionBricks then rises him into the run. |
+| Vault | `vault` | From the run, MotionBricks goes over the authored one-hand `VAULT_OVER` and back into the run. The hips' rise is lifted out into `rootRiseCurve`, because the capsule carries the height. |
+| Jump | `jump` | From the run, MotionBricks goes up to the authored tuck `JUMP_AIR` and down to `LAND`. The rise is lifted out. |
+| Cover | `cover_enter`, `cover_leave`, `cover_rise`; cover idle and shuffle reuse `crouch_idle`, `crouch_l`, `crouch_r` | MotionBricks from a run into the crouch, from the crouch into a run, and from the crouch up to stand (the peek over). |
+| Hit reactions | `hurt_<d>` for f b l r, `stagger_f`, `stagger_b` | An authored 0.12 to 0.15 s snap to the film's STRUCK turned toward the blow, then MotionBricks settles him or takes the catching steps. |
+| Knockdown, last stand, get-up, death | `knockdown`, `last_stand`, `get_up`, `death` | A snap, then MotionBricks into the rakshasas' K_FALL and onto his back (K_DOWN). From there, up onto one elbow with the bow raised (`LAST_STAND`), or through a crouch to idle. |
+| Upper body | `aim`, `draw`, `release`, `quick_draw`, `staff`, `staff2` | Authored on the film's rig with the pelvis forward, by the upper-body delegate (see below). |
+
+The pattern: **anything faster than 0.6 s is authored on the film's rig, and MotionBricks makes everything slower.** That means locomotion, transitions, recoveries, falls and get-ups, which are the motions with the most physical nuance and the most work to key by hand.
+
+## The seam to the runtime
+
+The sidecar keeps C1's shape and adds four keys per clip, all optional:
+
+- `rootDirDeg`: the direction the clip travels, in degrees from forward toward Ram's left (left is 90, back is 180). `rootSpeed` and `rootSpeedCurve` are speeds along it, and its planted feet move back along it.
+- `rootRiseCurve`: metres per 60 Hz frame that the hips would have risen. A jump or vault keeps its hips level and its capsule carries the height.
+- `events`: in seconds, naming the start of each of the move's phases in D1's kit (`go`, `roll`, `rise` for the roll). A clip source maps a phase and its progress `u` to a time span. `hit`, `release` and `loose` mark gameplay instants.
+- `aimPitchDeg`: on the `aim` pose sweep, the pitch range its frames cover.
+
+Clip names are the move's tag in snake case, with `_<d>` for directional variants (`ram.coverEnter` is `cover_enter`, and `ram.roll` toward the left is `roll_l`). Locomotion sets go by prefix: `strafe_walk_`, `strafe_run_`, `crouch_`.
+
+Layers 1 and 2 of D1's pose stack come from `createClipSource` in `src/sim/anim/clips.ts`, which implements D1's `MotionSource` (`src/sim/anim/motion.ts`, copied verbatim from `combat-seam`). The section below is filled from the runtime build.
+
+### The upper-body set
+
+`bake/motion/ram_upper.py` makes the clips the runtime lays over any legs. Each is a full-body clip on a neutral forward stance. The runtime keeps the arms, hands, fingers, gear bones and a share of the spine and chest.
+
+- **How the aim is built.** The film's archer (`lau.poses.archer`) is carried onto a pelvis that faces forward. Every part the film places relative to the arrow turns rigidly from the film's arrow onto the aim: the head, the string hand at the chin, both hands' frames and the elbow poles. The chest turns 55 degrees toward side-on and bows by 60% of the pitch, and the straight bow arm reaches the arrow's line.
+- **The arrow's accuracy.** `bake/motion/aim_check/check.py` measures the arrow in the baked sweep. It is within 0.07 degrees of the intended pitch and 0.14 degrees of yaw, read from the glb in three.js.
+
+| Clip | Seconds | Events (s) |
+| --- | --- | --- |
+| `aim` | a 25-frame sweep, -60 to +60 degrees (`aimPitchDeg`) | |
+| `draw` | 0.47 | raise 0, pull 0.16, full 0.47 |
+| `release` | 0.33 | loose 0, release 0, nock 0.06 |
+| `quick_draw` | 0.50 | snap 0, loose 0.16, release 0.16, nock 0.22 |
+| `staff` | 0.47 | windup 0, active 0.10, hit 0.10, recover 0.22 |
+| `staff2` | 0.53 | windup 0, active 0.12, hit 0.12, recover 0.24 |
+
+`props.py` gains three gear states: a bow that turns with the hand (for the staff swings), an arrow held in the string hand, and a quiver placed in the chest frame. Stills are in `docs/motion/upper.jpg`.
+
+## The demons' attacks
+
+F1 writes each attack's motion need into the category files in `src/foes/`. That table drives this pipeline. `bake/motion/attacks.py` turns one attack row into a clip on the soldier's own rig.
+
+- **A row** (`Attack`) has:
+  - a name;
+  - one line of what a player sees;
+  - the start pose, the soldier's guard;
+  - the phases in order;
+  - the hit phase;
+  - a direction and a face.
+- **A phase** (`Phase`) has:
+  - a name;
+  - seconds;
+  - the key pose it ends on, authored on the film's rig in the figure frame where the phase ends;
+  - metres the root moves;
+  - an easing: `smooth`, `in`, `out` or `linear`.
+- **How a phase becomes motion.**
+  - A phase shorter than MotionBricks' shortest generation (0.6 s) is authored: the previous pose eased into the key pose. A blow that lands at full speed is an `in` phase followed by `linear` ones.
+  - A longer phase is generated from the last four 30 Hz frames toward its key pose and retargeted. It lasts the nearest length the model makes (steps of 4/30 s).
+  - The root moves along a smoothstep over each phase, and the feet are planted on it.
+- **What the sidecar gets.** Its events are each phase's start plus `hit`, the end of the hit phase. The skin weights stay fitted on the soldier's five archive clips.
+
+**Adding the next attack.**
+
+1. Write its key poses in `attacks.py`. `weapon(c, fingers)` turns the weapon hand so the club, spear or sword points along `c`.
+2. Look at them with `bake/motion/attacks.py <soldier> <name>` (a contact sheet from the film engine).
+3. Add the row to `ROWS`.
+4. Rebake the soldier.
+
+**The worked example is the brute's `slam`** (2.02 s, planted slide 1.05 cm):
+
+| Phase | Seconds | Made by |
+| --- | --- | --- |
+| windup | 0.70 | MotionBricks: the club goes up behind his head and the front knee lifts |
+| swing | 0.07 | authored, `in` |
+| strike | 0.08 | authored, `linear`, into the ground in front of him (`hit` at its end, 0.85 s) |
+| impact | 0.20 | authored hold |
+| gather | 0.20 | authored |
+| step | 0.20 | authored |
+| recover | 0.60 | MotionBricks back to his guard |

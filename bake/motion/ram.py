@@ -4,7 +4,7 @@ import math
 import numpy as np
 import cast as CA
 from film import Pose
-import retarget as RT, moves as MV
+import retarget as RT, moves as MV, ram_upper as UP
 from chars import rakshasa as RK
 
 FILM = [m.name for m in CA.hero_motions() + CA.archer_motions()]     # the clips the skin weights are fitted on, as before this set
@@ -62,7 +62,7 @@ def motions():
     body = RT.Body()
     rolls = [roll(d) for d in 'fblr']
     for m in rolls: m.speed_of = None
-    return locomotion(body) + rolls + oneshots(body)
+    return locomotion(body) + rolls + oneshots(body) + UP.motions()
 
 
 BODY = RT.Body()
@@ -85,7 +85,7 @@ def roll(d):
     K = [(0., LAND), (ROLL_GO / T, ball_at(d, 0))] + [((ROLL_GO + ROLL_ROLL * k / n) / T, ball_at(d, 360 * k / n)) for k in range(1, n + 1)] + [(1., LAND)]
     peak = 7.2; speed = lambda t: peak * math.sin(math.pi * min(1., t * T / (ROLL_GO + ROLL_ROLL))) ** .8 * (1 - .6 * max(0., (t * T - ROLL_GO - ROLL_ROLL) / ROLL_RISE))
     return CA.Motion(f'roll_{d}', lambda t: CA.keys(t, K), T, source='authored', dir=DIRS[d], speed=speed,
-                     events=dict(go=0., roll=ROLL_GO, rise=ROLL_GO + ROLL_ROLL),
+                     events=dict(go=0., roll=ROLL_GO / T, rise=(ROLL_GO + ROLL_ROLL) / T),
                      note=f"combat roll {d}: LAND crouch, the tucked BALL turned a full circle about the axis across the travel in {ROLL_ROLL} s, rise to LAND; feet not pinned")
 
 

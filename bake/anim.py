@@ -14,6 +14,15 @@ ADULT_M = 1.75        # metres the game gives that adult
 K = ADULT_M / FILM_HEIGHT   # metres per film unit
 CONTACT_Y = .08       # figure units above the floor that still count as touching the ground (9 mm)
 PATCH = .04           # sole points this close to the floor (4.5 mm) are touching it
+STILL = .25           # m/s: a touching foot slower than this over the ground is planted (src/sim/character.ts auditGait STILL)
+
+
+def event_seconds(m, seconds):
+    """a Motion's events (fractions of the clip, cast.Motion.events) in seconds, as the sidecar carries them; an event outside its
+    clip stops the bake, because the runtime refuses the character (parseCharacter's unknownEvent)"""
+    bad = {k: t for k, t in m.events.items() if not 0. <= t <= 1.}
+    if bad: raise ValueError(f'{m.name}: events {bad} lie outside the clip (cast.Motion.events are fractions 0..1)')
+    return {k: round(float(t) * seconds, 4) for k, t in m.events.items()}
 
 
 def frames(m):
@@ -139,21 +148,46 @@ def contacts(m, feet, ts, k, profile=None):
     """contact intervals per foot (seconds); the root speed that keeps planted sole points still (m/s); the stride per cycle (m); and the
     slide: how far the sole points that touch the floor in two frames running move along it beyond the root's motion, added up over a
     contact (cm, the largest contact's).  A foot rolling from heel to toe moves its contact patch, not its touching points, so a roll is
-    not a slide."""
-    res = dict(feet={}); vel = []; steps = {sd: [] for sd in feet}; u = travel(m)
+    not a slide.
+
+    A foot is in contact while its lowest sole point is within CONTACT_Y of the floor and it moves over the ground slower than STILL on
+    one side of the frame or the other: the runtime's rule (src/sim/character.ts auditGait), so a foot sliding at floor level, as a
+    toppling body's does, is not planted.  Ground motion adds the root's speed to the figure's, and the root speed is what planted feet
+    give: without a speed profile it is the median the ground runs back under the touching sole points of every low frame pair, as
+    the audit measures it, and the contacts are judged against it.  Speeds run along the clip's travel direction (Motion.dir)."""
+    n = len(ts); dt = np.diff(ts); u = travel(m); low = {sd: np.array([p[:, 1].min() < CONTACT_Y for p in feet[sd]]) for sd in feet}
+
+    def move(P, i):
+        t = (P[i][:, 1] < PATCH) & (P[i + 1][:, 1] < PATCH); idx = t if t.any() else [int(np.argmin(P[i][:, 1]))]
+        return (P[i + 1][idx] - P[i][idx]).mean(0) / dt[i], bool(t.any())
+    M = {sd: [move(feet[sd], i) for i in range(n - 1)] for sd in feet}
+
+    def measure(on):
+        vel = [M[sd][i][0] @ u for sd in feet for i in range(n - 1) if on[sd][i] and on[sd][i + 1] and M[sd][i][1]]
+        s = -float(np.median(vel)) * k if vel else 0.; return 0. if abs(s) < .05 else s
+
+    def still(v):
+        out = {}
+        for sd in feet:
+            g = [float(np.hypot(M[sd][i][0][0] * k + u[0] * v[i], M[sd][i][0][2] * k + u[2] * v[i])) for i in range(n - 1)]
+            before = lambda f: g[f - 1] if f > 0 else (g[n - 2] if m.loop else np.inf)
+            after = lambda f: g[f] if f < n - 1 else (g[0] if m.loop else np.inf)
+            out[sd] = np.array([low[sd][f] and min(before(f), after(f)) < STILL for f in range(n)])
+        return out
+    if profile is None:
+        speed = measure(low); v = np.full(n, speed)
+    else: speed = None; v = np.asarray(profile, float)
+    on = still(v)
+    res = dict(feet={}); steps = {sd: [] for sd in feet}
     for sd in feet:
-        P = feet[sd]; on = np.array([p[:, 1].min() < CONTACT_Y for p in P]); iv = []; k0 = None
-        for i, c in enumerate(on):
+        iv = []; k0 = None
+        for i, c in enumerate(on[sd]):
             if c and k0 is None: k0 = i
-            if (not c or i == len(on) - 1) and k0 is not None: iv.append((k0, i if c else i - 1)); k0 = None
+            if (not c or i == n - 1) and k0 is not None: iv.append((k0, i if c else i - 1)); k0 = None
         res['feet'][sd] = dict(intervals=[[round(float(ts[a]), 4), round(float(ts[b]), 4)] for a, b in iv])
         for a, b in iv:
             for i in range(a, b):
-                t = (P[i][:, 1] < PATCH) & (P[i + 1][:, 1] < PATCH)
-                if t.any(): d = (P[i + 1][t] - P[i][t]).mean(0) / (ts[i + 1] - ts[i]); vel.append(d @ u); steps[sd].append((a, i, d))
-    speed = -float(np.median(vel)) * k if vel else 0.
-    if abs(speed) < .05: speed = 0.
-    v = np.full(len(ts), speed) if profile is None else np.asarray(profile, float)
+                if M[sd][i][1]: steps[sd].append((a, i, M[sd][i][0]))
     slide = {}
     for sd in feet:
         for a, i, d in steps[sd]: slide[(sd, a)] = slide.get((sd, a), 0.) + float(np.hypot(d[0] * k + u[0] * v[i], d[2] * k + u[2] * v[i])) * (ts[i + 1] - ts[i]) * 100

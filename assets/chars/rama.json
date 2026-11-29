@@ -298,7 +298,7 @@
      "intervals": [
       [
        0.0,
-       0.1667
+       0.15
       ],
       [
        0.6,
@@ -310,7 +310,7 @@
      "intervals": [
       [
        0.3,
-       0.4667
+       0.45
       ]
      ]
     }
@@ -641,7 +641,7 @@
        0.3167
       ],
       [
-       0.4667,
+       0.4833,
        0.6
       ]
      ]
@@ -741,7 +741,7 @@
        0.3167
       ],
       [
-       0.4667,
+       0.4833,
        0.6
       ]
      ]
@@ -814,6 +814,10 @@
      "intervals": [
       [
        0.0,
+       0.0333
+      ],
+      [
+       0.3333,
        0.75
       ]
      ]
@@ -821,7 +825,7 @@
     "R": {
      "intervals": [
       [
-       0.0667,
+       0.3667,
        0.75
       ]
      ]
@@ -829,7 +833,7 @@
    },
    "rootSpeed": 0.0,
    "stride": null,
-   "maxPlantedSlideCm": 33.04
+   "maxPlantedSlideCm": 0.6
   },
   "kneel": {
    "seconds": 0.5,
@@ -1354,10 +1358,6 @@
        0.2333
       ],
       [
-       0.6333,
-       0.6333
-      ],
-      [
        0.6833,
        1.0667
       ]
@@ -1589,10 +1589,6 @@
       [
        0.15,
        0.3333
-      ],
-      [
-       0.3833,
-       0.3833
       ]
      ]
     }
@@ -1717,10 +1713,6 @@
        0.0667
       ],
       [
-       0.1,
-       0.1
-      ],
-      [
        0.1833,
        0.4333
       ]
@@ -1731,10 +1723,6 @@
       [
        0.0,
        0.1167
-      ],
-      [
-       0.4333,
-       0.4333
       ],
       [
        0.55,
@@ -1773,10 +1761,6 @@
       [
        0.0,
        0.3167
-      ],
-      [
-       0.8,
-       0.8
       ],
       [
        0.85,
@@ -1883,7 +1867,7 @@
      "intervals": [
       [
        0.2167,
-       0.8833
+       0.8667
       ]
      ]
     }
@@ -2116,10 +2100,6 @@
        0.15
       ],
       [
-       0.5,
-       0.5
-      ],
-      [
        0.5667,
        1.0667
       ]
@@ -2194,7 +2174,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2209,11 +2189,7 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2221,11 +2197,7 @@
     "R": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2285,7 +2257,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2300,11 +2272,7 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2312,11 +2280,7 @@
     "R": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2377,7 +2341,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2392,11 +2356,7 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2404,11 +2364,7 @@
     "R": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2469,7 +2425,7 @@
    "events": {
     "go": 0.0,
     "roll": 0.1,
-    "rise": 0.42000000000000004
+    "rise": 0.42
    },
    "translatedBones": [
     "hips",
@@ -2484,11 +2440,7 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -2496,11 +2448,7 @@
     "R": {
      "intervals": [
       [
-       0.0,
-       0.0167
-      ],
-      [
-       0.5667,
+       0.5833,
        0.6
       ]
      ]
@@ -3178,39 +3126,23 @@
     "L": {
      "intervals": [
       [
-       0.0,
+       0.3667,
        0.4833
-      ],
-      [
-       1.2167,
-       1.2667
       ]
      ]
     },
     "R": {
      "intervals": [
       [
-       0.0,
-       0.0667
-      ],
-      [
-       0.25,
-       0.2667
-      ],
-      [
-       0.4667,
-       0.7
-      ],
-      [
-       1.2167,
-       1.2667
+       0.4833,
+       0.6167
       ]
      ]
     }
    },
    "rootSpeed": 0.5368,
    "stride": null,
-   "maxPlantedSlideCm": 48.01,
+   "maxPlantedSlideCm": 2.45,
    "rootSpeedCurve": [
     0.474,
     0.4988,
@@ -3318,35 +3250,22 @@
     "L": {
      "intervals": [
       [
-       0.0,
+       0.1333,
        0.3333
-      ],
-      [
-       1.2167,
-       1.2667
-      ]
-     ]
-    },
-    "R": {
-     "intervals": [
-      [
-       0.0,
-       0.0667
-      ],
-      [
-       0.3167,
-       0.7
       ],
       [
        1.2333,
        1.2667
       ]
      ]
+    },
+    "R": {
+     "intervals": []
     }
    },
    "rootSpeed": 0.6071,
    "stride": null,
-   "maxPlantedSlideCm": 22.51,
+   "maxPlantedSlideCm": 1.9,
    "rootSpeedCurve": [
     0.4773,
     0.504,
@@ -3453,15 +3372,19 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       1.1333
+       0.0667,
+       0.1167
       ]
      ]
     },
     "R": {
      "intervals": [
       [
-       0.0,
+       0.5667,
+       0.6
+      ],
+      [
+       0.8,
        1.1333
       ]
      ]
@@ -3469,7 +3392,7 @@
    },
    "rootSpeed": 0.3076,
    "stride": null,
-   "maxPlantedSlideCm": 77.94,
+   "maxPlantedSlideCm": 5.48,
    "rootSpeedCurve": [
     0.2766,
     0.2978,
@@ -3568,7 +3491,7 @@
     "L": {
      "intervals": [
       [
-       0.0,
+       0.5,
        0.5667
       ]
      ]
@@ -3576,19 +3499,15 @@
     "R": {
      "intervals": [
       [
-       0.0,
+       0.0333,
        0.1
-      ],
-      [
-       0.4333,
-       0.5667
       ]
      ]
     }
    },
    "rootSpeed": 0.2963,
    "stride": null,
-   "maxPlantedSlideCm": 25.15,
+   "maxPlantedSlideCm": 0.97,
    "rootSpeedCurve": [
     0.1307,
     0.1405,
@@ -3654,7 +3573,11 @@
     "L": {
      "intervals": [
       [
-       0.0,
+       1.3,
+       1.3667
+      ],
+      [
+       1.4,
        1.6
       ]
      ]
@@ -3662,15 +3585,15 @@
     "R": {
      "intervals": [
       [
-       0.1333,
-       1.4833
+       1.2333,
+       1.2667
       ]
      ]
     }
    },
    "rootSpeed": 2.1052,
    "stride": null,
-   "maxPlantedSlideCm": 343.85,
+   "maxPlantedSlideCm": 3.39,
    "rootSpeedCurve": [
     2.4256,
     2.5456,
@@ -3797,25 +3720,15 @@
    "planted": false,
    "feet": {
     "L": {
-     "intervals": [
-      [
-       0.0,
-       0.1667
-      ]
-     ]
+     "intervals": []
     },
     "R": {
-     "intervals": [
-      [
-       0.9,
-       1.2333
-      ]
-     ]
+     "intervals": []
     }
    },
    "rootSpeed": 1.5792,
    "stride": null,
-   "maxPlantedSlideCm": 28.9,
+   "maxPlantedSlideCm": 0.0,
    "rootSpeedCurve": [
     1.8347,
     1.9451,
@@ -3999,31 +3912,18 @@
     "L": {
      "intervals": [
       [
-       0.0,
-       0.15
-      ],
-      [
        0.9667,
-       1.1667
+       0.9667
       ]
      ]
     },
     "R": {
-     "intervals": [
-      [
-       0.35,
-       0.5
-      ],
-      [
-       1.1333,
-       1.1667
-      ]
-     ]
+     "intervals": []
     }
    },
    "rootSpeed": 1.4028,
    "stride": null,
-   "maxPlantedSlideCm": 10.83,
+   "maxPlantedSlideCm": 0.0,
    "rootSpeedCurve": [
     2.0187,
     2.1278,
@@ -4295,7 +4195,7 @@
      "intervals": [
       [
        0.0,
-       0.2333
+       0.2167
       ]
      ]
     }
@@ -4449,25 +4349,15 @@
    "planted": false,
    "feet": {
     "L": {
-     "intervals": [
-      [
-       1.1667,
-       1.1667
-      ]
-     ]
+     "intervals": []
     },
     "R": {
-     "intervals": [
-      [
-       1.1167,
-       1.1667
-      ]
-     ]
+     "intervals": []
     }
    },
    "rootSpeed": 3.8591,
    "stride": null,
-   "maxPlantedSlideCm": 1.25,
+   "maxPlantedSlideCm": 0.0,
    "rootSpeedCurve": [
     3.8871,
     4.0815,
@@ -4568,25 +4458,15 @@
    "planted": false,
    "feet": {
     "L": {
-     "intervals": [
-      [
-       1.1667,
-       1.1667
-      ]
-     ]
+     "intervals": []
     },
     "R": {
-     "intervals": [
-      [
-       1.1167,
-       1.1667
-      ]
-     ]
+     "intervals": []
     }
    },
    "rootSpeed": 3.8585,
    "stride": null,
-   "maxPlantedSlideCm": 1.25,
+   "maxPlantedSlideCm": 0.0,
    "rootSpeedCurve": [
     3.8831,
     4.0776,
@@ -4687,25 +4567,15 @@
    "planted": false,
    "feet": {
     "L": {
-     "intervals": [
-      [
-       1.1667,
-       1.1667
-      ]
-     ]
+     "intervals": []
     },
     "R": {
-     "intervals": [
-      [
-       1.1167,
-       1.1667
-      ]
-     ]
+     "intervals": []
     }
    },
    "rootSpeed": 3.8585,
    "stride": null,
-   "maxPlantedSlideCm": 1.25,
+   "maxPlantedSlideCm": 0.0,
    "rootSpeedCurve": [
     3.8832,
     4.0777,
@@ -4780,6 +4650,286 @@
     0.0015
    ],
    "rootDirDeg": -89.92
+  },
+  "draw": {
+   "seconds": 0.4667,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "from the bow at the side: the string hand takes an arrow from the quiver and nocks it as the bow comes up (raise), then push-pull to full draw at pitch 0, the chest turning to 55 degrees; ends on the aim sweep's pitch-0 pose",
+   "frames": 29,
+   "face": "determined",
+   "events": {
+    "raise": 0.0,
+    "pull": 0.1623,
+    "full": 0.4667
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "release": {
+   "seconds": 0.3333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "from full draw at pitch 0: the string snaps forward and the arrow leaves (loose), then the string hand goes back to the quiver and nocks the next arrow as the bow comes in to the chest (nock); ends on draw at 0.16 s, the start of its pull",
+   "frames": 21,
+   "face": "set",
+   "events": {
+    "loose": 0.0,
+    "nock": 0.0588,
+    "release": 0.0
+   },
+   "translatedBones": [
+    "hips",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.3333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "quick_draw": {
+   "seconds": 0.5,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a hip shot: the bow snaps up to waist height as the string hand brings an arrow from the quiver and pulls it short (snap), lets go (loose) and nocks the next arrow at the waist (nock); the arrow flies along +z at pitch 0",
+   "frames": 31,
+   "face": "fierce",
+   "events": {
+    "snap": 0.0,
+    "loose": 0.16,
+    "nock": 0.22,
+    "release": 0.16
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "staff": {
+   "seconds": 0.4667,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the bow swung as a staff, a flat backhand: the bow hand cocks across the chest (windup), sweeps it upright through the front and out to the left at shoulder height (active), and lowers it to the side (recover); the bow in the archer's fist from windup to recover",
+   "frames": 29,
+   "face": "fierce",
+   "events": {
+    "windup": 0.0,
+    "active": 0.0993,
+    "recover": 0.2184,
+    "hit": 0.0993
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "staff2": {
+   "seconds": 0.5333,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the finisher: both hands take the bow like a staff low on the right (windup), swing it up through the front to overhead (active), and bring it down to the side (recover)",
+   "frames": 33,
+   "face": "shout",
+   "events": {
+    "windup": 0.0,
+    "active": 0.1185,
+    "recover": 0.237,
+    "hit": 0.1185
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5333
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.5333
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0
+  },
+  "aim": {
+   "seconds": 0.4,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "a pose sweep, not a timed clip: frame k is the full-draw aim at pitch -60 + 5k degrees; the film's archer turned onto a forward pelvis, the chest 55 degrees toward side-on",
+   "frames": 25,
+   "face": "fierce",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head",
+    "upperarm_L",
+    "upperarm_R",
+    "bow_tip_upper",
+    "bow_tip_lower",
+    "bow_nock",
+    "arrow"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.4
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "aimPitchDeg": [
+    -60,
+    60
+   ]
   }
  },
  "material": {
@@ -4968,8 +5118,8 @@
    ]
   },
   "atlasCoverage": 0.446,
-  "glbBytes": 2543352,
-  "unpackedBytes": 6530208,
+  "glbBytes": 2635916,
+  "unpackedBytes": 6789936,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 555874,
   "grid": [

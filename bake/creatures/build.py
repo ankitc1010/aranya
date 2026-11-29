@@ -119,7 +119,7 @@ def build(cid, spec):
         ts, caps, Us, G, args = sample(spec, m, rig, keep, soles); c = AN.clip(m, rig, G, ts, unit, bind_t); clips.append(c)
         prof = spec['speed'](m) if spec.get('speed') else None; profile = [prof(min(u, 1.)) for u in AN.frames(m)[1]] if prof else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
-                            face=(face.get('clipFace', {}).get(m.name, 'neutral') if face else None), events=m.events, translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant)
+                            face=(face.get('clipFace', {}).get(m.name, 'neutral') if face else None), events=AN.event_seconds(m, float(ts[-1])), translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant)
         if soles is not None:
             feet = {sd: [spec['sole'](g, rig, soles, sd) - [0, soles['floor'], 0] for g in G] for sd in spec['feet']}
             ct = AN.contacts(m, feet, ts, unit, profile); a, b = spec['planted']

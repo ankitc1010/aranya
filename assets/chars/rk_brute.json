@@ -213,7 +213,7 @@
    "frames": 31,
    "face": "neutral",
    "events": {
-    "hit": 0.6
+    "hit": 0.3
    },
    "translatedBones": [
     "hips",
@@ -375,8 +375,66 @@
     "L": {
      "intervals": [
       [
-       0.4833,
-       0.6
+       0.55,
+       0.5833
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0667,
+       0.2
+      ],
+      [
+       0.2833,
+       0.3
+      ],
+      [
+       0.5667,
+       0.5833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": -0.9223,
+   "stride": null,
+   "maxPlantedSlideCm": 1.33
+  },
+  "slam": {
+   "seconds": 2.0167,
+   "loop": false,
+   "fps": 60,
+   "source": "motionbricks",
+   "note": "overhead club slam: the club goes up behind his head and his front knee lifts, then he stamps forward and brings the club over the top into the ground in front of him, holds, steps the back foot up and settles into guard; windup 0.700 s MotionBricks, swing 0.067 s authored, in, strike 0.083 s authored, linear, impact 0.200 s authored, smooth, gather 0.200 s authored, smooth, step 0.200 s authored, smooth, recover 0.567 s MotionBricks",
+   "frames": 122,
+   "face": "shout",
+   "events": {
+    "windup": 0.0,
+    "swing": 0.7,
+    "strike": 0.7667,
+    "impact": 0.85,
+    "gather": 1.0501,
+    "step": 1.2499,
+    "recover": 1.45,
+    "hit": 0.85
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.5
+      ],
+      [
+       0.85,
+       2.0167
       ]
      ]
     },
@@ -384,14 +442,142 @@
      "intervals": [
       [
        0.0,
-       0.6
+       1.0667
+      ],
+      [
+       1.4333,
+       2.0167
       ]
      ]
     }
    },
-   "rootSpeed": -0.9223,
+   "rootSpeed": 0.1387,
    "stride": null,
-   "maxPlantedSlideCm": 47.44
+   "maxPlantedSlideCm": 1.05,
+   "rootSpeedCurve": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0853,
+    0.1655,
+    0.2404,
+    0.3102,
+    0.3749,
+    0.4343,
+    0.4886,
+    0.5377,
+    0.5817,
+    0.6205,
+    0.6541,
+    0.6825,
+    0.7058,
+    0.7239,
+    0.7368,
+    0.7446,
+    0.7472,
+    0.7446,
+    0.7368,
+    0.7239,
+    0.7058,
+    0.6825,
+    0.6541,
+    0.6205,
+    0.5817,
+    0.5377,
+    0.4886,
+    0.4343,
+    0.3749,
+    0.3102,
+    0.2404,
+    0.1655,
+    0.0853,
+    0.0
+   ]
   }
  },
  "material": {
@@ -542,8 +728,8 @@
    ]
   },
   "atlasCoverage": 0.367,
-  "glbBytes": 805764,
-  "unpackedBytes": 1605392,
+  "glbBytes": 822996,
+  "unpackedBytes": 1715576,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
   "mcTriangles": 908362,
   "grid": [
