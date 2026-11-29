@@ -33,12 +33,15 @@ export async function createGame<C extends string>(
   warnings: readonly SeamWarning[],
   others: ReadonlyMap<string, Character> = new Map(),
   settings: ControlSettings = DEFAULT_SETTINGS,
+  /** A measurement's own hero: a health that keeps him standing, so a frame-rate run is eight demons fighting him throughout. */
+  measure: { readonly heroHealth?: number } = {},
 ): Promise<Game> {
+  const kit = measure.heroHealth === undefined ? stage.hero.kit : { ...stage.hero.kit, vitals: { ...stage.hero.kit.vitals, health: measure.heroHealth } };
   const ground = sampleGround(stage);
   const placements = placeProps(stage, ground);
   const characters = new Map<string, Character>([...others, [stage.hero.file, character as unknown as Character]]);
   const world = await createWorld({
-    hero: { id: HERO, faction: 'ayodhya', file: stage.hero.file, kit: stage.hero.kit, brain: createHeroBrain() },
+    hero: { id: HERO, faction: 'ayodhya', file: stage.hero.file, kit, brain: createHeroBrain() },
     spawn: { at: [stage.spawn.at[0], 0, stage.spawn.at[1]], yaw: stage.spawn.yaw },
     arena: stage.arena ?? null,
     encounter: stage.encounter ?? null,

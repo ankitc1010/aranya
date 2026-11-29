@@ -124,7 +124,9 @@ async function bootGame(): Promise<void> {
     demons.set(model, { glb: bin as ArrayBuffer, character: p.value as unknown as Character });
   }
 
-  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])), page.settings());
+  // `?probe&heroHealth=N` is a measurement's hero (test/f1/perf-window.mjs), never the game's.
+  const heroHealth = params.has('probe') && params.has('heroHealth') ? Number(params.get('heroHealth')) : undefined;
+  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])), page.settings(), heroHealth === undefined || !Number.isFinite(heroHealth) ? {} : { heroHealth });
   onSettings = (s) => game.configure(s);
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
   const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons);
