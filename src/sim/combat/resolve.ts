@@ -202,7 +202,7 @@ export function resolve(i: ResolveIn): ResolveOut {
       const hurt = boxes.get(guide.goal.actor);
       if (target === undefined || hurt === undefined) guide = null;
       else if (target.act.invulnerable) {
-        guide = { ...guide, goal: { kind: 'point', at: missPoint(zoneMid(hurt, guide.goal.zone), p.vel, target.act.state.body?.dir ?? null) } };
+        guide = { ...guide, goal: { kind: 'point', at: missPoint(p.pos, zoneMid(hurt, guide.goal.zone), p.vel, target.act.state.body?.dir ?? null) } };
         evaded.push({ by: p.ref, projectile: p.id, to: target.id });
         struckBy.push(target.id);
       }
@@ -274,9 +274,12 @@ const RECOVER = 0.35;
 /** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
 /** A guided arrow's arc rises this share of its flight's length over the straight line at its middle: 0.9 m over 30 m. */
-const LOFT = 0.03;
-/** A dodged arrow passes this far beside where its target was, on the side away from the dodge, and this far higher. */
-const MISS = { side: 0.75, up: 0.1 } as const;
+export const LOFT = 0.03;
+/**
+ * A dodged arrow passes this far beside where its target was, on the side away from the dodge, and this far higher.
+ * Broken close in, it aims wider, so its path from where it is still clears him by `side`, up to `widest`.
+ */
+const MISS = { side: 0.75, up: 0.1, widest: 1.9 } as const;
 
 /** Damage after the zone and armour. The zone scales both damage and poise, so a headshot breaks poise 2.5 times as fast; armour scales only poise. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
@@ -455,12 +458,19 @@ function guidedStep(p: Pick<Projectile, 'pos' | 'vel' | 'spec' | 'age'>, goal: V
   return [to, [v[0], v[1] - g.drop * s, v[2]], tau <= dt + 1e-9];
 }
 
-/** Beside `at`, across the way the arrow flies, on the side away from the dodge's ground direction (either side without one). */
-function missPoint(at: Vec3, vel: Vec3, dodge: readonly [number, number] | null): Vec3 {
+/**
+ * Beside `at`, across the way the arrow flies, on the side away from the dodge's ground direction (either side without
+ * one): far enough aside that the straight path from `from` to it passes `at` by MISS.side.
+ */
+function missPoint(from: Vec3, at: Vec3, vel: Vec3, dodge: readonly [number, number] | null): Vec3 {
   const l = Math.hypot(vel[0], vel[2]) || 1;
-  let sx = vel[2] / l, sz = -vel[0] / l;
+  const fx = vel[0] / l, fz = vel[2] / l;
+  let sx = fz, sz = -fx;
   if (dodge !== null && sx * dodge[0] + sz * dodge[1] > 0) [sx, sz] = [-sx, -sz];
-  return [at[0] + sx * MISS.side, at[1] + MISS.up, at[2] + sz * MISS.side];
+  const ahead = (at[0] - from[0]) * fx + (at[2] - from[2]) * fz;
+  const r = MISS.side;
+  const side = ahead > r * 1.05 ? Math.min(MISS.widest, (r * ahead) / Math.sqrt(ahead * ahead - r * r)) : MISS.widest;
+  return [at[0] + sx * side, at[1] + MISS.up, at[2] + sz * side];
 }
 
 /**

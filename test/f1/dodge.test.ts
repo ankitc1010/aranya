@@ -103,13 +103,20 @@ describe('perceive: what counts as an incoming attack', () => {
     expect(out.get(id(3))!.threats).toEqual([]);
   });
 
+  it('a shot drawn at a demon threatens it from the start of the draw, and no other demon in front of the archer', () => {
+    const draw: Blow = { ref: shot(1_000_300), at: [0, 0, -10], facing: 0, reach: 150, live: 0.14, target: id(2) };
+    const out = look({ blows: [draw], demons: [actor(2, 'rakshasa', [0, 0], Math.PI), actor(3, 'rakshasa', [0.5, -2], Math.PI)] });
+    expect(out.get(id(2))!.threats).toEqual([{ from: HERO, eta: 0.14, move: shot(1_000_300) }]);
+    expect(out.get(id(3))!.threats).toEqual([]);
+  });
+
   it('an arrow whose lock a dodge broke threatens no one', () => {
     const broken = { ...arrow(2, 0.05), guide: { goal: { kind: 'point' as const, at: [0.75, 1.5, 0] as const }, until: 0.4, drop: 10 } };
     expect(look({ projectiles: [broken] }).get(id(2))!.threats).toEqual([]);
   });
 
   it('a hostile blow about to go live is a threat inside its reach and in front of its user, not behind him or beyond it', () => {
-    const staff: Blow = { ref: { actor: HERO, move: 'staff', instance: 1_000_200 }, at: [0, 0, -10], facing: 0, reach: 1.7, live: 0.08 };
+    const staff: Blow = { ref: { actor: HERO, move: 'staff', instance: 1_000_200 }, at: [0, 0, -10], facing: 0, reach: 1.7, live: 0.08, target: null };
     const near = (z: number) => actor(2, 'rakshasa', [0, z], Math.PI);
     expect(look({ blows: [staff], demons: [near(-8.6)] }).get(id(2))!.threats).toEqual([{ from: HERO, eta: 0.08, move: staff.ref }]);
     expect(look({ blows: [staff], demons: [near(-7.4)] }).get(id(2))!.threats).toEqual([]);

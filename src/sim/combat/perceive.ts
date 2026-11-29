@@ -14,8 +14,9 @@ export interface PerceiveIn {
   /** Attacks that started last tick, so a demon can see a shot coming. */
   readonly started: readonly MoveRef[];
   /**
-   * Each actor's next melee hit still to come: where its user stands and faces, how far the hit reaches, and the
-   * user's seconds until it goes live. A demon inside the reach sees it coming.
+   * Each actor's next hit still to come: where its user stands and faces, how far the hit reaches, and the user's
+   * seconds until it goes live. A shot names its `target`, which alone sees it coming; a melee blow threatens whoever
+   * stands inside its reach in front of its user.
    */
   readonly blows: readonly Blow[];
   readonly space: CombatSpace;
@@ -28,6 +29,7 @@ export interface Blow {
   readonly facing: Radians;
   readonly reach: number;
   readonly live: Seconds;
+  readonly target: ActorId | null;
 }
 
 export const RAYS_PER_TICK = 16;
@@ -103,9 +105,10 @@ export function perceive(i: PerceiveIn): ReadonlyMap<ActorId, Percept> {
 }
 
 /**
- * What will reach this actor soon: an arrow locked on it, whenever it lands (it follows him); any other projectile
- * whose straight path passes within THREAT_RADIUS inside REACT (a guided one locked on someone else, or whose lock a
- * dodge broke, is no threat to it); and a hostile's blow that goes live inside REACT with it in reach, in front.
+ * What will reach this actor soon: a shot drawn at it, from the start of the draw; an arrow locked on it, whenever it
+ * lands (it follows him); any other projectile whose straight path passes within THREAT_RADIUS inside REACT (a guided
+ * one locked on someone else, or whose lock a dodge broke, is no threat to it); and a hostile's melee blow that goes
+ * live inside REACT with it in reach, in front.
  */
 function threatsTo(p: Actor, projectiles: readonly Projectile[], blows: readonly Blow[], byId: ReadonlyMap<ActorId, Actor>, hostile: (p: Actor, h: Actor) => boolean): Percept['threats'] {
   const c = at(p, CHEST * 0.8);
@@ -113,6 +116,10 @@ function threatsTo(p: Actor, projectiles: readonly Projectile[], blows: readonly
   for (const s of blows) {
     const owner = byId.get(s.ref.actor);
     if (!owner || !hostile(p, owner) || s.live < 0 || s.live > REACT) continue;
+    if (s.target !== null) {
+      if (s.target === p.id) out.push({ from: s.ref.actor, eta: s.live, move: s.ref });
+      continue;
+    }
     const d = flat(s.at, p.body.pos);
     const bearing = Math.atan2(p.body.pos[0] - s.at[0], p.body.pos[2] - s.at[2]);
     if (d <= s.reach + STRIKE_SLACK && (d < 1e-6 || Math.abs(wrapAngle(bearing - s.facing)) <= STRIKE_CONE)) out.push({ from: s.ref.actor, eta: s.live, move: s.ref });

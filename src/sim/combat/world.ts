@@ -399,7 +399,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
           time, tick, hero: hero.id,
           actors: [...prior.roster.values()].map((spec) => {
             const stance = prior.intents.get(spec.id)?.move.stance ?? 'stand';
-            return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height, stance };
+            return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height, stance, target: prior.intents.get(spec.id)?.target ?? null };
           }),
           projectiles: prior.projectiles, started, space: physics, percepts: prior.percepts, squad: prior.squad,
           encounter: { def: setup.encounter, state: prior.encounter }, heroDied,

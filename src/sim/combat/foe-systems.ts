@@ -19,7 +19,10 @@ export interface FoesIn {
   readonly time: Seconds;
   readonly tick: number;
   readonly hero: ActorId;
-  /** Every actor in the roster with last tick's body, vitals and act state; `height` and `stance` are the capsule's now. */
+  /**
+   * Every actor in the roster with last tick's body, vitals and act state; `height` and `stance` are the capsule's now,
+   * and `target` the one its last intent named: whom its shots fly at.
+   */
   readonly actors: readonly {
     readonly id: ActorId;
     readonly faction: Faction;
@@ -29,6 +32,7 @@ export interface FoesIn {
     readonly kit: Kit<string>;
     readonly height: number;
     readonly stance: Stance;
+    readonly target: ActorId | null;
   }[];
   readonly projectiles: readonly Projectile[];
   /** Attacks that started last tick. */
@@ -50,7 +54,10 @@ export interface FoesOut {
   readonly events: readonly WorldEvent[];
 }
 
-/** Each actor's next melee hit still to come on either track: what perception shows a demon as a blow coming at it. */
+/**
+ * Each actor's next hit still to come on either track: what perception shows a demon as a blow coming at it. A shot
+ * (a missile hit) is aimed at its user's target alone, from the start of its draw; a melee hit at whoever is in reach.
+ */
 function blowsOf(actors: FoesIn['actors']): Blow[] {
   const out: Blow[] = [];
   for (const a of actors) {
@@ -60,10 +67,11 @@ function blowsOf(actors: FoesIn['actors']): Blow[] {
       const lunge = d.drive?.kind === 'lunge' ? d.drive.distance : 0;
       let next: Blow | null = null;
       for (const h of d.hits ?? []) {
-        if (h.shape.kind === 'missile') continue;
+        const shot = h.shape.kind === 'missile';
+        if (shot && a.target === null) continue;
         const live = windowSpan(d.phases, h.live)[0] - r.t;
         if (live < -1e-6 || (next !== null && live >= next.live)) continue;
-        next = { ref: { actor: a.id, move: r.move, instance: r.instance }, at: a.body.pos, facing: a.body.facing, reach: lunge + shapeReach(h.shape), live: Math.max(0, live) };
+        next = { ref: { actor: a.id, move: r.move, instance: r.instance }, at: a.body.pos, facing: a.body.facing, reach: lunge + shapeReach(h.shape), live: Math.max(0, live), target: shot ? a.target : null };
       }
       if (next !== null) out.push(next);
     }

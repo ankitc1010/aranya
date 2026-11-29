@@ -2,7 +2,7 @@ import { wrapAngle } from '../math';
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { ActorId, HurtZone } from './actor';
 import type { ControlSettings, LookInput } from './controls';
-import type { PlacedHurtbox } from './resolve';
+import { LOFT, type PlacedHurtbox } from './resolve';
 import type { CombatSpace } from './space';
 
 export interface AimView {
@@ -29,17 +29,19 @@ export interface AimTarget {
   readonly off: Vec2;
 }
 
-/** Ram sees a hostile this far round from the way the view looks: the screen's width and a little more. */
-export const SIGHT_CONE: Radians = (75 * Math.PI) / 180;
-/** And this far away. */
+/** Ram sees a hostile this far away. */
 export const SIGHT_RANGE = 60;
+/** The sight line is an arrow's arc swept this wide: wider than the arrow, for the bow hand it leaves from, up to this far off his bow point. */
+const SIGHT_WIDTH = 0.3;
 
 /**
- * The hostiles Ram can see, nearest to him first: each one with a torso hurtbox whose middle lies inside SIGHT_CONE of
- * the view's yaw and SIGHT_RANGE of him, with a clear ray from `from` (his bow) to it. Walls, rocks, trees and the
- * ground block the ray; other actors do not. Ties go to the lower id, so the order never depends on the roster's.
+ * The hostiles Ram can see, nearest to him first: each one with a torso hurtbox whose middle lies within SIGHT_RANGE
+ * of him, wherever the camera looks, so a demon on his heels is the next arrow's even while he runs from it. He sees
+ * one when an arrow could reach it: the arc a guided arrow flies from `from` (his bow) to its chest, swept
+ * SIGHT_WIDTH wide, meets no wall, rock, tree or ground. Other actors do not block it. Ties go to the lower id, so the
+ * order never depends on the roster's.
  */
-export function aimTargets(view: AimView, from: Vec3, hurtboxes: readonly PlacedHurtbox[], space: Pick<CombatSpace, 'ray'>): readonly AimTarget[] {
+export function aimTargets(view: AimView, from: Vec3, hurtboxes: readonly PlacedHurtbox[], space: Pick<CombatSpace, 'sweep'>): readonly AimTarget[] {
   const byActor = new Map<ActorId, PlacedHurtbox[]>();
   for (const h of hurtboxes) {
     const list = byActor.get(h.actor);
@@ -53,13 +55,22 @@ export function aimTargets(view: AimView, from: Vec3, hurtboxes: readonly Placed
     const chest = mid(torso);
     const off = offsetTo(view, chest);
     const dist = Math.hypot(chest[0] - from[0], chest[2] - from[2]);
-    if (Math.abs(off[0]) > SIGHT_CONE || dist > SIGHT_RANGE) continue;
-    if (space.ray(from, chest) !== null) continue;
+    if (dist > SIGHT_RANGE) continue;
+    if (!clearArc(from, chest, space)) continue;
     const head = biggest(boxes, 'head');
     out.push({ id: torso.actor, kind: 'actor', chest, head: head === null ? chest : mid(head), dist, off });
   }
   return out.sort((a, b) => a.dist - b.dist || a.id - b.id);
 }
+
+/** Whether the guided arrow's arc from `a` to `b` is clear, swept in ARC_SEGMENTS straight pieces. */
+function clearArc(a: Vec3, b: Vec3, space: Pick<CombatSpace, 'sweep'>): boolean {
+  const lift = LOFT * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const at = (u: number): Vec3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + 4 * lift * u * (1 - u), a[2] + (b[2] - a[2]) * u];
+  for (let k = 0; k < ARC_SEGMENTS; k += 1) if (space.sweep(at(k / ARC_SEGMENTS), at((k + 1) / ARC_SEGMENTS), SIGHT_WIDTH) !== null) return false;
+  return true;
+}
+const ARC_SEGMENTS = 4;
 
 function biggest(boxes: readonly PlacedHurtbox[], zone: HurtZone): PlacedHurtbox | null {
   let best: PlacedHurtbox | null = null;

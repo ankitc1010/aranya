@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aimTargets, lookDelta, PAD_RATE, SIGHT_CONE, SIGHT_RANGE, type AimView } from '../../src/sim/combat/aim';
+import { aimTargets, lookDelta, PAD_RATE, SIGHT_RANGE, type AimView } from '../../src/sim/combat/aim';
 import { DEFAULT_SETTINGS, type ControlSettings } from '../../src/sim/combat/controls';
 import type { PlacedHurtbox } from '../../src/sim/combat/resolve';
 import type { CombatSpace } from '../../src/sim/combat/space';
@@ -59,11 +59,11 @@ describe('lookDelta', () => {
 const view: AimView = { yaw: 0, pitch: 0, eye: [0, 1.5, -3], fovY: 1 };
 /** Ram's bow, ahead of the eye: he sees his targets from here. */
 const bow: Vec3 = [0, 1.45, 0];
-const clear: CombatSpace = { ray: () => null } as unknown as CombatSpace;
+const clear: CombatSpace = { sweep: () => null } as unknown as CombatSpace;
 const box = (actor: number, zone: PlacedHurtbox['zone'], a: Vec3, b: Vec3 = a, radius = 0.3): PlacedHurtbox => ({ actor: actor as ActorId, zone, bone: zone === 'head' ? 'head' : 'chest', a, b, radius });
-/** A wall across x from -1 to 1 at z = 6, as tall as anything: a ray crossing it there is blocked. */
+/** A wall across x from -1 to 1 at z = 6, as tall as anything: a segment crossing it there is blocked. */
 const wall: CombatSpace = {
-  ray: (from: Vec3, to: Vec3) => {
+  sweep: (from: Vec3, to: Vec3) => {
     if ((from[2] - 6) * (to[2] - 6) > 0 || from[2] === to[2]) return null;
     const k = (6 - from[2]) / (to[2] - from[2]);
     return Math.abs(from[0] + (to[0] - from[0]) * k) <= 1 ? k : null;
@@ -90,11 +90,10 @@ describe('aimTargets: the next arrow is for the nearest hostile Ram can see', ()
     expect(aimTargets(view, bow, boxes.filter((b) => b.actor !== 3), wall).map((t) => t.id)).toEqual([2]);
   });
 
-  it('sees only inside SIGHT_CONE of the view and SIGHT_RANGE of him', () => {
+  it('sees all round him, a demon behind the camera too, out to SIGHT_RANGE', () => {
     const at = (a: number, d: number): Vec3 => [Math.sin(a) * d, 1.4, Math.cos(a) * d];
-    const boxes = [box(1, 'torso', at(SIGHT_CONE - 0.05, 6)), box(2, 'torso', at(SIGHT_CONE + 0.2, 4)), box(3, 'torso', at(Math.PI, 3)), box(4, 'torso', at(0, SIGHT_RANGE + 1))];
-    const cone = aimTargets({ ...view, eye: [0, 1.5, 0] }, bow, boxes, clear).map((t) => t.id);
-    expect(cone).toEqual([1]);
+    const boxes = [box(1, 'torso', at(0.2, 6)), box(2, 'torso', at(2, 4)), box(3, 'torso', at(Math.PI, 3)), box(4, 'torso', at(0, SIGHT_RANGE + 1))];
+    expect(aimTargets(view, bow, boxes, clear).map((t) => t.id)).toEqual([3, 2, 1]);
   });
 
   it('breaks a tie of distance by the lower id, and uses the largest torso; without a head the chest stands in', () => {
