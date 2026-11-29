@@ -34,7 +34,7 @@ function imports(file: string): Import[] {
 }
 
 const all = files(src).flatMap(imports);
-const SIM = /^(sim|heroes|stages|mechanics)\//;
+const SIM = /^(sim|heroes|stages|mechanics|foes)\//;
 
 describe('layering', () => {
   it('the simulation never imports three, the renderer or the shell', () => {
