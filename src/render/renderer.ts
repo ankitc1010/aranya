@@ -145,6 +145,11 @@ export async function createRenderer(
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = THREE.PCFShadowMap;
   gl.setClearColor(new THREE.Color().setRGB(light.fogCol[0], light.fogCol[1], light.fogCol[2], THREE.LinearSRGBColorSpace));
+  // Three sorts opaque draws by material; grouping them by shader program first switches programs once per program,
+  // not once per material, and each switch re-sends every uniform the program reads.
+  const programOf = (m: THREE.Material) => (gl.properties.get(m) as { currentProgram?: { id: number } }).currentProgram?.id ?? 0;
+  gl.setOpaqueSort((a: THREE.RenderItem, b: THREE.RenderItem) =>
+    a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || programOf(a.material) - programOf(b.material) || a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id);
 
   const scene = new THREE.Scene();
   scene.matrixWorldAutoUpdate = false;
