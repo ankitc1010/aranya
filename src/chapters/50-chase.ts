@@ -45,6 +45,29 @@ function shipHolds(s: S, over: ChaseMark): void {
 
 const passed = (s: S, z: number) => s.hero.pos()[2] > z;
 
+/** Further apart than this, the brother left behind is brought up the lane. */
+const APART = 24;
+
+/**
+ * Keeps the brothers together down the lane. The brother the AI drives does not leap and can be left behind a log
+ * or a wall of thorns; when the two are APART metres apart, the one further back is set down on the lane a few
+ * metres behind the other, behind the camera, and runs up into view. A swap then never lands the player far back.
+ */
+function keepTogether(s: S): void {
+  const other = s.brother;
+  if (other === null) return;
+  s.fork(function* (): Script {
+    for (;;) {
+      yield* s.wait(0.5);
+      const a = s.hero.pos(), b = other.pos();
+      if (Math.hypot(a[0] - b[0], a[2] - b[2]) < APART) continue;
+      const [back, front] = a[2] < b[2] ? [s.hero, other] : [other, s.hero];
+      const z = front.pos()[2] - 7;
+      back.place(along(z, 1.5), along(z + 10));
+    }
+  });
+}
+
 /**
  * 'After the Pushpaka' to the next beat's start: done once he crosses the lane there, wherever across its width, so
  * a player running the far side of the gully never has to find a point.
@@ -157,6 +180,7 @@ export default play({
       name: 'fire and trees',
       start: { hero: 'yard', face: 'look', brother: 'meet', cast: { ship: 'overBrake' } },
       *run(s) {
+        keepTogether(s);
         shipAhead(s);
         s.fork(function* () {
           yield* s.wait(1.2);
@@ -170,6 +194,7 @@ export default play({
       name: 'thorns',
       start: { hero: 'brake', face: 'overBrake', cast: { ship: 'overBrake' } },
       *run(s) {
+        keepTogether(s);
         shipAhead(s);
         const [first, second] = THORN_WALLS;
         yield* s.until(() => passed(s, first!.z - 9));
@@ -189,6 +214,7 @@ export default play({
       name: 'ambush',
       start: { hero: 'hollow', face: 'overHollow', cast: { ship: 'overHollow' } },
       *run(s) {
+        keepTogether(s);
         // The ship hangs over the fight; the squad was set here to hold them.
         shipHolds(s, 'overAmbush');
         s.bark('rama.resolve', 'They were set here to hold us. Through them, Laxman!');
@@ -217,6 +243,7 @@ export default play({
       name: 'the river',
       start: { hero: 'bank', face: 'overFord', cast: { ship: 'overFord' } },
       *run(s) {
+        keepTogether(s);
         shipAhead(s, 26);
         s.fork(function* () {
           yield* s.wait(0.8);
@@ -241,6 +268,7 @@ export default play({
       name: 'the last run',
       start: { hero: 'rise', face: 'overRise', cast: { ship: 'overRise' } },
       *run(s) {
+        keepTogether(s);
         shipAhead(s);
         const wall = THORN_WALLS[2]!;
         const bowmen = s.foes([
