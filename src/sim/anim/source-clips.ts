@@ -134,7 +134,8 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let landing: Clip | null = null;
   /**
    * Crouched or in cover: the way he last moved faster than CLIPS.pivotAbove, and how long he has been slower since.
-   * A body move clears it, so the cycle a roll hands back to is not taken for a reversal.
+   * A body move or a stance's transition clip clears it, since neither ages it: the cycle a roll or a stand-up hands
+   * back to is not taken for a reversal.
    */
   let heading: { readonly angle: Radians; slow: Seconds } | null = null;
   /** The gait clips and their weights, idle aside, on the last tick he moved at all. */
@@ -329,6 +330,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
         const via = stance !== null && speed < t.shiftBelow ? shifts[`${stance}>${b.stance}`] : null;
         if (stance !== null) bump('cycle');
         shift = via ? { clip: via, at: 0 } : null;
+        if (shift) heading = null;
         stance = b.stance;
       }
       if (shift && (shift.at > shift.clip.duration || speed >= t.shiftBelow)) { shift = null; bump('cycle'); }
