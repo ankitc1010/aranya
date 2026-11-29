@@ -52,6 +52,14 @@ describe('gate: auditGait finds no clip whose sidecar disagrees with its motion'
   });
 });
 
+describe('gate: no clip turns a body joint more than 100 degrees in one frame (Clip.maxStepDeg)', () => {
+  it('every clip', () => {
+    const clips = (Object.values(ch.clips) as (Clip | null)[]).filter((c) => c !== null).sort((a, b) => b.maxStepDeg - a.maxStepDeg);
+    log(`${clips.length} clips, the largest steps: ${clips.slice(0, 5).map((c) => `${c.name} ${c.maxStepDeg.toFixed(1)}`).join(', ')} degrees`);
+    expect(clips.filter((c) => c.maxStepDeg > 100).map((c) => `${c.name} ${c.maxStepDeg.toFixed(1)}`)).toEqual([]);
+  });
+});
+
 /* ---------------------------------------------------------------------------------------------------------------- */
 
 /** Moves the capsule at `speed` toward `d(t)` degrees: a lead-in second, then `secs` measured. Facing is held (aim strafing) or follows the heading. */

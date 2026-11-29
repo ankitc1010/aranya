@@ -227,8 +227,11 @@ S1_FOLLOW = STANCE.set(pel=(.1, 7.4, .8), pelr=(20, 16, 0), cher=(22, 16, 0), he
                        **blade((.7, -.5, .3)), lh=(3.6, 10.0, -.8))
 
 S2_PUSH = S1_FOLLOW.set(pel=(0, 7.0, .6), pelr=(15, 18, 0), cher=(15, 16, 0), lh=(2.0, 10.5, 4.5), **blade((.8, -.3, .4), (0, .3, 1)))
+# The sword hand's fingers run along its forearm, so the wrist turns over with the arm as the blade comes up rather than against it, and
+# the left hand pulls back to his waist with the elbow behind him: pulled to the armpit, its forearm folded far enough that a turn of
+# the arm spun it half round in a frame.
 S2_BLOW = STANCE.set(pel=(0, 6.9, 1.4), pelr=(-8, 22, 0), cher=(-15, 10, 0), hedr=(18, -16, 0), rh=(-2.5, 12.0, 6.0), rel=(-1, -.2, -.3),
-                     **blade((-.8, .5, .4)), lh=(2.8, 10.0, 1.6))
+                     **blade((-.8, .5, .4), (.6, .35, .7)), lh=(3.2, 8.8, 2.6), lel=(.3, -.3, -1))
 S2_HIGH = STANCE.set(pel=(0, 7.5, .6), pelr=(-20, 14, 0), cher=(-25, 8, 0), hedr=(40, -12, 0), rh=(-4.0, 13.5, 2.0), rel=(-1, .3, -.3),
                      **blade((-.4, .9, -.2)), lh=(2.4, 10.4, 2.6))
 
@@ -304,11 +307,17 @@ def heavy():
                face=FACE, root=lunge_law(D, T), feet=stepping('f', D, T, (0., .14), (.08, .3), lead_m=.6))
 
 
-HF_HOP = C_GATHER.set(pel=(0, 9.6, .6), pelr=(-5, 10, 0), cher=(-10, 0, 0), hedr=(10, -4, 0))
+# The left elbow forward: out and up, it swung the free left hand's forearm to within 7 degrees of pointing across his body, where the
+# film rig's frame for a free hand (from the forearm, toward the body) has no direction, and the hand turned 122 degrees in a frame.
+HF_HOP = C_GATHER.set(pel=(0, 9.6, .6), pelr=(-5, 10, 0), cher=(-10, 0, 0), hedr=(10, -4, 0), lel=(1, 0, .5))
 HF_LAND = STANCE.set(pel=(0, 7.0, .8), pelr=(0, 24, 0), cher=(0, 20, 0), hedr=(0, -14, 0), rh=(0, 10.0, 5.0), lh=(.1, 9.4, 4.6), lhand='grip',
                      rel=(-1, -.3, -.2), lel=(1, -.3, -.2), **blade((0, .3, 1)))
 HF_BURY = STANCE.set(pel=(0, 5.0, .6), pelr=(0, 20, 0), cher=(0, 26, 0), hedr=(0, -20, 0), rh=(0, 3.0, 6.0), lh=(.1, 3.6, 5.6), lhand='grip',
                      rel=(-1, .2, -.2), lel=(1, .2, -.2), **blade((0, -.8, .6)), lkn=(.15, .4, 1), rkn=(-.2, -.5, 1))
+# The blade coming over his head as the windup ends (3 of the 7 frames from the hop to the landing), the elbows held out, down and back.
+# Left to the mix, the right elbow rose over the shoulder, where the upper arm stands opposite its bind direction and the swing bone
+# turned 164 degrees in a frame.
+HF_OVER = arc_mix(HF_HOP, HF_LAND, 3 / 7).set(rel=(-.8, -.5, -1), lel=(.8, -.5, -1))
 
 
 def heavy_full():
@@ -318,7 +327,7 @@ def heavy_full():
     R = [Plant(0, .02, xz(STANCE, 'rf'), STANCE.rft[0]), Plant(.16, .2, along(xz(STANCE, 'rf'), a, D * .7), STANCE.rft[0]),
          Plant(.3, .44, along((-.8, -3.0), a, D * .7), 0., y=1.5, pitch=72), Plant(.62, T, rf1, STANCE.rft[0])]
     return row('heavy_full', 'heavy_full', 'the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead', C_BUILD,
-               dict(windup=[(.5, HF_HOP, 'out')], active=[(.5, HF_LAND, 'linear')], recover=[(.2, HF_BURY, 'out'), (.55, HF_BURY.mix(STANCE, .35), 'smooth'), (1, STANCE, 'smooth')]),
+               dict(windup=[(.5, HF_HOP, 'out'), (1, HF_OVER, 'linear')], active=[(.5, HF_LAND, 'linear')], recover=[(.2, HF_BURY, 'out'), (.55, HF_BURY.mix(STANCE, .35), 'smooth'), (1, STANCE, 'smooth')]),
                face=FACE, root=lunge_law(D, T), feet=footwork(a, L, R, lift=1.6))
 
 
@@ -359,8 +368,11 @@ D_OPEN = STANCE.set(pelr=(-12, 14, 3), cher=(-20, 12, -3), hedr=(28, -16, 2), rh
 DEFLECT = row('deflect', 'deflect', 'the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter', G_HOLD,
               dict(deflect=[(.5, D_SWEEP, 'linear')], open=[(1, D_OPEN, 'smooth')]), hit=None, face=FACE, feet=standing())
 
+# The left hand pulls back to his waist with the elbow behind him, as in strike2's blow.  Pulled back past its elbow, the folded forearm
+# swung round it in the thrust's two frames, and on the way back to the stance the mix's elbow pole passed through the arm and flipped
+# the elbow over.
 R_THRUST = STANCE.set(pel=(0, 7.0, 1.6), pelr=(-10, 22, 0), cher=(-5, 10, 0), hedr=(12, -16, 0), rh=(-.5, 11.0, 8.0), rel=(-1, -.2, -.2), **blade((0, .05, 1)),
-                      lh=(2.6, 9.4, .6))
+                      lh=(3.2, 8.8, 2.6), lel=(.3, -.3, -1))
 
 
 def riposte():
@@ -477,7 +489,11 @@ def turn_pose(p, deg): return RT.turned(p, RT.eul(deg, 0, 0), np.zeros(3))
 
 FC_CUT = STANCE.set(pel=(0, 7.5, .5), pelr=(20, 10, 0), cher=(25, 6, 0), hedr=(-40, -8, 0), rh=(4.5, 13.5, 3.0), rel=(-.6, -.2, -.6), **blade((1, 0, .2)),
                     lh=(-1.4, 10.6, -1.6))
-FC_FLICK = FC_CUT.set(pelr=(0, 12, 0), cher=(-5, 10, 0), hedr=(5, -12, 0), rh=(-3.0, 7.5, 2.5), rel=(-1, .2, -.3), **blade((-.6, -.6, .4)), lh=(2.2, 9.8, 2.8))
+# The left hand's frame is the one the film rig gives a free hand there, written out, so the mix turns the hand from the cut's frame to it.
+# Left free, the hand took its frame from the forearm all the way, and the forearm, coming from behind his back, passed through pointing
+# straight across his body, where that frame has no direction: the hand turned 135 degrees in a frame.
+FC_FLICK = FC_CUT.set(pelr=(0, 12, 0), cher=(-5, 10, 0), hedr=(5, -12, 0), rh=(-3.0, 7.5, 2.5), rel=(-1, .2, -.3), **blade((-.6, -.6, .4)), lh=(2.2, 9.8, 2.8),
+                      lfing=(-.22, .2, .96), lpalm=(-.97, -.15, -.19))
 
 
 def finisher_cut():
@@ -538,8 +554,25 @@ GU_ROLL = Pose(pel=(0, 3.0, -1.2), pelr=(0, -130, 0), cher=(0, 10, 0), hedr=(0, 
                lft=(8, 30), rft=(-8, 30), lh=(2.2, .9, -4.6), rh=(-2.2, 1.0, -4.6), lhand='flat', rhand='grip', lpalm=(0, -1, 0), **blade((-.3, 0, 1)))
 GU_SPRING = STANCE.set(pel=(0, 6.4, .2), pelr=(0, 34, 0), cher=(0, 18, 0), hedr=(0, -24, 0), lf=(1.0, 1.6, 1.4), rf=(-1.0, 1.3, -.6), lft=(8, 20), rft=(-20, 20),
                        rh=(-2.6, 7.4, 2.6), lh=(2.6, 8.0, 2.4))
+
+
+def tucked(a, b, t):
+    """arc_mix(a, b, t) with each leg swung round its hip in the pelvis's frame: the ankle's and the knee's directions from the hip, as the
+    pelvis sees them, slerped from a's to b's, and the ankle's reach eased.  arc_mix mixes the ankles straight and the knees' directions in
+    the figure's frame, which holds while the pelvis keeps its pitch; as the kip turns it over, the ankles went through the hips and the
+    knees folded shut and flipped."""
+    p = arc_mix(a, b, t); Ua, Ub, Up = solved(a), solved(b), BODY.solve(p); Pa, Pb, Pp = (np.asarray(U['Bp']) for U in (Ua, Ub, Up)); k = {}
+    for s, (hp, kn, an) in (('l', (10, 11, 12)), ('r', (14, 15, 16))):
+        da, db = Pa @ (Ua['J'][an] - Ua['J'][hp]), Pb @ (Ub['J'][an] - Ub['J'][hp]); g = RT.nz(slerp_v(da, db, t))
+        e = slerp_v(Pa @ (Ua['J'][kn] - Ua['J'][hp]), Pb @ (Ub['J'][kn] - Ub['J'][hp]), t); r = np.linalg.norm(da) + (np.linalg.norm(db) - np.linalg.norm(da)) * t
+        k[s + 'f'] = tuple(float(x) for x in Up['J'][hp] + Pp.T @ (g * r)); k[s + 'kn'] = tuple(float(x) for x in e - g * (e @ g))
+    return p.set(**k)
+
+
+# The roll to the spring passes through two tucks, at the frames where the spring's ease had reached a third and seven tenths of the way.
 GET_UP = row('get_up', 'get_up', 'a kip up: from the back, a roll onto the shoulders and a spring to the feet', LX_DOWN,
-             dict(rise=[(.3, GU_ROLL, 'smooth'), (.7, GU_SPRING, 'out'), (1, STANCE, 'smooth')]), hit=None, face=SET, plant=False)
+             dict(rise=[(.3, GU_ROLL, 'smooth'), (.37, tucked(GU_ROLL, GU_SPRING, .33), 'linear'), (.48, tucked(GU_ROLL, GU_SPRING, .7), 'linear'),
+                        (.7, GU_SPRING, 'out'), (1, STANCE, 'smooth')]), hit=None, face=SET, plant=False)
 
 LS_KNEEL = CA.PZ.KNEEL.set(pelr=(0, 8, 0), cher=(0, 20, 0), hedr=(0, -22, 0), rh=(-2.5, 4.0, 2.0), rhand='grip', rel=(-1, .2, -.3), **blade((0, -1, .15)),
                            lh=(1.8, .95, 2.6), lhand='flat', lpalm=(0, -1, 0), lfing=(0, 0, 1), lel=(1, .2, -.3))
