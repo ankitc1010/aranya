@@ -461,7 +461,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         });
         events.push(...fo.events);
         if (fo.events.some((e) => e.kind === 'checkpoint')) lastStandUsed.clear();
-        prior = { ...prior, percepts: fo.percepts, orders: new Map([...prior.orders, ...fo.orders]), squad: fo.squad, encounter: fo.encounter?.state ?? prior.encounter };
+        // A wave cleared gets every downed brother up at REVIVE_AT_WAVE.
+        const cleared = prior.encounter.alive.length > 0 && fo.encounter !== null && fo.encounter.state.alive.length === 0;
+        const vitals = !cleared ? prior.vitals : new Map([...prior.vitals].map(([id, v]) => [id, brothers.has(id) && v.state.kind === 'down' ? { ...v, health: prior.roster.get(id)!.kit.vitals.health * REVIVE_AT_WAVE, state: { kind: 'up' } as const } : v]));
+        prior = { ...prior, vitals, percepts: fo.percepts, orders: new Map([...prior.orders, ...fo.orders]), squad: fo.squad, encounter: fo.encounter?.state ?? prior.encounter };
         if (fo.encounter !== null) {
           lastDemon = fo.encounter.last;
           prior = admit(prior, fo.encounter.spawn, fo.encounter.despawn);
@@ -689,12 +692,23 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         projectile: arrow?.pos ?? null, projectileVel: arrow?.vel ?? null, victim: victim === null ? null : [victim.pos[0], victim.pos[1] + 0.9, victim.pos[2]],
       }, physics, LENS, realDt);
       finishing = r.finishing;
+      // The player's brother down while the other stands: the player plays the one standing.
+      let swapNow = prior.swap;
+      const other = brotherOf(hero.id);
+      if (r.vitals.get(hero.id)!.state.kind === 'down' && other !== null && r.vitals.get(other.id)!.state.kind === 'up') {
+        const a = bodies.get(hero.id)!.pos, b = bodies.get(other.id)!.pos;
+        const cut = Math.hypot(b[0] - a[0], b[2] - a[2]) > SWAP.glideWithin || physics.ray([a[0], a[1] + CHEST, a[2]], [b[0], b[1] + CHEST, b[2]]) !== null;
+        events.push({ kind: 'swap', from: hero.id, to: other.id });
+        hero = other;
+        (hero.brain as PlayerBrain).reset();
+        swapNow = { at: focus.real, from: a, by: other.id, shield: time + SWAP.shield, cut };
+      }
 
       units += focus.scales.world;
       time = units * DT;
       lastActs = acts;
       state = {
-        ...prior, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, guarded, projectiles: r.projectiles, wards: r.wards, focus, lens, events, percepts, orders,
+        ...prior, hero: hero.id, swap: swapNow, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, guarded, projectiles: r.projectiles, wards: r.wards, focus, lens, events, percepts, orders,
       };
 
       // 10 frame.
@@ -742,6 +756,8 @@ const RESPAWN: Seconds = 2.5;
  * chests, cut instead, behind a fade out and in over `fade` real seconds.
  */
 const SWAP = { cooldown: 2, shield: 0.3, glide: 0.35, glideWithin: 20, fade: [0.08, 0.12] } as const;
+/** A cleared wave gets each downed brother up with this share of his health. */
+const REVIVE_AT_WAVE = 0.4;
 /** Where the second brother stands at a spawn: this far to the first's left and behind him. */
 const BROTHER_AT = { left: 1.4, behind: 0.8 } as const;
 const CHEST = 1.2;

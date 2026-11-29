@@ -216,7 +216,7 @@ export function resolve(i: ResolveIn): ResolveOut {
     const left = v.poise - poise;
     const reaction = reactionOf(spec, left);
     const lethal = health <= 0;
-    const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : { kind: 'dead', at: i.time };
+    const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : fallen(victim);
     vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
     const guarded = blocked ? { guarded: left <= 0 ? 'broken' as const : 'block' as const } : {};
     hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: blocked ? spec.push * PARRY.blockPush : spec.push, lethal, ...guarded, ...(spec.execute ? { sure: true as const } : {}) });
@@ -225,6 +225,14 @@ export function resolve(i: ResolveIn): ResolveOut {
   };
 
   const hostiles = (a: Actor) => i.actors.filter((b) => (HOSTILE[a.faction] as readonly Faction[]).includes(b.faction));
+  /** A brother is an actor whose kit can go down; his brothers are the others on his side who can. */
+  const brothersOf = (a: Actor) => i.actors.filter((b) => b.id !== a.id && b.faction === a.faction && b.kit.down !== undefined);
+  const sameSide = (a: Actor, id: ActorId) => byId.get(id)?.faction === a.faction;
+  /** At zero health with no last stand: down while a brother is up, else dead. */
+  const fallen = (a: Actor): VitalState => {
+    const standing = a.kit.down !== undefined && brothersOf(a).some((b) => { const k = vitals.get(b.id)!.state.kind; return k === 'up' || k === 'lastStand'; });
+    return standing ? { kind: 'down', at: i.time, revive: 0 } : { kind: 'dead', at: i.time };
+  };
   const projectiles: Projectile[] = [];
   const survivors: Projectile[] = [];
 
@@ -312,14 +320,27 @@ export function resolve(i: ResolveIn): ResolveOut {
     else if (age < p.spec.life) survivors.push({ ...p, pos: to, vel, age, struck: struckBy, guide: arrived ? null : guide });
   }
 
-  // The last stand: a kill of the one who downed him, or any headshot of his, recovers him; time running out kills him.
+  // The last stand: a kill of the one who downed him by either brother, a headshot of his, or his perfect parry,
+  // recovers him; time running out puts him down while his brother is up, else kills him.
   for (const a of i.actors) {
     const v = vitals.get(a.id)!;
     if (v.state.kind !== 'lastStand') continue;
     const by = v.state.by;
-    const saved = hits.some((h) => h.by.actor === a.id && (h.zone === 'head' || (h.to === by && h.lethal))) || parries.some((p) => p.by.actor === a.id);
+    const saved = hits.some((h) => (h.by.actor === a.id && h.zone === 'head') || (h.to === by && h.lethal && sameSide(a, h.by.actor))) || parries.some((p) => p.by.actor === a.id);
     if (saved) vitals.set(a.id, { ...v, health: a.kit.vitals.health * RECOVER, state: { kind: 'up' } });
-    else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: { kind: 'dead', at: i.time } });
+    else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: fallen(a) });
+  }
+
+  // A brother down: the one who is up standing over him, still and slow, revives him over REVIVE.time; leaving drains it.
+  for (const a of i.actors) {
+    const v = vitals.get(a.id)!;
+    if (v.state.kind !== 'down') continue;
+    const near = brothersOf(a).some((b) => {
+      const bv = vitals.get(b.id)!;
+      return bv.state.kind === 'up' && b.act.state.body === null && Math.hypot(b.body.vel[0], b.body.vel[2]) <= REVIVE.speed && Math.hypot(b.body.pos[0] - a.body.pos[0], b.body.pos[2] - a.body.pos[2]) <= REVIVE.within;
+    });
+    const revive = Math.max(0, v.state.revive + (near ? i.dt / REVIVE.time : -REVIVE.drain * i.dt));
+    vitals.set(a.id, revive >= 1 ? { health: a.kit.vitals.health * REVIVE.health, poise: a.kit.vitals.poise, lastHit: v.lastHit, state: { kind: 'up' } } : { ...v, state: { ...v.state, revive } });
   }
 
   // Poise refills once it has gone regenDelay without a hit.
@@ -368,6 +389,8 @@ const CHEST = 1.35;
 const LAST_STAND: Seconds = FOCUS.lastStand.window * FOCUS.lastStand.world;
 /** The share of full health a recovered last stand gives back. */
 const RECOVER = 0.35;
+/** The revive: within this many metres, at this ground speed or under, for this many world seconds; it drains this share a second, and gives back this share of health. */
+const REVIVE = { within: 1.6, speed: 2, time: 2.5, drain: 0.5, health: 0.4 } as const;
 /** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
 /** A guided arrow's arc rises this share of its flight's length over the straight line at its middle: 0.9 m over 30 m. */

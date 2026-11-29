@@ -19,6 +19,8 @@ export default defineKit({
   reactions: { flinch: 'hurt', stagger: 'stagger', knockdown: 'knockdown', launch: 'knockdown', grab: 'grabbed' },
   death: 'death',
   lastStand: 'lastStand',
+  down: 'downed',
+  fast: 'upper',
   fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', leap: 'any', jump: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
   moves: {
     roll: {
@@ -114,6 +116,15 @@ export default defineKit({
       then: 'getUp',
       cancels: { draw: any, release: any, quickDraw: any },
       motion: need('lastStand', 'on the ground on one elbow, torso up, bow raised: the upper track aims from here', 'knockdown'),
+    },
+    downed: {
+      track: 'body', upper: 'claimed',
+      phases: [{ name: 'fall', dur: 0.6 }, { name: 'hold', dur: 0 }],
+      holds: 'hold',
+      drive: { kind: 'rooted' },
+      then: 'getUp',
+      cancels: {},
+      motion: need('downed', 'down and waiting for his brother: on his side, bow beside him, one hand pressed to the wound', 'knockdown'),
     },
     death: {
       track: 'body', upper: 'claimed',
