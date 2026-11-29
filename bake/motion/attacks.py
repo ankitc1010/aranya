@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.di
 from dataclasses import dataclass
 from typing import Callable
 import numpy as np
-import cast as CA
+import cast as CA, anim as AN
 from film import Pose, Face
 import mb, retarget as RT, moves as MV
 from chars import rakshasa as RK
@@ -130,7 +130,9 @@ def motion(row, fig):
     T = t; real = lambda tn: float(np.interp(tn, nom, act)); last = len(row.phases) - 1
     ev = {ph.name: real(starts[i]) for i, ph in enumerate(row.phases)}; hit = {} if row.hit is None else dict(hit=real(nominal(*row.hit)))
     speed = lambda x: (lambda sg, y: sg[3] * 6 * y * (1 - y) / sg[1])(*find(x * T))      # m/s: the smoothstep's slope
-    if row.root is not None: speed = lambda x: (row.root(min(T, x * T + 1e-3)) - row.root(max(0., x * T - 1e-3))) / (min(T, x * T + 1e-3) - max(0., x * T - 1e-3))
+    # m/s over the frame that starts at x: the runtime and anim.plant carry a frame's speed to the next frame (travel[f + 1] = travel[f]
+    # + v[f] / 60), so a drive law that slows fast (a lunge) declares the root's real travel only as a frame difference, not its slope.
+    if row.root is not None: speed = lambda x: (row.root(min(T, x * T + 1 / AN.FPS)) - row.root(x * T)) * AN.FPS
     note = row.does + '; ' + ', '.join(f'{ph.name} {ev[ph.name]:.2f}-{(ev[row.phases[i + 1].name] if i < last else T):.2f} s' for i, ph in enumerate(row.phases))
     note += f'; {sum(not g for g in gen)} segments authored, {sum(gen)} MotionBricks' + (f'; {row.carried}' if row.carried else '')
     t0, t1 = (ev[row.turn[0]], ev[row.turn[1]] if row.turn[1] else T) if row.spin else (0., T)

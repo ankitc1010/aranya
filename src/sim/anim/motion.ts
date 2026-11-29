@@ -17,7 +17,7 @@ export interface MotionNeed {
   readonly fallback: 'procedural' | string;
 }
 
-export type Stance = 'stand' | 'crouch' | 'sprint' | 'cover';
+export type Stance = 'stand' | 'sprint';
 
 export type BodyMotion =
   /** Locomotion: the source matches the capsule's speed, heading against facing (strafes), and stops and turns. */

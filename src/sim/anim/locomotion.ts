@@ -294,6 +294,16 @@ function reversing(d: AnimDrive, t: LocoTuning): boolean {
   return asking(d) && v > 1e-3 && (d.intent.dir[0] * d.root.vel[0] + d.intent.dir[1] * d.root.vel[2]) / v < Math.cos(t.reverseFrom);
 }
 
+/**
+ * He is still turning to face the stick after a stop: further than pivotDone off it, and his facing moving its way. A
+ * held facing (aiming, guarding) never turns, so its reversal leaves the stop for the strafes once the capsule stops
+ * braking along its heading.
+ */
+function pivoting(d: AnimDrive, t: LocoTuning): boolean {
+  const off = wrapAngle(headingOf(d) - d.root.facing);
+  return Math.abs(off) > t.pivotDone && d.root.facingVel * off > 0.5;
+}
+
 /** A turn clip when the stick asks him to turn on the spot: slow, and far enough off his facing. */
 function enterTurn(d: AnimDrive, g: Gaits, t: LocoTuning): Loco | null {
   if (!asking(d) || speedOf(d) >= t.turnBelow) return null;
@@ -324,7 +334,7 @@ export function nextLoco(prev: Loco, gait: Gait, d: AnimDrive, g: Gaits, lastSpe
       return prev;
     }
     case 'stop':
-      if (asking(d)) return reversing(d, t) || Math.abs(wrapAngle(headingOf(d) - d.root.facing)) > t.pivotDone ? prev : CYCLE;
+      if (asking(d)) return reversing(d, t) || pivoting(d, t) ? prev : CYCLE;
       if (v < 0.05 && prev.t >= lastLanding(prev.clip)) return CYCLE;
       return prev;
     case 'turn': {

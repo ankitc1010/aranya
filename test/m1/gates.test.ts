@@ -60,12 +60,12 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
     rows.push(`${group.padEnd(22)} ${what.padEnd(16)} max ${cm(max)} p95 ${cm(p95)} cm over ${contacts} contacts (${held} held)`);
   };
 
-  it.each([['walk', 'strafe_walk'], ['run', 'strafe_run'], ['crouch', 'crouch']] as const)(
+  it.each([['walk', 'strafe_walk'], ['run', 'strafe_run']] as const)(
     'strafing 2 s in each of 8 directions at the %s loops\' own speeds, facing held',
     (gait, prefix) => {
       for (const d of DIR_NAMES) {
         const speed = clip(`${prefix}_${d}`).speed;
-        const { steady, start } = strafe(`${gait} strafe ${d}`, () => DIRS[d], speed, 2, gait === 'crouch' ? 'crouch' : 'stand');
+        const { steady, start } = strafe(`${gait} strafe ${d}`, () => DIRS[d], speed, 2);
         const m = steady.footSlideCm.loco;
         add(`${gait} 8 dirs`, m.max, m.p95, m.contacts, m.held, `${d} ${speed.toFixed(2)} m/s`);
         add(`${gait} start from idle`, start.max, start.p95, start.contacts, start.held, `${d} ${speed.toFixed(2)} m/s`);
@@ -74,22 +74,22 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
     },
   );
 
-  it.each([['walk', 1.2, 'stand'], ['run', 2.8, 'stand'], ['crouch', 1.05, 'crouch']] as const)(
+  it.each([['walk', 1.2], ['run', 2.8]] as const)(
     'turning the stick a full circle at 90 degrees a second, %s, facing held',
-    (gait, speed, stance) => {
+    (gait, speed) => {
       for (const sense of [1, -1]) {
-        const m = strafe(`${gait} circle ${sense > 0 ? 'left' : 'right'}`, (t) => sense * 90 * t, speed, 4, stance).steady.footSlideCm.loco;
+        const m = strafe(`${gait} circle ${sense > 0 ? 'left' : 'right'}`, (t) => sense * 90 * t, speed, 4).steady.footSlideCm.loco;
         add(`${gait} circle`, m.max, m.p95, m.contacts, m.held, sense > 0 ? 'toward left' : 'toward right');
         expect.soft([gait, sense, m.max <= 2]).toEqual([gait, sense, true]);
       }
     },
   );
 
-  it.each([['walk', 1.2, 'stand'], ['run', 2.8, 'stand'], ['crouch', 1.05, 'crouch']] as const)(
+  it.each([['walk', 1.2], ['run', 2.8]] as const)(
     'reversing the stick, %s, facing held: left to right, forward to back, diagonals',
-    (gait, speed, stance) => {
+    (gait, speed) => {
       for (const [a, b] of [[90, -90], [0, 180], [45, -135], [135, -45]] as const) {
-        const m = strafe(`${gait} reversal ${a} <-> ${b}`, (t) => (Math.floor(t / 0.8) % 2 === 0 ? a : b), speed, 3.2, stance).steady.footSlideCm.loco;
+        const m = strafe(`${gait} reversal ${a} <-> ${b}`, (t) => (Math.floor(t / 0.8) % 2 === 0 ? a : b), speed, 3.2).steady.footSlideCm.loco;
         add(`${gait} reversals`, m.max, m.p95, m.contacts, m.held, `${a} <-> ${b}`);
         expect.soft([gait, a, b, m.max <= 2]).toEqual([gait, a, b, true]);
       }
@@ -121,7 +121,6 @@ const MOVES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
   ['slide', seq([1, at(0, 6.5, { stance: 'sprint' })], [1.3, { ...at(0, 6.5), start: 'slide' }], [0.8, at(0, 5.6)])],
   ['leap', seq([0.8, at(0, 5.6)], [0.8, { ...at(0, 5.6), start: 'leap' }], [0.8, at(0, 5.6)])],
   ['jump', seq([0.8, at(0, 5.6)], [1, { ...at(0, 5.6), start: 'jump' }], [0.8, at(0, 5.6)])],
-  ['crouch left, roll right, crouch on right', seq([0.8, at(90, 1.05, { stance: 'crouch' })], [0.7, { ...at(-90, 5.6, { stance: 'crouch' }), start: 'roll' }], [0.8, at(-90, 1.05, { stance: 'crouch' })])],
   ...(['f', 'b', 'l', 'r'] as const).map((d) => [`hurt from ${d}`, seq([0.8, run28], [0.6, { ...at(0, 0), start: 'hurt', toward: dirAt(rad(DIRS[d] + 180)) }], [0.8, run28])] as const),
   ...(['f', 'b'] as const).map((d) => [`stagger from ${d}`, seq([0.8, run28], [0.8, { ...at(0, 0), start: 'stagger', toward: dirAt(rad(DIRS[d] + 180)) }], [0.8, run28])] as const),
   ['knockdown and get up', seq([0.8, run28], [1.8, { ...at(0, 0), start: 'knockdown', toward: dirAt(Math.PI) }], [0.8, run28])],
@@ -141,16 +140,14 @@ const UPPERS: readonly (readonly [string, ReturnType<typeof seq>])[] = [
 const TURNS: readonly (readonly [string, ReturnType<typeof seq>])[] = [
   ['stick steps through 8 directions at a run, facing held', seq(...DIR_NAMES.map((d) => [0.5, at(DIRS[d])] as const), [0.5, at(0)])],
   ['stick steps 135 degrees at a run, facing held', seq([0.6, at(0)], [0.6, at(135)], [0.6, at(-90)], [0.6, at(45)], [0.6, at(180)])],
+  ['stick steps 135 degrees at 3.2 m/s, facing held (past the stop speed)', seq([0.6, at(0, 3.2)], [0.6, at(135, 3.2)], [0.6, at(-90, 3.2)], [0.6, at(45, 3.2)], [0.6, at(180, 3.2)])],
   ['stick steps through 8 directions at a walk, facing held', seq(...DIR_NAMES.map((d) => [0.6, at(DIRS[d], 1.2)] as const))],
   ['forward run into a strafe and back, facing held', seq([0.8, at(0, 5.6)], [0.8, at(90)], [0.8, at(0, 5.6)])],
   ['facing follows: run, swerve, reverse, stop (the slice start, stop and turn)', seq([0.3, { stick: [0, 0] }], [1, { stick: dirAt(0) }], [0.6, { stick: dirAt(rad(70)) }], [1, { stick: dirAt(rad(-110)) }], [1, { stick: [0, 0] }], [0.6, { stick: dirAt(rad(160)), speed: 1.2 }], [0.6, { stick: [0, 0] }])],
 ];
 
 const STANCES: readonly (readonly [string, ReturnType<typeof seq>])[] = [
-  ['stand to crouch and back, moving left', seq([0.6, at(90, 1.1)], [0.8, at(90, 1.1, { stance: 'crouch' })], [0.8, at(90, 1.1)])],
-  ['stand to crouch and back, still', seq([0.6, at(0, 0)], [0.8, at(0, 0, { stance: 'crouch' })], [0.8, at(0, 0)])],
-  ['crouch to sprint', seq([0.8, at(0, 1, { stance: 'crouch' })], [1, at(0, 7.8, { stance: 'sprint' })])],
-  ['crouch walk circling into cover', seq([0.8, at(45, 1, { stance: 'crouch' })], [0.8, at(-90, 1.2, { stance: 'cover' })], [0.8, at(135, 1, { stance: 'crouch' })])],
+  ['run to sprint and back', seq([0.8, at(0, 5.6)], [1, at(0, 7.8, { stance: 'sprint' })], [0.8, at(0, 5.6)])],
 ];
 
 describe('gate: pose jump, worst ratio to the playing clips\' own motion at most 1.5 (probe pose jump)', () => {

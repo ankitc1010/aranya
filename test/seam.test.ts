@@ -254,7 +254,7 @@ describe("seam: Ram's MotionBricks clips", () => {
     const r = await load(f.glb, f.sidecar);
     if (!r.ok) throw new Error(JSON.stringify(r.errors));
     const sideways = (Object.values(r.value.clips) as (Clip | null | undefined)[]).filter((c): c is Clip => !!c && c.loop && c.speed > 0 && Math.abs(c.dir ?? 0) > 1);
-    expect(sideways.length).toBeGreaterThanOrEqual(15);
+    expect(sideways.length).toBeGreaterThanOrEqual(10);
     for (const clip of sideways) {
       const along = measureGait(r.value.rig, clip).speed, forward = measureGait(r.value.rig, { ...clip, dir: 0 }).speed;
       expect([clip.name, Math.abs(along.offset) < 0.05 * clip.speed]).toEqual([clip.name, true]);
