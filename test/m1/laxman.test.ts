@@ -19,12 +19,6 @@ type Dir = keyof typeof DIRS;
 const DIR_NAMES = Object.keys(DIRS) as Dir[];
 const log = (...xs: unknown[]) => console.log('[laxman gates]', ...xs);
 
-// Known misses at the M4 merge, held so they cannot grow. Each goes when its fix lands.
-// strike3_<d>: the declared speed is 0.053 to 0.056 m/s off the feet, against 0.05; the bake must declare what it plants.
-const OPEN_GAIT: ReadonlySet<string> = new Set(['strike3_f rootSpeed', 'strike3_l rootSpeed', 'strike3_r rootSpeed', 'strike3_b rootSpeed']);
-// The reversal: locomotion.ts holds run_stop until he faces the stick, which a held facing never does (M4's report).
-// lastStand: 0.71 degrees against a nearly still clip.
-const OPEN_JUMP: Readonly<Record<string, number>> = { 'stick steps 135 degrees at a run, facing held': 17.93, 'lastStand strafe hit from f': 2.85 };
 const cm = (x: number) => x.toFixed(2);
 
 const { ch, sidecar } = await loadLaxman();
@@ -54,7 +48,15 @@ describe('gate: auditGait finds no clip whose sidecar disagrees with its motion'
   it('lists every disagreement', () => {
     const d = auditGait(ch);
     log(`${Object.keys(ch.clips).length} clips audited, ${d.length} disagreements${d.length ? '\n' + d.map((x) => `  ${x.clip.padEnd(18)} ${x.field.padEnd(10)} declared ${x.declared}, measured ${x.measured}`).join('\n') : ''}`);
-    expect.soft(d.filter((x) => !OPEN_GAIT.has(`${x.clip} ${x.field}`)).map((x) => `${x.clip} ${x.field}`)).toEqual([]);
+    expect.soft(d.map((x) => `${x.clip} ${x.field}`)).toEqual([]);
+  });
+});
+
+describe('gate: no clip turns a body joint more than 100 degrees in one frame (Clip.maxStepDeg)', () => {
+  it('every clip', () => {
+    const clips = (Object.values(ch.clips) as (Clip | null)[]).filter((c) => c !== null).sort((a, b) => b.maxStepDeg - a.maxStepDeg);
+    log(`${clips.length} clips, the largest steps: ${clips.slice(0, 5).map((c) => `${c.name} ${c.maxStepDeg.toFixed(1)}`).join(', ')} degrees`);
+    expect(clips.filter((c) => c.maxStepDeg > 100).map((c) => `${c.name} ${c.maxStepDeg.toFixed(1)}`)).toEqual([]);
   });
 });
 
@@ -147,7 +149,7 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
       const m = sim(name, s).probe.read().poseJumpDeg;
       const w = m.worst;
       rows.push(`${group.padEnd(9)} ${name.padEnd(64)} ratio ${m.worstRatio.toFixed(2)} (${w ? `${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}` : 'none'}) max ${m.max.toFixed(1)} deg`);
-      expect.soft([group, name, m.worstRatio <= (OPEN_JUMP[name] ?? 1.5) + 0.005]).toEqual([group, name, true]);
+      expect.soft([group, name, m.worstRatio <= 1.5]).toEqual([group, name, true]);
     }
   };
   it('registry: every body move in the kit has a scenario', () => {

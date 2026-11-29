@@ -10,15 +10,15 @@ import { fromTo, subtree, turnJoint } from './quat';
 /**
  * Layers 1 and 2 from Ram's baked clips. The capsule has moved; the source picks the frames that match it.
  *
- *   loco   a blend space per stance over the capsule's velocity against his facing: the two spokes nearest its
- *          angle, and on each the two speed tiers either side of its speed (idle at 0). Every gait clip is sampled
- *          at one phase advanced by distance, phase += v·dt / Σ w·stride, offset by its own first left landing, so a
- *          planted foot runs back under him as fast as the capsule moves whichever clips are mixed. Standing, the
- *          forward spoke is the film's walk, run and sprint at the slice's anchors and the slice's start, stop and
- *          turn play through locomotion.ts; they enter only on forward motion. Crouched, crouch_<d>; in cover,
- *          crouch_l and crouch_r along the wall. A reversal crouched or in cover is a planted pivot: when the motion
- *          turns past a right angle, the phase jumps to where the new way's clips plant the foot he stands on where
- *          the old way's had it, so the clips never slide that foot while they call it planted.
+ *   loco   a blend space over the capsule's velocity against his facing: the two spokes nearest its angle, and on
+ *          each the two speed tiers either side of its speed (idle at 0). Every gait clip is sampled at one phase
+ *          advanced by distance, phase += v·dt / Σ w·stride, offset by its own first left landing, so a planted foot
+ *          runs back under him as fast as the capsule moves whichever clips are mixed. The forward spoke is the film's
+ *          walk, run and sprint at the slice's anchors, the other seven the strafes, and the slice's start, stop and
+ *          turn play through locomotion.ts; they enter only on forward motion. A reversal through the blend space (a
+ *          held facing's) is a planted pivot: when the motion turns past a right angle, the phase jumps to where the
+ *          new way's clips plant the foot he stands on where the old way's had it, so the clips never slide that foot
+ *          while they call it planted.
  *   move   `<who>.<move>` plays the clip named <move> in snake case, or the `<move>_<d>` whose travel direction is
  *          nearest the move's (a hit travelling backward plays hurt_f, the flinch from the front). Each phase spans
  *          its clip span between events: t = event(phase) + u · (event(next) − event(phase)). A phase the clip does
@@ -27,7 +27,9 @@ import { fromTo, subtree, turnJoint } from './quat';
  *          chest, by weight. A held draw shows the aim sweep at the aim pitch, which follows the asked pitch on a
  *          critically damped spring so a step in aim never leaps. The legs' share of the spine and chest would bend
  *          the aim, so while it is held the joint both arms hang from turns by the least rotation that lays the
- *          line from the string hand to the bow hand where the sweep alone puts it.
+ *          line from the string hand to the bow hand where the sweep alone puts it. An upper move that ends holds its
+ *          last frame and eases out over the legs on a critically damped spring (CLIPS.upperEase), counted at the
+ *          clip's own speed while its weight moves, so the arms and chest come back without a leap or a new key.
  *   feet   a world lock may hold a foot of a clip that pins feet, and of the stance's idle while he moves or the
  *          stick asks him to: the foot he stands on as he sets off or turns back stays where it stood.
  *
@@ -44,15 +46,18 @@ export interface ClipTuning {
   readonly forwardCone: Radians;
   /** The aim pitch follows the asked pitch with this halflife. */
   readonly pitchHalflife: Seconds;
+  /**
+   * An upper move that ends eases its clip out over the legs on a critically damped spring with this halflife, as the
+   * pitch follows its goal, so the arms and the chest come back to the legs' pose rather than leap there.
+   */
+  readonly upperEase: Seconds;
   /** The upper clip's share of the spine and the chest. */
   readonly spine: number;
   readonly chest: number;
   /** A move's feet may lock only while its clip's ground speed is within this of the capsule's, m/s. */
   readonly lockGap: number;
-  /** Below this ground speed, m/s, a stand-crouch change plays its transition clip; faster, the blend spaces carry it. */
-  readonly shiftBelow: number;
   /**
-   * Crouched or in cover, motion that turns more than a right angle from the way he last moved faster than
+   * Motion through the blend space that turns more than a right angle from the way he last moved faster than
    * `pivotAbove` m/s, within `pivotWithin` of slowing below it, is a reversal: the gait phase jumps to keep the
    * planted foot where it is.
    */
@@ -60,7 +65,7 @@ export interface ClipTuning {
   readonly pivotWithin: Seconds;
 }
 
-export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1, shiftBelow: 0.3, pivotAbove: 0.3, pivotWithin: 0.3 };
+export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, upperEase: 0.16, spine: 0.5, chest: 0.8, lockGap: 1, pivotAbove: 0.3, pivotWithin: 0.3 };
 
 type Dir = 'f' | 'fl' | 'l' | 'bl' | 'b' | 'br' | 'r' | 'fr';
 const DIRS: Readonly<Record<Dir, number>> = { f: 0, fl: 45, l: 90, bl: 135, b: 180, br: -135, r: -90, fr: -45 };
@@ -71,17 +76,14 @@ interface Spoke {
   readonly tiers: readonly { readonly clip: Clip; readonly anchor: number }[];
 }
 
-/** A stance's locomotion. `lateral`: the capsule's velocity is read along his left-right axis alone (cover). */
+/** The locomotion blend space: idle at its centre, a spoke per direction. */
 interface Space {
   readonly idle: Clip;
   readonly spokes: readonly Spoke[];
-  readonly lateral: boolean;
 }
 
 /** The film's names for the upper moves the upper agent has not baked yet: they stand in until `draw`, `release` and `aim` land. */
 const STAND_INS: Readonly<Record<string, string>> = { draw: 'bow_draw', release: 'bow_release', aim: 'bow_aim' };
-/** Moves that are locomotion in a stance rather than a clip. */
-const MOVE_STANCES: Readonly<Record<string, Stance>> = { cover: 'cover' };
 /** The phase of each upper move that holds the aim sweep. */
 const AIM_HOLDS: Readonly<Record<string, string>> = { draw: 'full' };
 
@@ -91,7 +93,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const rig = ch.rig, J = rig.names.length, t = CLIPS;
   const named = (n: string) => ch.clips[n] ?? null;
   const film = gaits(ch.clips, rig, LOCO);
-  const spaces = buildSpaces(ch, film.clips, film.anchors);
+  const space = buildSpace(ch, film.clips, film.anchors);
 
   /** The clips a move tag plays: its directional variants, else its own clip, else a stand-in. */
   const movesOf = new Map<string, readonly Clip[]>();
@@ -106,7 +108,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
     }
     return v;
   };
-  const playable = (tag: string) => clipsFor(tag).length > 0 || Object.hasOwn(MOVE_STANCES, snake(tag));
+  const playable = (tag: string) => clipsFor(tag).length > 0;
   const fallbackOf = (need: MotionNeed) => (need.fallback === 'procedural' ? null : need.fallback.includes('.') ? need.fallback : `${need.tag.slice(0, need.tag.indexOf('.'))}.${need.fallback}`);
   const tagFor = new Map<string, string>();
   for (const need of needs) {
@@ -116,7 +118,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
 
   const mask = upperWeights(rig, t);
   const ids = new Map<Clip, number>();
-  for (const s of Object.values(spaces)) for (const c of [s.idle, ...s.spokes.flatMap((k) => k.tiers.map((x) => x.clip))]) if (!ids.has(c)) ids.set(c, ids.size);
+  for (const c of [space.idle, ...space.spokes.flatMap((k) => k.tiers.map((x) => x.clip))]) if (!ids.has(c)) ids.set(c, ids.size);
   for (const c of [film.start, film.stop?.clip, film.stop?.mirror, film.turnL, film.turnR]) if (c && !ids.has(c)) ids.set(c, ids.size);
   const clipOf = [...ids.keys()];
   let weights = new Float32Array(ids.size), lastWeights = new Float32Array(ids.size);
@@ -127,22 +129,20 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const mix = createMix(ch.clips.idle);
   let loco: Loco = { kind: 'cycle' };
   let stance: Stance | null = null;
-  /** A stance change he makes standing still plays its baked transition (crouch_in, crouch_out) before the new stance's space. */
-  let shift: { clip: Clip; at: Seconds } | null = null;
-  const shifts: Readonly<Record<string, Clip | null>> = { 'stand>crouch': ch.clips['crouch_in'] ?? null, 'crouch>stand': ch.clips['crouch_out'] ?? null };
   let lastSpeed = 0;
   let landing: Clip | null = null;
   /**
-   * Crouched or in cover: the way he last moved faster than CLIPS.pivotAbove, and how long he has been slower since.
-   * A body move or a stance's transition clip clears it, since neither ages it: the cycle a roll or a stand-up hands
-   * back to is not taken for a reversal.
+   * The way he last moved faster than CLIPS.pivotAbove through the blend space, and how long he has been slower since.
+   * A body move, or a start, stop or turn, clears it, since neither ages it: the cycle a roll or a stop hands back to
+   * is not taken for a reversal.
    */
   let heading: { readonly angle: Radians; slow: Seconds } | null = null;
   /** The gait clips and their weights, idle aside, on the last tick he moved at all. */
   let moved: [Clip, number][] = [];
   /** The running move or upper move: its instance, its clip (null when it plays a stance or nothing), and the clip time shown last tick (-1 before its first). */
   let move: { instance: number; clip: Clip | null; at: Seconds } | null = null;
-  let upper: { instance: number; hold: boolean; clip: Clip | null; age: Seconds; at: Seconds; rate: number } | null = null;
+  /** `w` is the clip's weight over the legs: 1 while the move runs, easing to 0 once it ends (`wPrev` last tick's). */
+  let upper: { instance: number; hold: boolean; clip: Clip | null; age: Seconds; at: Seconds; rate: number; w: number; wVel: number; wPrev: number; ended: boolean } | null = null;
   let pitch = 0, pitchVel = 0;
   let bodyN = 0, upperN = 0;
   let halflife: Seconds = Infinity;
@@ -150,22 +150,18 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const lastOut = createPose(J);
   let shownOnce = false;
   const scratch = createPose(J), up = createPose(J), shownModel = createPose(J), aimModel = createPose(J), turn = new Float32Array(4);
-  const idles = new Set(Object.values(spaces).map((s) => s.idle));
-  /** The crouch and cover gait clips' ankles frame by frame, in the clip's frame: x and z of the left, then of the right. */
+  /** Every gait clip's ankles frame by frame, in the clip's frame: x and z of the left, then of the right. */
   const tracks = new Map<Clip, Float32Array>();
-  for (const space of [spaces.crouch, spaces.cover]) {
-    if (space === spaces.stand) continue;
-    for (const { clip } of space.spokes.flatMap((k) => k.tiers)) {
-      if (tracks.has(clip)) continue;
-      const tr = new Float32Array(clip.frames * 4), { l, r } = rig.legs;
-      for (let f = 0; f < clip.frames; f += 1) {
-        sampleClip(clip, f / 60, scratch);
-        fk(rig, scratch, shownModel);
-        tr[f * 4] = shownModel.pos[l.foot * 3]!; tr[f * 4 + 1] = shownModel.pos[l.foot * 3 + 2]!;
-        tr[f * 4 + 2] = shownModel.pos[r.foot * 3]!; tr[f * 4 + 3] = shownModel.pos[r.foot * 3 + 2]!;
-      }
-      tracks.set(clip, tr);
+  for (const { clip } of space.spokes.flatMap((k) => k.tiers)) {
+    if (tracks.has(clip)) continue;
+    const tr = new Float32Array(clip.frames * 4), { l, r } = rig.legs;
+    for (let f = 0; f < clip.frames; f += 1) {
+      sampleClip(clip, f / 60, scratch);
+      fk(rig, scratch, shownModel);
+      tr[f * 4] = shownModel.pos[l.foot * 3]!; tr[f * 4 + 1] = shownModel.pos[l.foot * 3 + 2]!;
+      tr[f * 4 + 2] = shownModel.pos[r.foot * 3]!; tr[f * 4 + 3] = shownModel.pos[r.foot * 3 + 2]!;
     }
+    tracks.set(clip, tr);
   }
   const { hand_R: string, hand_L: bow, upperarm_L: arm } = rig.roles;
   const aim = string !== undefined && bow !== undefined && arm !== undefined ? { string, bow, root: rig.parent[arm] as Joint } : null;
@@ -179,10 +175,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   };
 
   /** The 2D blend: the capsule's velocity in his frame, the two spokes around its angle, two tiers on each. */
-  const cycle = (space: Space, req: MotionRequest, dt: Seconds) => {
+  const cycle = (req: MotionRequest, dt: Seconds) => {
     const c = Math.cos(req.root.facing), s = Math.sin(req.root.facing);
-    let x = req.root.vel[0] * c - req.root.vel[2] * s, z = req.root.vel[0] * s + req.root.vel[2] * c;
-    if (space.lateral) z = 0;
+    const x = req.root.vel[0] * c - req.root.vel[2] * s, z = req.root.vel[0] * s + req.root.vel[2] * c;
     const v = Math.hypot(x, z);
     let a = v > 0.05 ? Math.atan2(x, z) : 0;
     if (Math.abs(a) < Math.PI / 4) a = Math.sign(a) * Math.max(0, Math.abs(a) - t.forwardCatch) * (Math.PI / 4) / (Math.PI / 4 - t.forwardCatch);
@@ -204,18 +199,15 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       if (lo < 0) idle += sw * (1 - u); else tiers.push([tr[lo]!.clip, sw * (1 - u)]);
       tiers.push([tr[lo + 1]!.clip, sw * u]);
     }
-    if (space === spaces.stand) heading = null;
-    else {
-      // A planted pivot: the clips of the new way plant the foot he stands on where the old way's had it.
-      if (v > 0.05 && heading && Math.abs(wrapAngle(a - heading.angle)) > Math.PI / 2) {
-        gait.phase = matchPhase(moved, tiers, gait.phase);
-        bump('cycle');
-        heading = null;
-      }
-      if (v > t.pivotAbove) heading = { angle: a, slow: 0 };
-      else if (heading && (heading.slow += dt) > t.pivotWithin) heading = null;
-      if (v > 0.05) moved = tiers;
+    // A planted pivot: the clips of the new way plant the foot he stands on where the old way's had it.
+    if (v > 0.05 && heading && Math.abs(wrapAngle(a - heading.angle)) > Math.PI / 2) {
+      gait.phase = matchPhase(moved, tiers, gait.phase);
+      bump('cycle');
+      heading = null;
     }
+    if (v > t.pivotAbove) heading = { angle: a, slow: 0 };
+    else if (heading && (heading.slow += dt) > t.pivotWithin) heading = null;
+    if (v > 0.05) moved = tiers;
     for (const [clip, w] of tiers) { stride += w * clip.stride!; gw += w; }
     const L = gw > 1e-6 ? stride / gw : k[i]!.tiers[0]!.clip.stride!;
     const dphase = (v * dt) / L;
@@ -274,14 +266,15 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
     return Math.abs(toward) < t.forwardCone || d.root.facingVel * toward > 0.5;
   };
 
-  const locoTick = (req: MotionRequest, body: Extract<MotionRequest['body'], { kind: 'loco' }> | null, space: Space, dt: Seconds): string => {
+  const locoTick = (req: MotionRequest, body: Extract<MotionRequest['body'], { kind: 'loco' }> | null, dt: Seconds): string => {
     let next: Loco = loco.kind === 'cycle' ? loco : { kind: 'cycle' };
-    if (space === spaces.stand && body) {
+    if (body) {
       const d = driveOf(req, body.intent, body.stopDistance);
       if (landing) landFrom(gait, landing, film);
       const asked = nextLoco(loco, gait, d, film, lastSpeed, dt, LOCO);
       next = loco.kind === 'cycle' && asked.kind !== 'cycle' && !forward(asked, d) ? loco : asked;
       if (next.kind !== 'cycle') {
+        heading = null;
         if (next !== loco) bump(next.kind);
         loco = next;
         evalLoco(loco, gait, d, film, mix, dt, LOCO);
@@ -291,7 +284,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
     }
     if (next !== loco) bump('cycle');
     loco = next;
-    cycle(space, req, dt);
+    cycle(req, dt);
     return 'cycle';
   };
 
@@ -324,23 +317,12 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const body = (req: MotionRequest, dt: Seconds): string => {
     const b = req.body;
     if (b.kind === 'loco') {
-      if (move) { move = null; shift = null; bump('cycle'); }
-      const speed = Math.hypot(req.root.vel[0], req.root.vel[2]);
+      if (move) { move = null; bump('cycle'); }
       if (b.stance !== stance) {
-        const via = stance !== null && speed < t.shiftBelow ? shifts[`${stance}>${b.stance}`] : null;
         if (stance !== null) bump('cycle');
-        shift = via ? { clip: via, at: 0 } : null;
-        if (shift) heading = null;
         stance = b.stance;
       }
-      if (shift && (shift.at > shift.clip.duration || speed >= t.shiftBelow)) { shift = null; bump('cycle'); }
-      if (shift) {
-        add(shift.clip, Math.min(shift.at, shift.clip.duration), 1, 1);
-        shift.at += dt;
-        landing = null;
-        return shift.clip.name;
-      }
-      const name = locoTick(req, b, spaces[b.stance], dt);
+      const name = locoTick(req, b, dt);
       landing = null;
       return name;
     }
@@ -352,7 +334,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       heading = null;
       move = { instance: b.instance, clip: pick(clipsFor(tag), req, b.dir), at: -1 };
     }
-    if (!move.clip) return `${locoTick(req, null, spaces[MOVE_STANCES[snake(tag)] ?? 'stand'], dt)}:${snake(tag)}`;
+    if (!move.clip) return `${locoTick(req, null, dt)}:${snake(tag)}`;
     const clip = move.clip;
     const time = phaseTime(clip, b.phase, b.u, b.t);
     add(clip, time, 1, move.at < 0 ? 1 : Math.max(0, (time - move.at) / dt));
@@ -365,13 +347,19 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const upperTick = (req: MotionRequest, dt: Seconds): string => {
     const u = req.upper;
     if (!u) {
-      if (upper) { upper = null; upperN += 1; halflife = Math.min(halflife, BLEND_HALFLIFE.act); }
-      return 'none';
+      if (!upper?.clip) { upper = null; return 'none'; }
+      // Ended: the clip holds where it stands and its weight eases out, one source to the end, so no key changes.
+      upper.ended = true;
+      upper.rate = 0;
+      upper.wPrev = upper.w;
+      [upper.w, upper.wVel] = spring(upper.w, upper.wVel, 0, t.upperEase, dt);
+      if (upper.w < 1e-3) { upper = null; return 'none'; }
+      return `${upper.clip.name}#${upperN}`;
     }
     const hold = AIM_HOLDS[snake(u.tag)] === u.phase;
     if (!upper || upper.instance !== u.instance || upper.hold !== hold) {
       const clip = hold ? named('aim') ?? named(STAND_INS.aim!) : clipsFor(tagFor.get(u.tag) ?? u.tag)[0] ?? null;
-      upper = { instance: u.instance, hold, clip, age: 0, at: -1, rate: 1 };
+      upper = { instance: u.instance, hold, clip, age: 0, at: -1, rate: 1, w: 1, wVel: 0, wPrev: 1, ended: false };
       upperN += 1;
       halflife = Math.min(halflife, BLEND_HALFLIFE.act);
       if (hold) { pitch = u.pitch; pitchVel = 0; }
@@ -414,13 +402,14 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
         const p = plays[i]!;
         if (planted(p.clip, 'l', p.t)) l += p.w;
         if (planted(p.clip, 'r', p.t)) r += p.w;
-        if ((p.clip.locksFeet || (moving && idles.has(p.clip))) && (req.body.kind === 'loco' || Math.abs(groundSpeed(p) - speed) < t.lockGap)) locks += p.w;
+        if ((p.clip.locksFeet || (moving && p.clip === space.idle)) && (req.body.kind === 'loco' || Math.abs(groundSpeed(p) - speed) < t.lockGap)) locks += p.w;
         w += p.w;
         if (p.w > best.w) best = p;
         if (p.w >= 0.05) natural = Math.max(natural, p.clip.maxStepDeg * p.rate);
       }
-      const upperWeight = upper?.clip ? 1 : 0;
-      if (upper?.clip) natural = Math.max(natural, upper.clip.maxStepDeg * upper.rate);
+      const upperWeight = upper?.clip ? upper.w : 0;
+      // An ending clip's weight moves, so it counts at its own speed, as a body clip whose weight moves does.
+      if (upper?.clip) natural = Math.max(natural, upper.clip.maxStepDeg * (upper.ended ? 1 : upper.rate));
       // The source pops where it moves further than its clips do: that change goes to the inertializer.
       if (shownOnce && maxJointAngle(out, lastOut, rig.body) > Math.max(natural, NATURAL_FLOOR_DEG)) bump(req.body.kind === 'loco' ? loco.kind : 'act');
       copyPose(out, lastOut);
@@ -448,22 +437,27 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
     const u = upper;
     if (!u?.clip) return;
     sampleClip(u.clip, u.at - back * u.rate * dt, up);
-    const m = mask.weight;
+    const m = mask.weight, f = back > 0 ? u.wPrev : u.w;
     for (let k = 0; k < mask.joints.length; k += 1) {
-      const j = mask.joints[k]!, wj = m[j]!;
+      const j = mask.joints[k]!, wj = m[j]! * f;
       nlerpAt(out.rot, j * 4, up.rot, j * 4, wj, out.rot, j * 4);
-      if (wj >= 1) for (let c = 0; c < 3; c += 1) out.pos[j * 3 + c] = up.pos[j * 3 + c]!;
-      if (mask.gear[j]) for (let c = 0; c < 3; c += 1) out.scl[j * 3 + c] = up.scl[j * 3 + c]!;
+      if (m[j]! >= 1) for (let c = 0; c < 3; c += 1) out.pos[j * 3 + c] = f >= 1 ? up.pos[j * 3 + c]! : out.pos[j * 3 + c]! + (up.pos[j * 3 + c]! - out.pos[j * 3 + c]!) * f;
+      // A prop shows or hides whole: the bow the clip holds stays until it has eased half way out.
+      if (mask.gear[j] && f >= 0.5) for (let c = 0; c < 3; c += 1) out.scl[j * 3 + c] = up.scl[j * 3 + c]!;
     }
-    if (u.hold && u.clip.aimPitch && aim) aimTrue(out, aim);
+    if (u.hold && u.clip.aimPitch && aim) aimTrue(out, aim, f);
   }
 
-  /** Turns the arms' root so the string hand to bow hand line in `out` points where the aim sweep (in `up`) puts it. */
-  function aimTrue(out: Pose, a: { readonly string: Joint; readonly bow: Joint; readonly root: Joint }) {
+  /**
+   * Turns the arms' root so the string hand to bow hand line in `out` points where the aim sweep (in `up`) puts it,
+   * by share `f` of that turn as the clip eases out.
+   */
+  function aimTrue(out: Pose, a: { readonly string: Joint; readonly bow: Joint; readonly root: Joint }, f: number) {
     fk(rig, out, shownModel);
     fk(rig, up, aimModel);
     const line = (m: Pose, k: number) => m.pos[a.bow * 3 + k]! - m.pos[a.string * 3 + k]!;
     fromTo(line(shownModel, 0), line(shownModel, 1), line(shownModel, 2), line(aimModel, 0), line(aimModel, 1), line(aimModel, 2), turn, 0);
+    if (f < 1) nlerpAt(IDENTITY, 0, turn, 0, f, turn, 0);
     turnJoint(rig, a.root, turn, 0, out, shownModel);
   }
 }) satisfies MotionSourceFactory;
@@ -484,25 +478,19 @@ function groundSpeed(p: Play): number {
   return (c.travel[f + 1]! - c.travel[f]!) * 60 * p.rate;
 }
 
+const IDENTITY = Float32Array.of(0, 0, 0, 1);
+
 /** How finely a planted pivot searches the gait cycle for its match. */
 const PHASE_STEPS = 120;
 
-function buildSpaces(ch: Character, gaitClips: readonly Clip[], anchors: Float32Array): Readonly<Record<Stance, Space>> {
-  const named = (n: string) => ch.clips[n] ?? null;
-  const spoke = (d: Dir, clips: readonly (Clip | null)[]): Spoke | null => {
-    const tiers = clips.flatMap((c) => (c && c.stride ? [{ clip: c, anchor: c.speed }] : []));
-    return tiers.length > 0 ? { angle: (DIRS[d] * Math.PI) / 180, tiers } : null;
-  };
-  const ring = (fwd: Spoke, others: (d: Dir) => Spoke | null): Spoke[] =>
-    [fwd, ...(Object.keys(DIRS) as Dir[]).filter((d) => d !== 'f').flatMap((d) => others(d) ?? [])].sort((a, b) => a.angle - b.angle);
+/** The forward spoke is the film's gaits at their anchors; every other direction is its strafe_walk and strafe_run. */
+function buildSpace(ch: Character, gaitClips: readonly Clip[], anchors: Float32Array): Space {
   const film: Spoke = { angle: 0, tiers: gaitClips.slice(1).map((clip, i) => ({ clip, anchor: anchors[i + 1]! })) };
-  const stand: Space = { idle: ch.clips.idle, spokes: ring(film, (d) => spoke(d, [named(`strafe_walk_${d}`), named(`strafe_run_${d}`)])), lateral: false };
-  const crouchIdle = named('crouch_idle');
-  const crouchF = spoke('f', [named('crouch_f')]);
-  const crouch: Space = crouchIdle && crouchF ? { idle: crouchIdle, spokes: ring(crouchF, (d) => spoke(d, [named(`crouch_${d}`)])), lateral: false } : stand;
-  const sides = (['l', 'r'] as const).flatMap((d) => spoke(d, [named(`crouch_${d}`)]) ?? []);
-  const cover: Space = crouchIdle && sides.length === 2 ? { idle: crouchIdle, spokes: sides.sort((a, b) => a.angle - b.angle), lateral: true } : crouch;
-  return { stand, sprint: stand, crouch, cover };
+  const strafes = (Object.keys(DIRS) as Dir[]).filter((d) => d !== 'f').flatMap((d): Spoke[] => {
+    const tiers = [ch.clips[`strafe_walk_${d}`], ch.clips[`strafe_run_${d}`]].flatMap((c) => (c && c.stride ? [{ clip: c, anchor: c.speed }] : []));
+    return tiers.length > 0 ? [{ angle: (DIRS[d] * Math.PI) / 180, tiers }] : [];
+  });
+  return { idle: ch.clips.idle, spokes: [film, ...strafes].sort((a, b) => a.angle - b.angle) };
 }
 
 /** The upper layer's joints and the weight each takes the upper clip by: arms and gear whole, a share of the spine and chest. */

@@ -77,12 +77,12 @@ export interface AnimSample {
   readonly jumpJoint: string;
   /**
    * The playing clips' own largest per-tick body-joint change (Clip.maxStepDeg times the playback rate and the stride
-   * warp; behind the seam, the source's naturalDeg): what a jump is judged against. While a blend still
-   * shows more than CARRIED_DEG of the source it left, or still moves the body by more than NATURAL_FLOOR_DEG a tick,
-   * that source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
-   * an older one a chain of changes carried. While a foot steps back under its clip (FootSample.stepping) and settles
-   * into its plant after, the leg moves as in a walking step, so the walk clip's own motion counts. Never below
-   * NATURAL_FLOOR_DEG.
+   * warp; behind the seam, the source's naturalDeg): what a jump is judged against. While a blend still shows more
+   * than CARRIED_DEG of the source it left, still moves the body by more than NATURAL_FLOOR_DEG a tick, or the hips
+   * still rise back from a pelvis drop, that source's own motion counts too, since the screen is still finishing it.
+   * Only the one source left counts, never an older one a chain of changes carried. While a foot steps back under its
+   * clip (FootSample.stepping) and settles into its plant after, the leg moves as in a walking step, so the walk clip's
+   * own motion counts. Never below NATURAL_FLOOR_DEG.
    */
   readonly naturalDeg: number;
   /**
@@ -165,6 +165,8 @@ const SETTLE_SHARE = 0.4;
 const AIR_LIFT = 0.03;
 /** A blend whose largest body-joint offset is under this no longer shows the source it left. */
 const CARRIED_DEG = 1;
+/** Metres a tick below which the feet layer's pelvis drop counts as settled. */
+const PELVIS_STILL = 0.001;
 
 /** Every tuning table the body reads. A hero may pass its own; the defaults are each layer's. */
 export interface AnimTuning {
@@ -311,8 +313,10 @@ export function createAnimator(ch: Character, a?: AnimTuning | BodySource, b?: A
 
     sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
     sample.jumpJoint = first || worst.joint < 0 ? '' : rig.names[worst.joint]!;
-    // The screen finishes the source it left while the blend still shows it, or still moves the body visibly a tick.
-    if (inert.offsetDeg < CARRIED_DEG && lastOffset - inert.offsetDeg < NATURAL_FLOOR_DEG) carried = 0;
+    // The screen finishes the source it left while the blend still shows it, still moves the body visibly a tick, or the
+    // hips still rise back from the drop its pinned feet asked for (the feet layer's pelvis spring settles slowly).
+    const settling = Math.abs(feet.pelvisVel) * dt > PELVIS_STILL;
+    if (inert.offsetDeg < CARRIED_DEG && lastOffset - inert.offsetDeg < NATURAL_FLOOR_DEG && !settling) carried = 0;
     lastOffset = inert.offsetDeg;
     playing = layer.natural;
     const step = feet.l.stepping || feet.r.stepping || feet.l.plant < 1 || feet.r.plant < 1 ? ch.clips.walk.maxStepDeg : 0;
