@@ -49,8 +49,11 @@ export interface FxBurst {
 }
 
 export interface StoryCastView {
-  /** Poses every actor named; an actor no longer named is hidden. The gold marker floats at `marker`, or is hidden. */
-  draw(poses: readonly CastPose[], now: number, marker: Vec3 | null): void;
+  /**
+   * Poses every actor named; an actor no longer named is hidden. The gold marker floats at `marker`, or is hidden.
+   * `eye`, in a cutscene, is the camera: the actors' key light swings toward it so faces read against a low sun.
+   */
+  draw(poses: readonly CastPose[], now: number, marker: Vec3 | null, eye?: Vec3 | null): void;
   fx(b: FxBurst, now: number): void;
   /** Head bone's world position of a drawn actor, or null. */
   head(name: string): Vec3 | null;
@@ -104,6 +107,9 @@ interface Built {
   readonly look: FilmLook;
   /** The head's yaw now, eased toward the look target. */
   turn: number;
+  /** Each skinned body, its film key direction, and the live uniform a cutscene turns toward the camera. */
+  readonly keyed: readonly { readonly mesh: THREE.SkinnedMesh; readonly key: THREE.Vector3; readonly uniform: THREE.Vector3 }[];
+  cutKey: boolean;
 }
 
 async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
@@ -116,6 +122,7 @@ async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
   const look = lookOf(car);
   const textures: THREE.Texture[] = [];
   let faceRect: { value: THREE.Vector4 } | null = null;
+  const keyed: { mesh: THREE.SkinnedMesh; key: THREE.Vector3; uniform: THREE.Vector3 }[] = [];
   gltf.scene.updateMatrixWorld(true);
   for (const body of skinned) {
     const src = body.material as THREE.MeshStandardMaterial;
@@ -147,6 +154,7 @@ async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
     body.parent!.add(ink);
     textures.push(...[base, shade, face, gild].filter((t): t is THREE.Texture => t !== null));
     faceRect ??= mats.faceRect;
+    keyed.push({ mesh: body, key: (mats.body.uniforms.keyDir!.value as THREE.Vector3).clone(), uniform: mats.body.uniforms.keyDir!.value as THREE.Vector3 });
   }
   const root = new THREE.Group();
   root.add(gltf.scene);
@@ -167,7 +175,7 @@ async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
     return found && (found as THREE.Bone).isBone ? (found as THREE.Bone) : null;
   };
   const head = bone('head'), neck = bone('neck');
-  return { root, mixer, actions, head, neck, rest: [head?.quaternion.clone() ?? null, neck?.quaternion.clone() ?? null], floor: car.floorM ?? 0, textures, faceRect, look, turn: 0 };
+  return { root, mixer, actions, head, neck, rest: [head?.quaternion.clone() ?? null, neck?.quaternion.clone() ?? null], floor: car.floorM ?? 0, textures, faceRect, look, turn: 0, keyed, cutKey: false };
 }
 
 const _q = new THREE.Quaternion();
@@ -317,7 +325,7 @@ export async function createStoryCastView(
   scene.add(pin);
 
   return {
-    draw(poses, now, marker) {
+    draw(poses, now, marker, eye = null) {
       pin.visible = marker !== null;
       if (marker) {
         pin.position.set(marker[0], marker[1] + Math.sin(now * 2.6) * 0.12, marker[2]);
@@ -379,6 +387,7 @@ export async function createStoryCastView(
           b.head.quaternion.copy(_p.multiply(_q));
           b.head.updateMatrixWorld(true);
         }
+        cutsceneKey(b, eye);
         if (b.faceRect) b.faceRect.value.set(...atlasRect(b.look, p.face));
       }
       for (const [name, b] of built) if (!named.has(name)) b.root.visible = false;
@@ -468,6 +477,28 @@ export async function createStoryCastView(
       dot.dispose();
     },
   };
+}
+
+/**
+ * A cutscene's key: the film's key light swung most of the way toward the camera and a little above it, and the
+ * sun's shadow map no longer cast over the body, so a face turned from a low red sun or a dusk sky still reads. The
+ * actor's shadow on the ground stays. Out of a scene the film's own key comes back.
+ */
+function cutsceneKey(b: Built, eye: Vec3 | null): void {
+  const on = eye !== null;
+  if (on !== b.cutKey) {
+    b.cutKey = on;
+    for (const k of b.keyed) {
+      k.mesh.receiveShadow = !on;
+      (k.mesh.material as THREE.Material).needsUpdate = true;
+      if (!on) k.uniform.copy(k.key);
+    }
+  }
+  if (!eye) return;
+  const at = b.head ?? b.root;
+  at.getWorldPosition(_v);
+  _w.set(eye[0] - _v.x, eye[1] - _v.y + 1.2, eye[2] - _v.z).normalize();
+  for (const k of b.keyed) k.uniform.copy(k.key).lerp(_w, 0.7).normalize();
 }
 
 /** The head's yaw, relative to the body, that faces the target: clamped so a turn never twists past the shoulder. */

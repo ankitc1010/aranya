@@ -252,7 +252,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         if (!renderer || !castView) return;
         const now = performance.now() / 1000;
         for (const b of fx) castView.fx(b, now);
-        castView.draw(poses, now, marker);
+        castView.draw(poses, now, marker, shadowAt ? frames.cur.camera.eye : null);
         air?.update(frames.cur.camera.eye, now);
         renderer.draw(frames, alpha, cues, shadowAt ?? undefined);
         d.view.hud(frames.cur.hud, frames.cur.focus.mode);
