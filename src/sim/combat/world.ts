@@ -612,7 +612,6 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       const a = heroLive.anim.sample;
       const lastVel = prior.bodies.get(hero.id)!.vel;
       probe.record({ input, wish: intents.get(hero.id)!.move.dir, ...probeFacts(heroOut, prior.acts.get(hero.id)!, hero.kit, intents.get(hero.id)!), vel: heroBodyNow.vel, lastVel, anim: a, bow: bowError(heroLive, intents.get(hero.id)!, heroOut) });
-      void lastActs;
     },
   };
   return world;

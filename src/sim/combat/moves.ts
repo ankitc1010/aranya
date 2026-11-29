@@ -398,8 +398,8 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   const tuning: MoveTuning = { ...MOVE, ...kit.locomotion };
   // Facing an aim, he strafes: the body keeps to the aim, and the velocity goes straight to the stick.
   const strafe = ctx.intent.aim !== null && (upper !== null || ctx.intent.holding);
-  const out = drive(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, push, span.body, strafe);
-  const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, out.want, upper !== null);
+  const velocity = drive(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, push, span.body, strafe);
+  const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, velocity, upper !== null);
 
   // 6 live hits.
   const live: { ref: MoveRef; hit: HitSpec; first: boolean }[] = [];
@@ -420,12 +420,12 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
   const state: ActState<M> = { body, upper, buffered, ready, nextInstance };
   return {
     state,
-    want: out.want,
+    want: velocity,
     facing,
     invulnerable: invulnerable(),
     armour,
     live,
-    motion: motionOf(tuning, body, upper, kit, ctx, out.want, facing.goal),
+    motion: motionOf(tuning, body, upper, kit, ctx, velocity, facing.goal),
     events,
   };
 }
@@ -485,31 +485,27 @@ function landJump<M extends string>(r: Running<M>, d: MoveDef<M>, grounded: bool
   return r;
 }
 
-interface DriveOut {
-  readonly want: Vec3;
-}
-
 /** The velocity this tick's body move, or locomotion, asks for. */
-function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, push: Vec2 | null, sp: Span | null, strafe: boolean): DriveOut {
+function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, push: Vec2 | null, sp: Span | null, strafe: boolean): Vec3 {
   const dt = ctx.dt.body;
   const v: Vec2 = [ctx.body.vel[0], ctx.body.vel[2]];
   const aloft = ctx.body.grounded ? 1 : m.airControl;
   const fall = ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt;
   const flat = (g: Vec2, y = fall): Vec3 => [g[0], y, g[1]];
   const brake = () => flat(moveVelocity(m, v, [0, 0], 0, ctx.body.facing, aloft, dt));
-  if (push !== null) return { want: flat(push) };
+  if (push !== null) return flat(push);
   const intent = ctx.intent.move;
-  if (run === null) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt, strafe)) };
+  if (run === null) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt, strafe));
   const { r, d } = run;
   const k = d.drive;
-  if (k === undefined || k.kind === 'rooted') return { want: brake() };
+  if (k === undefined || k.kind === 'rooted') return brake();
   switch (k.kind) {
     case 'stick':
-      return { want: flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt, strafe)) };
+      return flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt, strafe));
     case 'lunge': {
       const last = d.phases[d.phases.length - 1]!;
       const T = total(d.phases) - last.dur;
-      if (r.t >= T - EPS) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
+      if (r.t >= T - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
       // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
       // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.
       const exit = Math.min(r.speed ?? 0, (0.9 * k.distance) / T);
@@ -519,29 +515,29 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       const area = (u: number) => u - u ** 4 / 4;
       const u0 = Math.min(1, t0 / T), u1 = Math.min(1, t1 / T);
       const speed = u1 > u0 ? exit + ((peak - exit) * (area(u1) - area(u0))) / (u1 - u0) : exit;
-      return { want: flat([r.dir[0] * speed, r.dir[1] * speed], ctx.body.grounded ? 0 : fall) };
+      return flat([r.dir[0] * speed, r.dir[1] * speed], ctx.body.grounded ? 0 : fall);
     }
     case 'slide': {
       const along = Math.max(0, v[0] * r.dir[0] + v[1] * r.dir[1]);
       const fresh = sp !== null && sp[2];
       const speed = fresh ? along : Math.max(0, along - k.friction * dt);
-      return { want: flat([r.dir[0] * speed, r.dir[1] * speed]) };
+      return flat([r.dir[0] * speed, r.dir[1] * speed]);
     }
     case 'vault': {
       const [plant, over] = [d.phases[0], d.phases[1] ?? d.phases[0]];
       const across = plant.dur + over.dur;
       const lift = k.height + VAULT_CLEAR;
-      if (r.t < plant.dur - EPS) return { want: [r.dir[0] * (0.2 * k.over) / plant.dur, lift / plant.dur, r.dir[1] * (0.2 * k.over) / plant.dur] };
-      if (r.t < across - EPS) return { want: [r.dir[0] * (0.8 * k.over) / over.dur, 0, r.dir[1] * (0.8 * k.over) / over.dur] };
+      if (r.t < plant.dur - EPS) return [r.dir[0] * (0.2 * k.over) / plant.dur, lift / plant.dur, r.dir[1] * (0.2 * k.over) / plant.dur];
+      if (r.t < across - EPS) return [r.dir[0] * (0.8 * k.over) / over.dur, 0, r.dir[1] * (0.8 * k.over) / over.dur];
       const exit = Math.max(intent.speed, 0.5 * m.run);
-      return { want: [r.dir[0] * exit, ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt, r.dir[1] * exit] };
+      return [r.dir[0] * exit, ctx.body.grounded ? 0 : ctx.body.vel[1] - m.gravity * dt, r.dir[1] * exit];
     }
     case 'jump': {
       const up = d.phases[0].dur;
       const g = k.up / up;
       const fresh = sp !== null && sp[2];
       const y = fresh ? k.up : ctx.body.grounded && r.t > up ? 0 : ctx.body.vel[1] - g * dt;
-      return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, m.airControl, dt), y) };
+      return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, m.airControl, dt), y);
     }
   }
 }
