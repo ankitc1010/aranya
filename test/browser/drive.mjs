@@ -350,8 +350,8 @@ async function drive(L, gpu) {
 
   if (on('cover')) {
   // 10. cover with a peek
-  await via([[4.5, 3], [0, 4.5]]);
-  await push(0, 0.8);
+  await via([[4.5, 3], [0, 1]], { stop: false });
+  await runAlong(0, (x) => x.action === 'cover' || x.action === 'coverEnter', 0.6, 5000);
   const cov = await until((x) => x.action === 'cover', 3500, 20);
   await stickOff();
   check('pushing into the ruin takes cover', !!cov, cov ?? (await state()));
@@ -482,6 +482,7 @@ async function drive(L, gpu) {
   let ls = null;
   for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
     ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 3.5), 4000, 40);
+    if (!ls) { const x = await state(); const sp = x.others.find((o) => o.id === 6); log(`waiting for the swats: hero ${x.pos.map((v) => fx(v, 1))} health ${fx(x.hud.health, 0)}, target ${sp.pos.map((v) => fx(v, 1))} ${sp.move}`); }
     if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
   }
   check('three swats down him into last stand', !!ls, ls ?? (await state()));
