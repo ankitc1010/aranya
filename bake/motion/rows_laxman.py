@@ -554,8 +554,25 @@ GU_ROLL = Pose(pel=(0, 3.0, -1.2), pelr=(0, -130, 0), cher=(0, 10, 0), hedr=(0, 
                lft=(8, 30), rft=(-8, 30), lh=(2.2, .9, -4.6), rh=(-2.2, 1.0, -4.6), lhand='flat', rhand='grip', lpalm=(0, -1, 0), **blade((-.3, 0, 1)))
 GU_SPRING = STANCE.set(pel=(0, 6.4, .2), pelr=(0, 34, 0), cher=(0, 18, 0), hedr=(0, -24, 0), lf=(1.0, 1.6, 1.4), rf=(-1.0, 1.3, -.6), lft=(8, 20), rft=(-20, 20),
                        rh=(-2.6, 7.4, 2.6), lh=(2.6, 8.0, 2.4))
+
+
+def tucked(a, b, t):
+    """arc_mix(a, b, t) with each leg swung round its hip in the pelvis's frame: the ankle's and the knee's directions from the hip, as the
+    pelvis sees them, slerped from a's to b's, and the ankle's reach eased.  arc_mix mixes the ankles straight and the knees' directions in
+    the figure's frame, which holds while the pelvis keeps its pitch; as the kip turns it over, the ankles went through the hips and the
+    knees folded shut and flipped."""
+    p = arc_mix(a, b, t); Ua, Ub, Up = solved(a), solved(b), BODY.solve(p); Pa, Pb, Pp = (np.asarray(U['Bp']) for U in (Ua, Ub, Up)); k = {}
+    for s, (hp, kn, an) in (('l', (10, 11, 12)), ('r', (14, 15, 16))):
+        da, db = Pa @ (Ua['J'][an] - Ua['J'][hp]), Pb @ (Ub['J'][an] - Ub['J'][hp]); g = RT.nz(slerp_v(da, db, t))
+        e = slerp_v(Pa @ (Ua['J'][kn] - Ua['J'][hp]), Pb @ (Ub['J'][kn] - Ub['J'][hp]), t); r = np.linalg.norm(da) + (np.linalg.norm(db) - np.linalg.norm(da)) * t
+        k[s + 'f'] = tuple(float(x) for x in Up['J'][hp] + Pp.T @ (g * r)); k[s + 'kn'] = tuple(float(x) for x in e - g * (e @ g))
+    return p.set(**k)
+
+
+# The roll to the spring passes through two tucks, at the frames where the spring's ease had reached a third and seven tenths of the way.
 GET_UP = row('get_up', 'get_up', 'a kip up: from the back, a roll onto the shoulders and a spring to the feet', LX_DOWN,
-             dict(rise=[(.3, GU_ROLL, 'smooth'), (.7, GU_SPRING, 'out'), (1, STANCE, 'smooth')]), hit=None, face=SET, plant=False)
+             dict(rise=[(.3, GU_ROLL, 'smooth'), (.37, tucked(GU_ROLL, GU_SPRING, .33), 'linear'), (.48, tucked(GU_ROLL, GU_SPRING, .7), 'linear'),
+                        (.7, GU_SPRING, 'out'), (1, STANCE, 'smooth')]), hit=None, face=SET, plant=False)
 
 LS_KNEEL = CA.PZ.KNEEL.set(pelr=(0, 8, 0), cher=(0, 20, 0), hedr=(0, -22, 0), rh=(-2.5, 4.0, 2.0), rhand='grip', rel=(-1, .2, -.3), **blade((0, -1, .15)),
                            lh=(1.8, .95, 2.6), lhand='flat', lpalm=(0, -1, 0), lfing=(0, 0, 1), lel=(1, .2, -.3))

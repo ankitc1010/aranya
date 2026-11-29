@@ -4620,7 +4620,7 @@
    "loop": false,
    "fps": 60,
    "source": "authored",
-   "note": "a kip up: from the back, a roll onto the shoulders and a spring to the feet; rise 0.00-0.45 s; 3 segments authored, 0 MotionBricks",
+   "note": "a kip up: from the back, a roll onto the shoulders and a spring to the feet; rise 0.00-0.45 s; 5 segments authored, 0 MotionBricks",
    "frames": 28,
    "face": "set",
    "events": {
@@ -5223,7 +5223,7 @@
    ]
   },
   "atlasCoverage": 0.478,
-  "glbBytes": 1903244,
+  "glbBytes": 1903216,
   "unpackedBytes": 5685892,
   "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT); textures lossless WebP (EXT_texture_webp), decoded by the browser (libwebp, BSD)",
   "mcTriangles": 555874,
