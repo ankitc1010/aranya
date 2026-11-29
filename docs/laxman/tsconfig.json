@@ -1,6 +1,0 @@
-{
-  "//": "Type-checks Laxman's draft kit against the real seam: npx tsc -p docs/laxman",
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2022"], "types": ["node"] },
-  "include": ["kit.draft.ts", "check.ts"]
-}

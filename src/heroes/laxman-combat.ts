@@ -1,92 +1,35 @@
+import type { Radians } from '../sim/math';
+import type { MotionNeed } from '../sim/anim/motion';
+import { defineKit, type Kit, type Mark, type MoveDef, type Window } from '../sim/combat/moves';
+
 /**
- * Laxman's combat kit as data, on D1's seam plus the extensions DESIGN_LAXMAN.md section 2 proposes. X2 moves the
- * extensions into `moves.ts` (a Contract commit) and this file to `src/heroes/laxman-combat.ts`; then `defineLxKit`
- * becomes `defineKit` and the `Lx*` names become the seam's own.
- *
- * `npx tsx docs/laxman/check.ts` checks this file and prints the tables the design quotes.
+ * Laxman's combat kit: the sword, the guard and parry, the evade, the lunge and the Lakshman Rekha, and the finisher
+ * (docs/DESIGN_LAXMAN.md). Each move's motion carries its key poses in the film rig's words, which
+ * `docs/laxman/check.ts --write` turns into `docs/laxman/motion-needs.json` for M1's bake.
  */
-import type { Radians, Seconds } from '../../src/sim/math';
-import type { MoveTuning } from '../../src/sim/move';
-import type { MotionNeed } from '../../src/sim/anim/motion';
-import type { HurtboxDef, Senses, VitalsDef } from '../../src/sim/combat/actor';
-import type { Drive, HitShape, HitSpec, Mark, MoveDef, Reaction, Window } from '../../src/sim/combat/moves';
-
-// ---------------------------------------------------------------------------------------------------------------
-// Proposed seam extensions (section 2 of the design).
-
-/** A guard: hits from inside the front arc are blocked, or parried inside `parry`. */
-export interface Guard {
-  readonly window: Window;
-  /** Full width of the guarded arc, centred on the facing. */
-  readonly arc: Radians;
-  /** Share of a blocked hit's damage that still lands. */
-  readonly chip: number;
-  /** Share of a blocked hit's poise damage that still lands; poise at zero breaks the guard. */
-  readonly poise: number;
-  /** A guardable melee hit meeting the guard inside this window is parried. */
-  readonly parry?: Window;
-}
-
-/** `steer`: the stick if pushed, else toward `intent.target`, else the facing. */
-export type LxDrive = Exclude<Drive, { kind: 'lunge' }> | (Omit<Extract<Drive, { kind: 'lunge' }>, 'dir'> & { readonly dir: Extract<Drive, { kind: 'lunge' }>['dir'] | 'steer' });
-
-/** A ward: a standing ring of light on the ground that repels hostiles crossing it and burns hostile missiles crossing its wall. */
-export interface WardShape {
-  readonly kind: 'ward';
-  /** Centred on the caster's brother where he stands at spawn; on the caster with no brother. */
-  readonly around: 'brother';
-  readonly radius: number;
-  readonly height: number;
-  readonly life: Seconds;
-  /** One hostile is struck at most once in this long. */
-  readonly every: Seconds;
-}
-
-export type LxHitSpec = Omit<HitSpec, 'shape'> & {
-  readonly shape: HitShape | WardShape;
-  /** Strikes only `intent.target`, through its iframes: the finisher's paired hits. */
-  readonly execute?: true;
-};
 
 export type Variant = 'f' | 'b' | 'l' | 'r';
 
 /** A key pose at (phase, u), as F1's `KeyPose`, on any phase name. */
-export interface LxKey {
+export interface MotionKey {
   readonly at: Mark;
   readonly pose: string;
 }
 
-export interface LxMotion extends MotionNeed {
+export interface LaxmanMotion extends MotionNeed {
   /** Directional clips `<move>_<d>`, picked by the move's direction against his facing. */
   readonly variants?: readonly Variant[];
   /** At least one per phase, unless `fallback` is `procedural`. */
-  readonly keys: readonly LxKey[];
+  readonly keys: readonly MotionKey[];
 }
 
-export type LxMoveDef<M extends string> = Omit<MoveDef<M>, 'hits' | 'drive' | 'motion'> & {
-  readonly hits?: readonly LxHitSpec[];
-  readonly drive?: LxDrive;
-  readonly guard?: Guard;
-  readonly motion: LxMotion;
+/** A brother's kit, every move's motion carrying its keys. */
+export type LaxmanKit<M extends string> = Kit<M> & Required<Pick<Kit<M>, 'lastStand' | 'guarded' | 'down' | 'fast'>> & {
+  readonly moves: { readonly [K in M]: MoveDef<M> & { readonly motion: LaxmanMotion } };
 };
 
-export interface LxKit<M extends string> {
-  readonly moves: { readonly [K in M]: LxMoveDef<M> };
-  readonly vitals: VitalsDef;
-  readonly hurtboxes: readonly HurtboxDef[];
-  readonly senses: Senses;
-  readonly locomotion: Partial<MoveTuning>;
-  readonly fromLocomotion: { readonly [K in NoInfer<M>]?: 'any' | 'sprinting' };
-  readonly reactions: { readonly [R in Reaction]: NoInfer<M> };
-  readonly death: NoInfer<M>;
-  readonly lastStand: NoInfer<M>;
-  /** The moves a guarded hit starts: a block's jolt, a parry's deflect, a broken guard. */
-  readonly guarded: { readonly block: NoInfer<M>; readonly parry: NoInfer<M>; readonly broken: NoInfer<M> };
-  /** The move vitals force while he is down and waiting for his brother. */
-  readonly down: NoInfer<M>;
-}
-
-export function defineLxKit<M extends string>(kit: LxKit<M>): LxKit<M> {
+function defineLaxmanKit<M extends string>(kit: LaxmanKit<M>): LaxmanKit<M> {
+  defineKit(kit);
   return kit;
 }
 
@@ -96,15 +39,15 @@ export function defineLxKit<M extends string>(kit: LxKit<M>): LxKit<M> {
 const any: Window = 'any';
 const from = (phase: string, u: number, to: Mark | 'end' = 'end'): Window => [[phase, u], to];
 const deg = (d: number): Radians => (d * Math.PI) / 180;
-const key = (phase: string, u: number, pose: string): LxKey => ({ at: [phase, u], pose });
-const need = (move: string, describe: string, fallback: string, keys: readonly LxKey[], variants?: readonly Variant[]): LxMotion =>
+const key = (phase: string, u: number, pose: string): MotionKey => ({ at: [phase, u], pose });
+const need = (move: string, describe: string, fallback: string, keys: readonly MotionKey[], variants?: readonly Variant[]): LaxmanMotion =>
   ({ tag: `laxman.${move}`, describe, fallback, keys, ...(variants ? { variants } : {}) });
 
 /** The guard every guarding move shares. */
 const GUARD = { arc: deg(140), chip: 0.2, poise: 0.6 } as const;
 
 /** The keys' film-rig coordinates and LX_STANCE are defined in DESIGN_LAXMAN.md section 7. */
-export default defineLxKit({
+export default defineLaxmanKit({
   vitals: { health: 130, poise: 100, regenDelay: 1.0, regen: 50 },
   hurtboxes: [
     { bone: 'head', zone: 'head', from: [0, 0.02, 0], to: [0, 0.2, 0], radius: 0.11 },
@@ -120,7 +63,8 @@ export default defineLxKit({
   lastStand: 'lastStand',
   guarded: { block: 'guardHit', parry: 'deflect', broken: 'guardBreak' },
   down: 'downed',
-  fromLocomotion: { strike1: 'any', evade: 'any', slide: 'sprinting', jump: 'any', guard: 'any', block: 'any', lunge: 'any', rekha: 'any', finisher: 'any' },
+  fast: 'body',
+  fromLocomotion: { strike1: 'any', evade: 'any', slide: 'sprinting', jump: 'any', leap: 'any', guard: 'any', block: 'any', lunge: 'any', rekha: 'any', finisher: 'any' },
   moves: {
     // The light combo. Each strike steps him along the stick (or at his target with the stick centred) while it turns
     // him onto the target, so the stick picks step in, circle or retreat.
@@ -131,7 +75,7 @@ export default defineLxKit({
       tracking: { window: any, rate: 12 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.1, angle: deg(120), height: [0.4, 1.9] }, live: from('active', 0, ['active', 1]), damage: 18, poise: 24, reaction: 'flinch', push: 1.5 }],
       free: ['recover', 0.6],
-      cancels: { strike2: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5) },
+      cancels: { strike2: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5), leap: from('recover', 0.5) },
       motion: need('strike1', 'stepping forehand cut, right shoulder to left hip, the body travelling with the blade', 'strike1_f', [
         key('windup', 0, 'LX_STANCE; the sword hand rises to the right shoulder, rh (-3.0, 13.0, 1.0), blade back over the shoulder as R_SWORD at 0'),
         key('windup', 1, 'R_SWORD at 0.3; chest yawed 35 degrees to his right, cher (-35, 14, 0); weight on the back (right) foot'),
@@ -146,7 +90,7 @@ export default defineLxKit({
       tracking: { window: any, rate: 12 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.2, angle: deg(140), height: [0.4, 1.9] }, live: from('active', 0, ['active', 1]), damage: 20, poise: 26, reaction: 'flinch', push: 2 }],
       free: ['recover', 0.6],
-      cancels: { strike3: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5) },
+      cancels: { strike3: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5), leap: from('recover', 0.5) },
       motion: need('strike2', 'lunging backhand, left hip to right shoulder, a long front-foot lunge', 'strike2_f', [
         key('windup', 0, 'from strike1 recover: blade low at his left hip, rh (3.0, 7.5, 2.5), wrist turned over'),
         key('windup', 1, 'the push-off: back foot drives, pelvis drops 0.6 units, pelr (0, 18, 0); the left hand reaches forward open, lh (2.0, 10.5, 4.5)'),
@@ -319,7 +263,7 @@ export default defineLxKit({
       iframes: from('go', 0, ['dash', 1]),
       cooldown: 0.2,
       free: ['settle', 0.5],
-      cancels: { evadeStrike: from('dash', 0.4), lunge: from('dash', 0.5), strike1: from('settle', 0), guard: from('settle', 0), block: from('settle', 0), evade: from('settle', 0.5), jump: from('settle', 0) },
+      cancels: { evadeStrike: from('dash', 0.4), lunge: from('dash', 0.5), strike1: from('settle', 0), guard: from('settle', 0), block: from('settle', 0), evade: from('settle', 0.5), jump: from('settle', 0), leap: from('settle', 0) },
       motion: need('evade', 'a low bursting dash in any of four directions, body near the ground, sword trailing; never a roll', 'dash', [
         key('go', 1, 'cast.evade at 0: pelvis drops to 6.6, lead foot pushing; chest pitched 30 toward the travel'),
         key('dash', 0.5, 'cast.evade at 0.5: one long low stride 1.6 m, the sword hand low behind, rh (-3.0, 6.5, -2.5)'),
@@ -346,7 +290,7 @@ export default defineLxKit({
       phases: [{ name: 'drop', dur: 0.10 }, { name: 'slide', dur: 0.70 }, { name: 'rise', dur: 0.20 }],
       drive: { kind: 'slide', friction: 6, minEntry: 4.5 },
       free: ['rise', 0],
-      cancels: { slideSweep: from('slide', 0), evade: any, jump: any },
+      cancels: { slideSweep: from('slide', 0), evade: any, jump: any, leap: any },
       motion: need('slide', "sprint slide on the left hip, right leg tucked, sword held out low to the right ready to sweep", 'procedural', [
         key('drop', 1, "Ram's SLIDE mirrored for the sword: pel (0, 2.6, 0), the sword hand low to the right, rh (-4.0, 2.5, 1.0)"),
         key('slide', 0.5, 'held, chest pitched forward 20 more than Ram\'s slide (cher (0, 46, 0)): leaning into it, not back'),
@@ -376,6 +320,19 @@ export default defineLxKit({
         key('up', 1, 'JUMP_AIR, lf and rf 1 unit higher than Ram\'s, rh (-3.5, 11.0, 1.5)'),
         key('fall', 1, 'reaching down for the ground'),
         key('land', 1, "LAND, leaning forward 8 more than Ram's"),
+      ]),
+    },
+    // G1's leap, with Ram's numbers: Jump by a log, rock or low wall carries him over it.
+    leap: {
+      track: 'body', upper: 'claimed',
+      phases: [{ name: 'up', dur: 0.36 }, { name: 'fall', dur: 0.36 }, { name: 'land', dur: 0.12 }],
+      drive: { kind: 'jump', up: 8.9, carry: 5.6 },
+      free: ['land', 0],
+      cancels: { evade: from('land', 0), slide: from('land', 0), strike1: from('land', 0), leap: from('land', 0) },
+      motion: need('leap', 'running leap over a log, rock or low wall: one-foot take-off without breaking stride, knees tucked high, the sword held out low to the right, landing on the lead foot and running on', 'jump', [
+        key('up', 1, "JUMP_AIR with the knees tucked to the chest over the obstacle, rh (-3.5, 11.0, 1.5), the body leaning forward 20"),
+        key('fall', 1, 'the lead foot reaching down beyond the obstacle'),
+        key('land', 1, "LAND on the lead foot, already striding into the run"),
       ]),
     },
 
