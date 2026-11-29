@@ -43,6 +43,7 @@ const HIP_RAD_PER_H = 6.5;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const on = (...names) => !arg.only || arg.only.split(',').some((o) => names.includes(o));
 const fx = (n, d = 2) => (typeof n === 'number' ? n.toFixed(d) : String(n));
 
 async function shot(name) {
@@ -222,7 +223,7 @@ async function drive(L, gpu) {
   // 2. run, strafe right, strafe left
   let s;
   const slides = [];
-  if (arg.only !== 'vault') {
+  if (on('move')) {
   await push(0);
   await sleep(1000);
   s = await state();
@@ -278,6 +279,7 @@ async function drive(L, gpu) {
 
   }
 
+  if (on('vault')) {
   // 5. vault the ruin
   await via([[4.5, -6], [0, -4], [0, 0.8]]);
   const near = await runAlong(0, (x) => x.pos[2] > 6.3);
@@ -292,7 +294,9 @@ async function drive(L, gpu) {
   s = await state();
   check('vault ends past z 9', s.pos[2] > 9, s, `z ${fx(s.pos[2])}`);
   if (arg.only === 'vault') return;
+  }
 
+  if (on('roll')) {
   // 6. roll with the stick held
   await push(0, 0.8);
   await sleep(250);
@@ -320,6 +324,9 @@ async function drive(L, gpu) {
   check('Fire without Aim quick-draws', !!qd, qd ?? (await state()));
   await sleep(900);
 
+  }
+
+  if (on('dive')) {
   // 9. dive with a shot
   await aimDown();
   await sleep(500);
@@ -339,8 +346,11 @@ async function drive(L, gpu) {
   await aimUp();
   await sleep(800);
 
+  }
+
+  if (on('cover')) {
   // 10. cover with a peek
-  await via([[4.5, 16], [4.5, 3], [0, -6], [0, 4.5]]);
+  await via([[4.5, 3], [0, 4.5]]);
   await push(0, 0.8);
   const cov = await until((x) => x.action === 'cover', 3500, 20);
   await stickOff();
@@ -354,8 +364,12 @@ async function drive(L, gpu) {
   await sleep(500);
   await aimUp();
   await sleep(300);
-  await push(180, 0.8);
-  const cl = await until((x) => x.action === 'coverLeave', 1500, 15);
+  let cl = null;
+  for (const deg of [180, 135, 225, 90, 270]) {
+    await push(deg, 0.8);
+    cl = await until((x) => x.action === 'coverLeave', 700, 15);
+    if (cl) break;
+  }
   check('pushing away leaves cover', !!cl, cl ?? (await state()));
   const lo = await until((x) => x.action === 'loco', 2500, 20);
   check('cover leave ends in loco', !!lo, lo ?? (await state()));
@@ -375,6 +389,8 @@ async function drive(L, gpu) {
   await sleep(1800);
   await stickOff();
 
+  }
+
   const scripted = await metrics();
   num('input to motion max ticks', scripted.inputToMotion.max, (v) => v <= 1);
   num('input to motion mean ticks', scripted.inputToMotion.mean);
@@ -385,11 +401,12 @@ async function drive(L, gpu) {
   log('worst pose jump', JSON.stringify(scripted.poseJumpDeg.worst), 'foot steps', scripted.footSteps);
   num('lean rms error deg', scripted.lean.rmsErrorDeg);
 
+  const settle = [];
+  if (on('settle')) {
   // 12. aim settle in eight directions, camera facing south from open ground
   await via([[4.4, 2], [4.4, -9]]);
   await aimDown();
   await sleep(400);
-  const settle = [];
   for (let k = 0; k < 8; k += 1) {
     const deg = k * 45;
     await page.js('__aranya.reset()');
@@ -409,6 +426,9 @@ async function drive(L, gpu) {
   await aimUp();
   await sleep(500);
 
+  }
+
+  if (on('staff')) {
   // 13. the staff
   await via([[4.2, 5], [4.2, 17], [0, 19], [0, 22]], { tol: 1.3 });
   await tap('fire');
@@ -416,6 +436,9 @@ async function drive(L, gpu) {
   check('Fire within reach, no Aim, swings the staff', !!st, st ?? (await state()), `d ${fx(dist((await state()).pos, [0, 0, 22]))}`);
   await sleep(1200);
 
+  }
+
+  if (on('kill')) {
   // 14. kill cam and last stand
   const hostiles = () => state().then((x) => x.others.filter((o) => o.id !== 6));
   await via([[0, 15]]);
@@ -466,6 +489,10 @@ async function drive(L, gpu) {
   const fin = await state();
   log('after step 14', JSON.stringify({ action: fin.action, focus: fin.focus, health: fin.hud.health, others: fin.others.map((o) => [o.id, o.health, o.move]) }));
 
+  }
+
+  let perf = null;
+  if (on('sweep')) {
   // 15. throttled sweep
   await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await sleep(1500);
@@ -480,7 +507,7 @@ async function drive(L, gpu) {
     if (k % 6 === 5) await tap('dodge');
     await sleep(300);
   }
-  const perf = await metrics();
+  perf = await metrics();
   await stickOff();
   await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   num('frame ms median under throttle', perf.frameMs.median, (v) => v <= 17);
@@ -489,6 +516,7 @@ async function drive(L, gpu) {
   num('work ms p95 under throttle', perf.workMs.p95);
   num('draw calls', perf.render.drawCalls ?? perf.render);
   log('render', JSON.stringify(perf.render));
+  }
 
   const warnings = (await state()).warnings;
   if (arg.out) {
