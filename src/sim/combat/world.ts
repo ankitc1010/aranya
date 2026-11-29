@@ -14,6 +14,10 @@ import type { FocusState } from './time';
 import type { LensState } from './lens';
 import type { Role, SquadState } from './squad';
 import type { CameraView } from '../camera';
+import type { Character, SeamWarning } from '../character';
+import type { MechanicSpec, PropPose } from '../mechanic';
+import type { Heightfield, Placement } from '../stage';
+import type { Probe } from '../probe';
 
 export interface Clock {
   /** Real ticks since the stage began. */
@@ -82,6 +86,8 @@ export interface WorldFrame {
   readonly camera: CameraView;
   readonly focus: { readonly scale: number; readonly meter: number; readonly mode: FocusState['mode']['kind'] };
   readonly cues: readonly (Cue | CombatCue)[];
+  /** Mechanics' prop poses, by placement index. */
+  readonly props: ReadonlyMap<number, PropPose>;
   /** This tick's world events. */
   readonly events: readonly WorldEvent[];
   readonly hud: Hud;
@@ -117,6 +123,10 @@ export interface World {
   configure(settings: ControlSettings): void;
   readonly frames: { readonly prev: WorldFrame; readonly cur: WorldFrame };
   readonly cover: CoverMap;
+  /** The hero's animation and input measurements, tick by tick. */
+  readonly probe: Probe;
+  /** Load-time warnings: a missing optional clip, an unmet motion need. */
+  readonly warnings: readonly SeamWarning[];
 }
 
 export interface WorldSetup {
@@ -125,6 +135,10 @@ export interface WorldSetup {
   readonly arena: ArenaDef | null;
   readonly encounter: EncounterDef | null;
   readonly settings: ControlSettings;
+  /** The stage's terrain, its placed props and the mechanics that own some of them; `seed` seeds each mechanic. */
+  readonly scene: { readonly ground: Heightfield; readonly placements: readonly Placement[]; readonly mechanics: readonly MechanicSpec[]; readonly seed: number };
+  /** Every character the roster can name, by file, parsed at the boundary: the hero's and each category's model. */
+  readonly characters: ReadonlyMap<string, Character>;
 }
 
 export function createWorld(setup: WorldSetup): Promise<World> {

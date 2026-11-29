@@ -499,6 +499,15 @@ The skeleton changes four slice files without changing what runs:
 
 ### P1
 
+Contract changes, each additive, in one `Contract:` commit before anything relies on it (accepted by P1; the coordinator merges):
+
+- `WorldSetup` gains `scene` (the stage's ground, placed props, mechanics and seed) and `characters` (every character file the roster can name, parsed at the boundary). The skeleton's setup had no terrain to collide with and no rig to place hurtboxes on.
+- `World` gains `probe` and `warnings`, and `WorldFrame` gains `props`, so the slice's page hook, measurements and mechanic props keep working on the world.
+- `ResolveIn.actors` gains `kit` and `intent`, and `ResolveIn` gains `bone(actor, role, local, when)` and `last`. Resolve needs vitals limits and poise regen from the kit, the aim point or target a missile flies at, bone placements for blades and missile spawns, and the encounter's last demon for the kill cam. `ResolveOut` gains `dodges`, the hits iframes avoided, which feed the meter's perfect dodges.
+- `buildCover` gains an optional `ground` height function, so cover points sit on hilly ground.
+
+Interpreter rules the cancel table left open, stated in `stepAct`'s header: a cancel window is its own gate and cooldowns gate only starts from locomotion or an idle upper track; a body `holds` phase lasts until cut and an upper one while the brain holds; a body move that frees the upper track and names upper moves in `cancels` allows only those beside it. Kit edits: the roll's iframes start at its first instant, as "a dodge started this tick already protects" requires, and the last stand lists the bow moves it allows, since the table bars the staff there. `test/p1/cancels.test.ts` reads the cancel table from this page and runs every cell.
+
 ### F1
 
 ### M1
