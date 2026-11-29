@@ -15,7 +15,7 @@ import type {
   Actor, Beat, CameraKit, CastSpec, Chapter, Foe, GuideKit, Group, Hero, HeroId, Lesson, MoveOpts, Objective, Place, PlayCtx, Shot, TutorialKit,
 } from './api';
 import { createActor, finish, poseOf, startAct, startFly, startMove, stepActor, taskDone, yawTo, RUN, WALK, type ClipTable, type StoryActor } from './actors';
-import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, blendView, ease, type Director, type View } from './director';
+import { closeUp, createDirector, DEFAULT_FOV, orbit, overShoulder, panEye, track, twoShot, wide, ease, type Director, type View } from './director';
 import { storyKit, NAMES } from './kit';
 import { createScheduler, type Script, type Step } from './script';
 import type { StoryAudio, StoryUi } from './ui';
@@ -85,7 +85,6 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   let clock = 0;
   let inScene = false;
   let director: Director | null = null;
-  let outro: { from: View; t: number } | null = null;
   let lastView: View | null = null;
   let swapOn = both;
   const locked = new Set<Lesson>(spec.locked ?? []);
@@ -349,6 +348,22 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   };
   /** True once the beat has ordered a shot since the last line began: coverage then leaves the camera alone. */
   let directed = false;
+  /** A scene whose first tick ordered no shot opens on an establishing one. */
+  let establishPending = false;
+
+  /** High and back on the hero's side, taking in everyone near him, pushing in slowly as a film opens a scene. */
+  function establish(): void {
+    if (!director) return;
+    const lead = puppets.get(heroIds[0]!)!;
+    const near = [...actors.values()].filter((a) => a.visible && Math.hypot(a.pos[0] - lead.pos[0], a.pos[2] - lead.pos[2]) < 16 && !a.base.endsWith('pushpaka'));
+    const c: Vec3 = near.reduce<Vec3>((m, a) => [m[0] + a.pos[0] / near.length, m[1] + a.pos[1] / near.length, m[2] + a.pos[2] / near.length], [0, 0, 0]);
+    const spread = Math.max(2, ...near.map((a) => Math.hypot(a.pos[0] - c[0], a.pos[2] - c[2])));
+    const heading = lead.yaw + 0.5;
+    director.order((t) => {
+      const v = wide(c, (heading * 180) / Math.PI, spread * 1.6 + 6 - 1.2 * ease('inOut', t / 7), spread * 0.45 + 2.6);
+      return { ...v, fov: DEFAULT_FOV };
+    }, 0);
+  }
   const actorOf = (a: AnyActor) => handleOf.get(a)!;
   const camera: CameraKit<string> = {
     cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0),
@@ -409,8 +424,19 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
 
   // ---------------------------------------------------------------- scenes
 
+  /** A cut through black: dark at once, then the picture fades up, a frame later so the browser paints the black. */
+  function dip(up: number): void {
+    hand.ui.fade(1, 0);
+    setTimeout(() => {
+      if (!stopped) hand.ui.fade(0, up);
+    }, 60);
+  }
+
   function enterScene(): void {
     inScene = true;
+    establishPending = true;
+    dip(0.45);
+    hand.audio.duck(0.7);
     hand.ui.letterbox(true);
     hand.ui.skip.show(true);
     hand.ui.skip.taken();
@@ -420,7 +446,6 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     directed = false;
     coverIndex = 0;
     lastSpeaker = null;
-    outro = null;
     for (const [id, p] of puppets) {
       const f = heroFrame(id);
       if (f) {
@@ -437,6 +462,8 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   function exitScene(): void {
     if (!inScene) return;
     inScene = false;
+    dip(0.5);
+    hand.audio.duck(1);
     hand.ui.letterbox(false);
     hand.ui.skip.show(false);
     hand.ui.line(null);
@@ -444,7 +471,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     hand.ui.objective(objectiveText);
     placeWorld([...puppets].map(([id, p]) => ({ id, at: [p.pos[0], p.pos[2]], yaw: p.yaw })));
     for (const p of puppets.values()) p.visible = false;
-    outro = { from: director?.view ?? lensView(), t: 0 };
+    lastView = null;
     director = null;
   }
 
@@ -457,6 +484,10 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         if (r.winner === 'skip') {
           hand.log('skip', beats[beatIndex]!.name);
           for (const a of actors.values()) finish(a, ground);
+        } else {
+          // A scene that played to its end fades out on its last shot before play resumes.
+          hand.ui.fade(1, 0.3);
+          yield* kit.wait(0.32);
         }
         return r.winner === 'body' ? (r.value as T) : (undefined as T);
       } finally {
@@ -614,12 +645,33 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       if (inScene && actor && !directed && coverage) cover(actor);
       directed = false;
       talking = { actor, face: MOOD_FACE[mood] ?? 'neutral' };
+      // A frightened Sita shrinks back as she speaks, when she is standing free.
+      if (inScene && actor && mood === 'fear' && actor.clips.has('afraid') && (actor.task === null || actor.task.done) && actor.clip === 'idle') startAct(actor, 'afraid', { hold: false, loop: false, speed: 1, blend: 0.25 });
       try {
         yield* kit.say(who, text, o);
       } finally {
         talking = null;
       }
     });
+
+  /** Variations an idle actor plays now and then in a scene, so no one stands like a post. */
+  const FIDGETS: Readonly<Record<string, readonly string[]>> = { deer: ['graze', 'look_l', 'look_r'], sita: ['lookup'] };
+  const idleSince = new Map<StoryActor, number>();
+  function fidget(a: StoryActor): void {
+    const model = a.base.slice(a.base.lastIndexOf('/') + 1);
+    const options = FIDGETS[model];
+    const idle = (a.task === null || (a.task.done && !(a.task.kind === 'act' && a.task.hold))) && a.clip === 'idle';
+    if (!inScene || !options || !idle) {
+      idleSince.delete(a);
+      return;
+    }
+    const since = idleSince.get(a) ?? clock;
+    idleSince.set(a, since);
+    if (clock - since > 5 + (a.name.length % 3)) {
+      idleSince.delete(a);
+      startAct(a, options[Math.floor(Math.random() * options.length)]!, { hold: false, loop: false, speed: 1, blend: 0.35 });
+    }
+  }
 
   /** Faces and eyes each tick: the speaker wears his mood, listeners in a scene turn their heads to him, and all blink. */
   function act(): void {
@@ -631,6 +683,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       if (target !== undefined) a.look = target === null ? null : headOrPoint(target);
       else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
       else if (inScene) a.look = null;
+      fidget(a);
       const next = blinkAt.get(a) ?? clock + 1 + Math.random() * 3;
       blinkAt.set(a, next);
       const face = a === speaking ? talking!.face : 'neutral';
@@ -765,7 +818,6 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     drive = null;
     inScene = false;
     director = null;
-    outro = null;
     lastView = null;
     const stage = stageFor(index);
     game = await hand.buildGame(stage);
@@ -912,16 +964,12 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
       }
       if (director) lastView = director.step(DT);
-      else if (outro) {
-        outro.t += DT;
-        lastView = blendView(outro.from, lensView(), ease('inOut', outro.t / 0.7));
-        if (outro.t >= 0.7) {
-          outro = null;
-          lastView = null;
-        }
-      }
       try {
         sched.step();
+        if (establishPending) {
+          establishPending = false;
+          if (inScene && !directed) establish();
+        }
       } catch (e) {
         if (e instanceof BeatFailed) fall(e.message);
         else throw e;
