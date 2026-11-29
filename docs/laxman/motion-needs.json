@@ -6,7 +6,7 @@
     "tag": "laxman.strike1",
     "clip": "strike1",
     "describe": "stepping forehand cut, right shoulder to left hip, the body travelling with the blade",
-    "fallback": "slash",
+    "fallback": "strike1_f",
     "track": "body",
     "variants": [
      "f",
@@ -50,7 +50,7 @@
     "tag": "laxman.strike2",
     "clip": "strike2",
     "describe": "lunging backhand, left hip to right shoulder, a long front-foot lunge",
-    "fallback": "backslash",
+    "fallback": "strike2_f",
     "track": "body",
     "variants": [
      "f",
@@ -94,7 +94,7 @@
     "tag": "laxman.strike3",
     "clip": "strike3",
     "describe": "travelling spin cut: one full clockwise turn on the lead foot, the blade flat at the waist, clearing everyone round him",
-    "fallback": "spin",
+    "fallback": "strike3_f",
     "track": "body",
     "variants": [
      "f",
@@ -138,7 +138,7 @@
     "tag": "laxman.strike4",
     "clip": "strike4",
     "describe": "the combo ender: a two-handed rising diagonal cut from the right knee to above the left shoulder, rising onto the toes",
-    "fallback": "slash",
+    "fallback": "strike4_f",
     "track": "body",
     "variants": [
      "f",
@@ -215,7 +215,7 @@
     "tag": "laxman.heavy",
     "clip": "heavy",
     "describe": "two-handed overhead cleave straight down the centre line, one step in",
-    "fallback": "slash",
+    "fallback": "heavy",
     "track": "body",
     "variants": [],
     "phases": {
@@ -254,7 +254,7 @@
     "tag": "laxman.heavyFull",
     "clip": "heavy_full",
     "describe": "the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead",
-    "fallback": "slash",
+    "fallback": "heavy_full",
     "track": "body",
     "variants": [],
     "phases": {
@@ -416,7 +416,7 @@
     "tag": "laxman.deflect",
     "clip": "deflect",
     "describe": "the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter",
-    "fallback": "backslash",
+    "fallback": "deflect",
     "track": "body",
     "variants": [],
     "phases": {
@@ -442,7 +442,7 @@
     "tag": "laxman.riposte",
     "clip": "riposte",
     "describe": "the counter: a straight thrust to the chest on a short lunge, the instant the parry opens",
-    "fallback": "slash",
+    "fallback": "riposte",
     "track": "body",
     "variants": [],
     "phases": {
@@ -513,7 +513,7 @@
     "tag": "laxman.evadeStrike",
     "clip": "evade_strike",
     "describe": "out of the dash, a wide turning cut that carries the dash's momentum round the target's flank",
-    "fallback": "backslash",
+    "fallback": "evade_strike",
     "track": "body",
     "variants": [],
     "phases": {
@@ -723,7 +723,7 @@
     "tag": "laxman.finisher",
     "clip": "finisher",
     "describe": "the disarm: a step in and an upward cut across the demon's weapon arm that flings it wide, then a turn away",
-    "fallback": "backslash",
+    "fallback": "finisher",
     "track": "body",
     "variants": [],
     "phases": {
@@ -755,7 +755,7 @@
     "tag": "laxman.finisherCut",
     "clip": "finisher_cut",
     "describe": "the killing cut: spinning back, a flat reverse cut at the demon's neck, held past it, then the blade flicked clean",
-    "fallback": "spin",
+    "fallback": "finisher_cut",
     "track": "body",
     "variants": [],
     "phases": {
