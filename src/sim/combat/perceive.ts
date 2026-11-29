@@ -28,7 +28,6 @@ export interface PerceiveIn {
 }
 
 export function perceive(i: PerceiveIn): ReadonlyMap<ActorId, Percept> {
-  void i;
   throw new Error('not implemented: F1');
 }
 

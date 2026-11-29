@@ -50,10 +50,5 @@ export interface LensState {
 }
 
 export function stepLens(s: LensState, i: LensIn, sweep: Sweep, t: LensTuning, realDt: Seconds): LensState {
-  void s;
-  void i;
-  void sweep;
-  void t;
-  void realDt;
   throw new Error('not implemented: P1');
 }

@@ -222,8 +222,6 @@ export interface ActCtx<M extends string> {
  * drive, facing, live hits and the motion request. Running twice on the same inputs gives the same output.
  */
 export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOut<M> {
-  void s;
-  void ctx;
   throw new Error('not implemented: P1');
 }
 
@@ -233,16 +231,11 @@ export function initAct<M extends string>(): ActState<M> {
 
 /** The phase and its share at actor time `t`, or null once the last phase is over. */
 export function phaseAt(phases: readonly Phase[], t: Seconds): Mark | null {
-  void phases;
-  void t;
   throw new Error('not implemented: P1');
 }
 
 /** Whether `t` lies inside `w` on this move's timeline. */
 export function inWindow(phases: readonly Phase[], w: Window, t: Seconds): boolean {
-  void phases;
-  void w;
-  void t;
   throw new Error('not implemented: P1');
 }
 

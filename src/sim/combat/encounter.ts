@@ -64,11 +64,6 @@ export interface EncounterOut {
 }
 
 export function stepEncounter(def: EncounterDef, s: EncounterState, time: Seconds, hero: Vec2, dead: readonly ActorId[]): EncounterOut {
-  void def;
-  void s;
-  void time;
-  void hero;
-  void dead;
   throw new Error('not implemented: F1');
 }
 

@@ -41,12 +41,9 @@ export interface CoverMap {
 
 /** Who holds which cover, derived from the bodies: the one place occupancy is computed. */
 export function occupancy(bodies: ReadonlyMap<ActorId, Body>): ReadonlyMap<CoverId, ActorId> {
-  void bodies;
   throw new Error('not implemented: P1');
 }
 
 export function buildCover(specs: readonly CoverSpec[], solids: readonly { readonly at: Vec3; readonly radius: number; readonly height: number }[]): CoverMap {
-  void specs;
-  void solids;
   throw new Error('not implemented: P1');
 }

@@ -78,10 +78,6 @@ export type FocusEvent =
 
 /** One real tick of the meter and the mode, pure. The scales ease toward the mode's target over FOCUS.ease. */
 export function stepFocus(s: FocusState, events: readonly FocusEvent[], realDt: Seconds, t: FocusTuning = FOCUS): FocusState {
-  void s;
-  void events;
-  void realDt;
-  void t;
   throw new Error('not implemented: P1');
 }
 

@@ -58,8 +58,6 @@ export interface DirectIn {
 }
 
 export function direct(s: SquadState, i: DirectIn): SquadState {
-  void s;
-  void i;
   throw new Error('not implemented: F1');
 }
 
@@ -69,8 +67,5 @@ export function initSquad(): SquadState {
 
 /** Points that see past `point`'s obstacle to whoever stands in it, at least `minDist` from it: where a flanker goes. */
 export function flankPoints(map: CoverMap, point: CoverId, minDist: number): readonly CoverPoint[] {
-  void map;
-  void point;
-  void minDist;
   throw new Error('not implemented: F1');
 }

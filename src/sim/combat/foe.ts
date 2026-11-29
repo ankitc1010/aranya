@@ -92,13 +92,11 @@ export type CategoryError =
   | { readonly kind: 'unknownBone'; readonly category: string; readonly bone: string };
 
 export function checkCategory(def: CategoryDef<string>): readonly CategoryError[] {
-  void def;
   throw new Error('not implemented: F1');
 }
 
 /** A category's Kit: each attack becomes a body move with windup, active and recover phases; cancels into its reactions. */
 export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
-  void def;
   throw new Error('not implemented: F1');
 }
 
@@ -109,7 +107,5 @@ export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
  * stance and cover), with a small bonus for the option chosen last tick so it does not dither.
  */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
-  void def;
-  void ctx;
   throw new Error('not implemented: F1');
 }

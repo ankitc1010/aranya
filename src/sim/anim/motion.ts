@@ -114,7 +114,5 @@ export const OWNED_LAYERS = ['lean', 'aim', 'feet'] as const satisfies readonly 
  * first, in a new `anim/source-clips.ts`.
  */
 export const clipSource: MotionSourceFactory = (ch, needs) => {
-  void ch;
-  void needs;
   throw new Error('not implemented: M1');
 };

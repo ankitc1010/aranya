@@ -82,22 +82,16 @@ export interface ResolveOut {
 }
 
 export function resolve(i: ResolveIn): ResolveOut {
-  void i;
   throw new Error('not implemented: P1');
 }
 
 /** Damage after the zone and armour: one rule, so a headshot doubles on every demon alike. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
-  void hit;
-  void zone;
-  void armour;
   throw new Error('not implemented: P1');
 }
 
 /** The reaction after poise: a hit that breaks poise escalates one step (flinch, stagger, knockdown). */
 export function reactionOf(hit: HitSpec, poiseLeft: number): Reaction {
-  void hit;
-  void poiseLeft;
   throw new Error('not implemented: P1');
 }
 

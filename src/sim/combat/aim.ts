@@ -65,19 +65,11 @@ export const ASSIST: { readonly [K in ControlSettings['aimAssist']]: AssistTunin
  * It never moves the aim when the player and the hero are both still, so assist never plays the game.
  */
 export function assistAim(delta: Vec2, targets: readonly AimTarget[], t: AssistTuning | null, o: { readonly aimPressed: boolean; readonly heroStrafe: number }): Vec2 {
-  void delta;
-  void targets;
-  void t;
-  void o;
   throw new Error('not implemented: P1');
 }
 
 /** The hostiles the crosshair can pull toward: each placed torso and head hurtbox with a clear ray from the eye, as offsets from the crosshair. P1 computes it in the hero brain; perception is the demons' only. */
 export function aimTargets(view: AimView, hurtboxes: readonly PlacedHurtbox[], hero: Faction, space: CombatSpace): readonly AimTarget[] {
-  void view;
-  void hurtboxes;
-  void hero;
-  void space;
   throw new Error('not implemented: P1');
 }
 
@@ -87,10 +79,6 @@ export function aimTargets(view: AimView, hurtboxes: readonly PlacedHurtbox[], h
  * screen height, separately for hip and aimed look.
  */
 export function lookDelta(look: LookInput, s: ControlSettings, aiming: boolean, realDt: Seconds): Vec2 {
-  void look;
-  void s;
-  void aiming;
-  void realDt;
   throw new Error('not implemented: P1');
 }
 

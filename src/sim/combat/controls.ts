@@ -83,9 +83,6 @@ export const STICK_RING = {
 
 /** Pure: the thumb's place against the stick's origin to a reading, with the lock carried from the last one. */
 export function readFloatingStick(s: FloatingStick, thumb: Vec2 | null, radius: number): { readonly state: FloatingStick; readonly reading: StickReading } {
-  void s;
-  void thumb;
-  void radius;
   throw new Error('not implemented: P1');
 }
 

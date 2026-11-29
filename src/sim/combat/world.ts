@@ -32,7 +32,7 @@ import type { CameraView } from '../camera';
  *   8   resolve    resolve.ts         P1     vitals, hits,   ActOut.live, iframes, armour, poses, projectiles
  *                                            projectiles
  *   9   lens       lens.ts            P1     lens            hero body, aim, focus mode (real dt)
- *   10  frame      world.ts           D1     the frame       everything
+ *   10  frame      world.ts           P1     the frame       everything (D1 froze this order and the shapes)
  *
  * Hits from 8 reach their victims at 5 next tick, as Incoming reactions; vitals change at 8 on the hit's own tick.
  * Iframes are this tick's, from 5, so a dodge started this tick protects this tick.
@@ -157,7 +157,6 @@ export interface WorldSetup {
 
 /** Builds the world and runs the order above. The per-actor ActOut of step 5 lives only inside one tick. */
 export function createWorld(setup: WorldSetup): Promise<World> {
-  void setup;
   throw new Error('not implemented: P1');
 }
 

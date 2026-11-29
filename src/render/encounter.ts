@@ -13,8 +13,5 @@ export interface EncounterView {
 }
 
 export async function createEncounterView(scene: Scene, chars: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }>, arena: ArenaDef | null): Promise<EncounterView> {
-  void scene;
-  void chars;
-  void arena;
   throw new Error('not implemented: F1');
 }
