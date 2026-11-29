@@ -4,7 +4,7 @@ import type { Character } from '../sim/character';
 import type { CombatCue, WorldFrame } from '../sim/combat/world';
 import type { Cue, PropPose } from '../sim/mechanic';
 import { createPose, type Pose } from '../sim/pose';
-import { seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
+import { heightAt, seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
 import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
@@ -15,6 +15,7 @@ import { createTrueSight } from './panchavati';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
+import { STORY_CASTERS } from './chase-art';
 import { createScaleControl } from './resolution';
 import { createSky, updateSky } from './sky';
 import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToonView, type FilmLight } from './toon';
@@ -174,7 +175,7 @@ export async function createRenderer(
   ground.frustumCulled = false;
   scene.add(ground);
 
-  const props = buildProps(world, light, scene, new Set(['tree', 'rock', 'post']));
+  const props = buildProps(world, light, scene, new Set(['tree', 'rock', 'post', ...STORY_CASTERS]));
   const sky = createSky(light);
   scene.add(sky);
 
@@ -204,7 +205,7 @@ export async function createRenderer(
   // Every other actor, their projectiles and the arena's blocks, under the hero's film light: F1's view, on any stage
   // with an encounter, an arena or a mechanic's actors (a gym's targets).
   const others = stage.encounter !== undefined || stage.arena !== undefined || stage.mechanics.some((m) => (m.actors?.length ?? 0) > 0);
-  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light) : null;
+  const encounter = others ? await createEncounterView(scene, demons, stage.arena ?? null, light, (x, z) => heightAt(world.ground, x, z)) : null;
   for (const { view } of heroViews.values()) {
     scene.add(view.root);
     for (const t of view.textures) extraTextures.add(t);

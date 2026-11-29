@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded, type PropKind } from '../sim/stage';
+import { storyArt } from './chase-art';
 import { panchavatiArt, type ArtKit } from '../world/panchavati/art';
 
-type RGB = readonly [number, number, number];
+export type RGB = readonly [number, number, number];
 
 const lin = new THREE.Color();
 /** A colour given as an sRGB hex, as the vertex attribute wants it: linear. */
@@ -12,10 +13,10 @@ export function linear(hex: number): RGB {
   return [lin.r, lin.g, lin.b];
 }
 
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** Writes a colour attribute from a function of the vertex, then returns the geometry. */
-function paint(g: THREE.BufferGeometry, colour: (x: number, y: number, z: number) => RGB): THREE.BufferGeometry {
+export function paint(g: THREE.BufferGeometry, colour: (x: number, y: number, z: number) => RGB): THREE.BufferGeometry {
   const pos = g.getAttribute('position');
   const out = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i += 1) {
@@ -29,7 +30,7 @@ function paint(g: THREE.BufferGeometry, colour: (x: number, y: number, z: number
 }
 
 /** A welded, smooth-shaded lumpy sphere: `jag` is how far, as a fraction of the radius, each vertex strays. */
-function blob(r: number, detail: number, squash: RGB, jag: number, seed: number, at: RGB, colour: (x: number, y: number, z: number) => RGB): THREE.BufferGeometry {
+export function blob(r: number, detail: number, squash: RGB, jag: number, seed: number, at: RGB, colour: (x: number, y: number, z: number) => RGB): THREE.BufferGeometry {
   const raw = new THREE.IcosahedronGeometry(r, detail);
   raw.deleteAttribute('normal');
   raw.deleteAttribute('uv');
@@ -171,5 +172,6 @@ export function buildPropArt(): Record<PropKind, PropArt> {
     grass: { geometry: grassTuft(7), ink: false, far: 28, tints: [[1, 1, 1], [1.1, 1.0, 0.7], [0.9, 1.05, 0.9]] },
     post: { geometry: post(), ink: true, far: 90, tints: [[1, 1, 1]] },
     ...panchavatiArt(KIT),
+    ...storyArt(),
   } satisfies Record<PropKind, PropArt>;
 }

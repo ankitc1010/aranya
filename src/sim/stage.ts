@@ -3,6 +3,7 @@ import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
 import type { ArenaDef } from './combat/arena';
 import type { EncounterDef } from './combat/encounter';
+import { STORY_BODIES, type StoryPropKind } from '../world/chase/art';
 
 /**
  * A stage is one file in src/stages/ that default-exports `defineStage({...})`. The shell's glob finds it; its
@@ -51,7 +52,7 @@ export interface Scatter {
 }
 
 /** The prop kinds. render/renderer.ts gives each its art with `satisfies Record<PropKind, …>`, so a new kind fails the build until it has some. */
-export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post' | PanchavatiKind;
+export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post' | PanchavatiKind | StoryPropKind;
 
 /** Chapter 1's own kinds, art in src/world/panchavati/art.ts. */
 export type PanchavatiKind = 'hut' | 'ashoka' | 'bamboo' | 'brook' | 'reed' | 'river' | 'plantain' | 'moss' | 'stone';
@@ -63,6 +64,7 @@ export const PROP_BODIES = {
   post: { radius: 0.16, height: 1.8 },
   bush: null,
   grass: null,
+  ...STORY_BODIES,
   hut: { radius: 2.5, height: 3.4 },
   ashoka: { radius: 0.3, height: 5 },
   bamboo: { radius: 0.6, height: 7 },

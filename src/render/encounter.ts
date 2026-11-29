@@ -272,7 +272,14 @@ const MISSILES: Readonly<Record<string, { readonly length: number; readonly radi
 const MISSILE_CAP = 24;
 
 /** `light` is the stage's film light, the one the hero is shaded under, so demons and blocks share his look. */
-export async function createEncounterView(scene: Scene, chars: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }>, arena: ArenaDef | null, light: FilmLight): Promise<EncounterView> {
+export async function createEncounterView(
+  scene: Scene,
+  chars: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }>,
+  arena: ArenaDef | null,
+  light: FilmLight,
+  /** The ground's height: a block stands on it, `at[1]` above, as world.ts places its collider. */
+  ground: (x: number, z: number) => number = () => 0,
+): Promise<EncounterView> {
   const templates = new Map<string, { readonly view: HeroView; readonly character: Character; readonly reach: THREE.Sphere }>();
   for (const [file, c] of chars) {
     if (!BY_MODEL.has(file)) continue;
@@ -325,7 +332,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
     if (mine.length === 0) continue;
     const mesh = new THREE.InstancedMesh(blockGeometry(art), toonMaterial(light, { vertexColors: true }), mine.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    mine.forEach((b, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(...b.at), q.setFromAxisAngle(up, b.yaw), new THREE.Vector3(...b.size))));
+    mine.forEach((b, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(b.at[0], ground(b.at[0], b.at[2]) + b.at[1], b.at[2]), q.setFromAxisAngle(up, b.yaw), new THREE.Vector3(...b.size))));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;

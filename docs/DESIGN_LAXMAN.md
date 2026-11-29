@@ -682,7 +682,12 @@ Each has a default this design uses, so X2 is never blocked. The owner can chang
 
 ## What is unproven
 
-- None of this has run. The kit is data that compiles against the seam and passes its checks, but no move has been played, and every feel number (the parry window, the chain windows, the AI chances) is a starting value.
-- The guard rules are derived from the demons' data. No demon attack has been parried in a running world.
-- The motion keys are words and film-rig numbers. None has been posed on the rig, and nobody has looked at one.
-- The budget figures are estimates from file sizes.
+X2 built this page (DESIGN_COMBAT's X2 reconciliation records each step and each place it differs). What is still unproven:
+
+- **Nobody has played it on a phone.** Every feel number (the 0.18 s parry window, the chain windows, the hit-stop lengths, the AI's chances) has run only in Node and in headless Chrome at 844x390, driven by scripts.
+- **The parry over Wi-Fi.** The headless drive parries by reading a demon's `liveIn` from the page and pressing Aim; a thumb reading a telegraph is untested.
+- **The finisher's pair is not aligned.** The demon plays its own `grabbed` move where it stands, as the Risks say.
+- **The AI brothers on Panchavati's later waves.** The gates run the horde, the pack and duels; the warband and the horde wave with both brothers have only run in the drive's short Panchavati still.
+- **The leap's motion.** `laxman.leap` is a need in `motion-needs.json` and plays his `jump` clip; `bake/check_events.py` will name it until M1 bakes one.
+- **Ram's `downed`** plays his knockdown clip; it has no clip of its own.
+- **The budget.** The download, GPU memory and triangle figures are still the estimates above; nothing measured them on a phone.
