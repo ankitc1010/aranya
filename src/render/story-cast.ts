@@ -1,0 +1,412 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import lights from '../look/lights.json';
+import type { LightKey } from '../sim/stage';
+import { METRES_PER_FILM_UNIT, type FilmLook } from './film';
+import { filmMaterials, parseFilmLight, type FilmLight } from './toon';
+
+/**
+ * The story's actors and effects, drawn into the game's scene in the film's toon look. A story actor is a film model
+ * moved only by direction (src/story/actors.ts): it never fights, so it skips the combat seam's character parse and
+ * plays its baked glTF clips through three's mixer, with a head turn on top. The brothers in a cutscene are drawn
+ * here too, from their combat files, while the world's own views of them are hidden.
+ */
+
+type Vec3 = readonly [number, number, number];
+
+/** What the story says about one actor this frame. */
+export interface CastPose {
+  readonly name: string;
+  /** Files base: `assets/cast/sita` or `chars/rama` (+ .glb / .json). */
+  readonly base: string;
+  readonly visible: boolean;
+  /** The feet, metres. */
+  readonly pos: Vec3;
+  readonly yaw: number;
+  readonly scale: number;
+  readonly clip: string;
+  readonly time: number;
+  /** The clip being blended out, and its weight (1 at the blend's start). */
+  readonly from: { readonly clip: string; readonly time: number; readonly weight: number } | null;
+  /** World point the head turns toward, or null. */
+  readonly look: Vec3 | null;
+  readonly face: string;
+}
+
+export interface CastModelFiles {
+  readonly glb: ArrayBuffer;
+  readonly sidecar: unknown;
+}
+
+export interface FxBurst {
+  readonly kind: 'dust' | 'sparks' | 'gold' | 'smoke' | 'flash' | 'embers' | 'feathers' | 'rekha';
+  readonly at: Vec3;
+  readonly size: number;
+  readonly seconds: number;
+}
+
+export interface StoryCastView {
+  /** Poses every actor named; an actor no longer named is hidden. */
+  draw(poses: readonly CastPose[], now: number): void;
+  fx(b: FxBurst, now: number): void;
+  /** Head bone's world position of a drawn actor, or null. */
+  head(name: string): Vec3 | null;
+  dispose(): void;
+}
+
+interface Sidecar {
+  readonly heightM?: number;
+  readonly floorM?: number;
+  readonly metresPerFilmUnit?: number;
+  readonly skeleton?: { readonly roles?: Record<string, string> };
+  readonly material?: Record<string, unknown>;
+  readonly face?: {
+    readonly grid: readonly [number, number];
+    readonly cells: Record<string, number>;
+    readonly shadowTint: readonly [number, number, number];
+    readonly flatAbove: number;
+    readonly alphaRamp?: readonly [number, number] | null;
+    readonly jawMorph?: string | null;
+    readonly mouth?: Record<string, number> | null;
+  } | null;
+}
+
+function lookOf(car: Sidecar): FilmLook {
+  const f = car.face ?? null;
+  const m = car.material ?? {};
+  return {
+    face: f
+      ? { grid: f.grid, cells: f.cells, shadowTint: f.shadowTint, flatAbove: f.flatAbove, alphaRamp: f.alphaRamp ?? null, jaw: f.jawMorph ? { morph: f.jawMorph, mouth: f.mouth ?? {} } : null }
+      : { grid: [1, 1], cells: { neutral: 0 }, shadowTint: [1, 1, 1], flatAbove: 2, alphaRamp: null, jaw: null },
+    emissiveScale: typeof m.emissiveScale === 'number' ? m.emissiveScale : 1,
+    cutout: m.cutout !== undefined,
+    burn: m.burn !== undefined,
+    gild: m.gild !== undefined,
+    string: null,
+    metresPerFilmUnit: car.metresPerFilmUnit ?? METRES_PER_FILM_UNIT,
+  };
+}
+
+interface Built {
+  readonly root: THREE.Group;
+  readonly mixer: THREE.AnimationMixer;
+  readonly actions: Map<string, THREE.AnimationAction>;
+  readonly head: THREE.Bone | null;
+  readonly neck: THREE.Bone | null;
+  readonly floor: number;
+  readonly textures: THREE.Texture[];
+  readonly faceRect: { value: THREE.Vector4 } | null;
+  readonly look: FilmLook;
+  /** The head's yaw now, eased toward the look target. */
+  turn: number;
+}
+
+async function build(files: CastModelFiles, light: FilmLight): Promise<Built> {
+  const car = files.sidecar as Sidecar;
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(files.glb.slice(0), '');
+  const skinned: THREE.SkinnedMesh[] = [];
+  gltf.scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh);
+  });
+  const look = lookOf(car);
+  const textures: THREE.Texture[] = [];
+  let faceRect: { value: THREE.Vector4 } | null = null;
+  gltf.scene.updateMatrixWorld(true);
+  for (const body of skinned) {
+    const src = body.material as THREE.MeshStandardMaterial;
+    const index = (src.userData as { textures?: Record<string, number> }).textures ?? {};
+    const texture = async (name: string, colour: boolean): Promise<THREE.Texture | null> => {
+      const i = index[name];
+      if (i === undefined) return null;
+      const t = (await gltf.parser.getDependency('texture', i)) as THREE.Texture;
+      t.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      return t;
+    };
+    const [base, shade, face, gild] = await Promise.all([texture('base', true), texture('shade', true), texture('face', true), texture('gild', false)]);
+    if (!base || !shade) continue;
+    const bones = body.skeleton.bones;
+    const rest = new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(bones[0]!.matrixWorld).multiply(body.skeleton.boneInverses[0]!).multiply(body.bindMatrix);
+    const mats = filmMaterials(light, look, { base, shade, face: look.face.jaw || car.face ? face : null, gild: look.gild ? gild : null }, new THREE.Vector3().setFromMatrixScale(rest).x);
+    src.dispose();
+    body.material = mats.body;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.frustumCulled = false;
+    if (mats.depth) body.customDepthMaterial = mats.depth;
+    const ink = new THREE.SkinnedMesh(body.geometry, mats.ink);
+    ink.bind(body.skeleton, body.bindMatrix);
+    ink.position.copy(body.position);
+    ink.quaternion.copy(body.quaternion);
+    ink.scale.copy(body.scale);
+    ink.frustumCulled = false;
+    body.parent!.add(ink);
+    textures.push(...[base, shade, face, gild].filter((t): t is THREE.Texture => t !== null));
+    faceRect ??= mats.faceRect;
+  }
+  const root = new THREE.Group();
+  root.add(gltf.scene);
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  const actions = new Map<string, THREE.AnimationAction>();
+  for (const clip of gltf.animations) {
+    const a = mixer.clipAction(clip);
+    a.play();
+    a.paused = true;
+    a.enabled = false;
+    actions.set(clip.name, a);
+  }
+  const roles = car.skeleton?.roles ?? {};
+  const bone = (role: string): THREE.Bone | null => {
+    const name = roles[role];
+    if (!name) return null;
+    const found = gltf.scene.getObjectByName(name);
+    return found && (found as THREE.Bone).isBone ? (found as THREE.Bone) : null;
+  };
+  return { root, mixer, actions, head: bone('head'), neck: bone('neck'), floor: car.floorM ?? 0, textures, faceRect, look, turn: 0 };
+}
+
+const _q = new THREE.Quaternion();
+const _p = new THREE.Quaternion();
+const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const LOOK_LIMIT = 1.1;
+
+function atlasRect(look: FilmLook, expression: string): [number, number, number, number] {
+  const [cols, rows] = look.face.grid;
+  const cell = look.face.cells[expression] ?? look.face.cells.neutral ?? 0;
+  return [(cell % cols) / cols, Math.floor(cell / cols) / rows, 1 / cols, 1 / rows];
+}
+
+/** A soft round sprite texture, made once. */
+function dotTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+interface Particle {
+  readonly sprite: THREE.Sprite;
+  readonly vel: THREE.Vector3;
+  readonly born: number;
+  readonly life: number;
+  readonly grow: number;
+  readonly gravity: number;
+  readonly size: number;
+}
+
+const FX_LOOK = {
+  dust: { color: 0xb59a74, n: 10, speed: 1.4, life: 1.4, size: 0.9, grow: 1.6, gravity: -0.2, additive: false, rise: 0.4 },
+  smoke: { color: 0x6d6a66, n: 10, speed: 0.6, life: 2.6, size: 1.2, grow: 2.2, gravity: -0.6, additive: false, rise: 1 },
+  sparks: { color: 0xffd27a, n: 16, speed: 4.5, life: 0.5, size: 0.18, grow: 0.2, gravity: 6, additive: true, rise: 1.5 },
+  gold: { color: 0xffcf57, n: 24, speed: 1.2, life: 1.8, size: 0.22, grow: 0.4, gravity: -0.8, additive: true, rise: 1.2 },
+  embers: { color: 0xff7a2a, n: 18, speed: 1, life: 2.2, size: 0.16, grow: 0.1, gravity: -1.2, additive: true, rise: 1 },
+  feathers: { color: 0xece4d6, n: 14, speed: 1.6, life: 3, size: 0.2, grow: 0, gravity: 0.6, additive: false, rise: 1.4 },
+  flash: { color: 0xfff1c9, n: 1, speed: 0, life: 0.45, size: 3.5, grow: 1.5, gravity: 0, additive: true, rise: 0 },
+} as const;
+
+export async function createStoryCastView(scene: THREE.Scene, lightKey: LightKey, models: ReadonlyMap<string, CastModelFiles>, names: readonly { readonly name: string; readonly base: string }[]): Promise<StoryCastView> {
+  const light = parseFilmLight(lights, lightKey);
+  const built = new Map<string, Built>();
+  // One build per actor, not per model: two of a kind (two shades in a cutscene) pose apart.
+  await Promise.all(names.map(async ({ name, base }) => {
+    const files = models.get(base);
+    if (!files) return;
+    try {
+      const b = await build(files, light);
+      b.root.visible = false;
+      b.root.matrixAutoUpdate = true;
+      scene.add(b.root);
+      built.set(name, b);
+    } catch (e) {
+      console.warn(`story cast ${name} (${base}) did not load`, e);
+    }
+  }));
+
+  const dot = dotTexture();
+  const particles: Particle[] = [];
+  const rings: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; born: number; draw: number; life: number }[] = [];
+  const mats = new Map<string, THREE.SpriteMaterial>();
+  const spriteMat = (kind: keyof typeof FX_LOOK): THREE.SpriteMaterial => {
+    let m = mats.get(kind);
+    if (!m) {
+      const l = FX_LOOK[kind];
+      m = new THREE.SpriteMaterial({ map: dot, color: l.color, transparent: true, depthWrite: false, blending: l.additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: true });
+      mats.set(kind, m);
+    }
+    return m;
+  };
+
+  const ringMaterial = () =>
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uDraw: { value: 0 }, uAlpha: { value: 1 }, uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; varying vec3 vP; void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uDraw; uniform float uAlpha; uniform float uTime; varying vec2 vUv; varying vec3 vP;
+        void main(){
+          float a = atan(vP.y, vP.x) / 6.2831853 + 0.5;
+          if (a > uDraw) discard;
+          float band = 1.0 - abs(vUv.y * 2.0 - 1.0);
+          float flick = 0.85 + 0.15 * sin(uTime * 9.0 + a * 40.0);
+          vec3 col = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.85, 0.45), band);
+          gl_FragColor = vec4(col * band * band * 1.6 * flick * uAlpha, 1.0);
+        }`,
+    });
+
+  return {
+    draw(poses, now) {
+      const named = new Set<string>();
+      for (const p of poses) {
+        const b = built.get(p.name);
+        if (!b) continue;
+        named.add(p.name);
+        b.root.visible = p.visible;
+        if (!p.visible) continue;
+        b.root.position.set(p.pos[0], p.pos[1] - b.floor * p.scale, p.pos[2]);
+        b.root.rotation.set(0, p.yaw, 0);
+        b.root.scale.setScalar(p.scale);
+        for (const a of b.actions.values()) a.enabled = false;
+        const cur = b.actions.get(p.clip) ?? b.actions.values().next().value ?? null;
+        const from = p.from ? b.actions.get(p.from.clip) ?? null : null;
+        if (cur) {
+          cur.enabled = true;
+          cur.setEffectiveWeight(from && from !== cur ? 1 - p.from!.weight : 1);
+          cur.time = cur.loop === THREE.LoopRepeat ? p.time % cur.getClip().duration : Math.min(p.time, cur.getClip().duration);
+        }
+        if (from && from !== cur) {
+          from.enabled = true;
+          from.setEffectiveWeight(p.from!.weight);
+          from.time = Math.min(p.from!.time, from.getClip().duration);
+        }
+        b.mixer.update(0);
+        b.root.updateMatrixWorld(true);
+        const want = p.look ? headTurn(b, p.look) : 0;
+        b.turn += (want - b.turn) * 0.12;
+        if (Math.abs(b.turn) > 1e-3 && b.head) {
+          const share = b.neck ? 0.55 : 1;
+          for (const [bone, part] of [[b.head, share], [b.neck, 1 - share]] as const) {
+            if (!bone || !bone.parent || part <= 0) continue;
+            bone.getWorldQuaternion(_q);
+            _p.setFromAxisAngle(UP, b.turn * part);
+            _q.premultiply(_p);
+            bone.parent.getWorldQuaternion(_p).invert();
+            bone.quaternion.copy(_p.multiply(_q));
+            bone.updateMatrixWorld(true);
+          }
+        }
+        if (b.faceRect) b.faceRect.value.set(...atlasRect(b.look, p.face));
+      }
+      for (const [name, b] of built) if (!named.has(name)) b.root.visible = false;
+
+      for (let i = particles.length - 1; i >= 0; i -= 1) {
+        const q = particles[i]!;
+        const k = (now - q.born) / q.life;
+        if (k >= 1) {
+          scene.remove(q.sprite);
+          particles.splice(i, 1);
+          continue;
+        }
+        const dt = 1 / 60;
+        q.vel.y -= q.gravity * dt;
+        q.sprite.position.addScaledVector(q.vel, dt);
+        q.sprite.scale.setScalar(q.size * (1 + q.grow * k));
+        q.sprite.material.opacity = 1;
+        (q.sprite as THREE.Sprite & { userData: { fade: number } }).userData.fade = 1 - k;
+        q.sprite.updateMatrixWorld(true);
+      }
+      for (let i = rings.length - 1; i >= 0; i -= 1) {
+        const r = rings[i]!;
+        const age = now - r.born;
+        if (age > r.life) {
+          scene.remove(r.mesh);
+          r.mat.dispose();
+          r.mesh.geometry.dispose();
+          rings.splice(i, 1);
+          continue;
+        }
+        r.mat.uniforms.uDraw!.value = Math.min(1, age / r.draw);
+        r.mat.uniforms.uAlpha!.value = Math.min(1, (r.life - age) / 1.5);
+        r.mat.uniforms.uTime!.value = now;
+      }
+    },
+
+    fx(burst, now) {
+      if (burst.kind === 'rekha') {
+        const radius = burst.size;
+        const geo = new THREE.RingGeometry(radius - 0.12, radius + 0.12, 128, 1);
+        const mat = ringMaterial();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(burst.at[0], burst.at[1] + 0.04, burst.at[2]);
+        mesh.renderOrder = 900;
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        mesh.updateMatrixWorld(true);
+        rings.push({ mesh, mat, born: now, draw: Math.max(0.5, Math.min(burst.seconds, 3)), life: Math.max(burst.seconds, 4) });
+        return;
+      }
+      const l = FX_LOOK[burst.kind];
+      for (let i = 0; i < l.n; i += 1) {
+        const s = new THREE.Sprite(spriteMat(burst.kind));
+        const a = Math.random() * Math.PI * 2;
+        const sp = l.speed * (0.5 + Math.random() * 0.7) * burst.size;
+        s.position.set(burst.at[0] + Math.cos(a) * 0.2 * burst.size, burst.at[1] + 0.2 + Math.random() * 0.3, burst.at[2] + Math.sin(a) * 0.2 * burst.size);
+        s.scale.setScalar(l.size * burst.size);
+        s.renderOrder = 950;
+        scene.add(s);
+        particles.push({ sprite: s, vel: new THREE.Vector3(Math.cos(a) * sp, l.rise * (0.5 + Math.random()), Math.sin(a) * sp), born: now, life: l.life * (0.7 + Math.random() * 0.5), grow: l.grow, gravity: l.gravity, size: l.size * burst.size });
+      }
+    },
+
+    head(name) {
+      const b = built.get(name);
+      if (!b || !b.root.visible) return null;
+      const bone = b.head ?? b.root;
+      bone.getWorldPosition(_v);
+      return [_v.x, _v.y, _v.z];
+    },
+
+    dispose() {
+      for (const b of built.values()) {
+        scene.remove(b.root);
+        b.root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) {
+            m.geometry.dispose();
+            (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose());
+          }
+        });
+        for (const t of b.textures) t.dispose();
+      }
+      for (const q of particles) scene.remove(q.sprite);
+      for (const r of rings) scene.remove(r.mesh);
+      dot.dispose();
+    },
+  };
+}
+
+/** The head's yaw, relative to the body, that faces the target: clamped so a turn never twists past the shoulder. */
+function headTurn(b: Built, target: Vec3): number {
+  const bone = b.head ?? b.root;
+  bone.getWorldPosition(_v);
+  _w.set(target[0] - _v.x, 0, target[2] - _v.z);
+  if (_w.lengthSq() < 1e-4) return 0;
+  const want = Math.atan2(_w.x, _w.z);
+  const body = b.root.rotation.y;
+  let d = want - body;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.max(-LOOK_LIMIT, Math.min(LOOK_LIMIT, d));
+}

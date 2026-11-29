@@ -215,8 +215,18 @@ function fail(e: unknown): void {
   console.error(err);
 }
 
+/** The story (S2's src/story/boot.ts): the title to the vow. `?stage=` and `?probe` boot one combat stage as before. */
+async function bootStoryMode(): Promise<void> {
+  const hooks = { layout: (_: Layout) => undefined as void, settings: (_: Settings) => undefined as void };
+  const page = mountControls((l) => hooks.layout(l), (s) => hooks.settings(s));
+  const { bootStory } = await import('../story/boot');
+  await bootStory({ view, page, hooks });
+}
+
 if (params.has('controls')) {
   bootControls();
-} else {
+} else if (params.has('stage') || params.has('probe')) {
   bootGame().catch(fail);
+} else {
+  bootStoryMode().catch(fail);
 }
