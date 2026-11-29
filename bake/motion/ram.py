@@ -37,7 +37,10 @@ LAST_STAND = Pose(pel=(0, 1.5, 0), pelr=(0, -58, 0), cher=(0, 30, 0), hedr=(0, 1
                   lft=(14, -40), rft=(-14, -30), rh=(-2.2, 1.0, -2.4), rhand='open', rpalm=(0, -1, 0), rel=(-1, 0, -.4), lh=(2.6, 7.2, 3.6), lhand='grip')
 BALL = Pose(pel=(0, 3.0, -.6), pelr=(0, 30, 0), cher=(0, 46, 0), hedr=(0, 40, 0), lf=(.7, 2.6, 1.2), rf=(-.7, 2.6, 1.2), lkn=(.15, .9, .6), rkn=(-.15, .9, .6),
             lft=(0, 30), rft=(0, 30), lh=(1.1, 5.2, 3.0), rh=(-1.1, 5.0, 3.0), lel=(1, 0, -.3), rel=(-1, 0, -.3), lhand='grip', rhand='fist')
-POSES = dict(ball=BALL, ball_p90=RT.turned(BALL, RT.eul(0, 90, 0), np.array([0, 3.0, 0.])), ball_p180=RT.turned(BALL, RT.eul(0, 180, 0), np.array([0, 3.0, 0.])),
+LEAP_AIR = Pose(pel=(0, 12.0, .3), pelr=(0, 12, 0), cher=(0, 6, 0), hedr=(0, -14, 0), lf=(.8, 9.6, 3.8), rf=(-.7, 7.4, -4.4), lkn=(.2, .5, 1), rkn=(-.2, -.4, 1),
+                lft=(6, 20), rft=(-6, 75), lh=(1.9, 12.2, 3.4), lel=(1, -.5, -.4), lhand='grip', lfing=(-.6, .35, .7), lpalm=(-.3, -.3, -.9),
+                rh=(-1.0, 12.6, 2.2), rel=(-1, -.5, -.3), rhand='relax')
+POSES = dict(leap_air=LEAP_AIR, ball=BALL, ball_p90=RT.turned(BALL, RT.eul(0, 90, 0), np.array([0, 3.0, 0.])), ball_p180=RT.turned(BALL, RT.eul(0, 180, 0), np.array([0, 3.0, 0.])),
              ball_r90=RT.turned(BALL, RT.eul(0, 0, 90), np.array([0, 3.0, 0.])), slide=SLIDE, roll_dive=ROLL_DIVE, roll_tuck=ROLL_TUCK, vault_plant=VAULT_PLANT, vault_over=VAULT_OVER, jump_air=JUMP_AIR, land=LAND,
              dive_air_l=DIVE_AIR_L, last_stand=LAST_STAND, crouch=CROUCH)
 
@@ -140,6 +143,7 @@ def oneshots(body):
       note='sprint context, a .12 s drop into the authored SLIDE held .9 s, then MotionBricks rises him into the run')
     S('vault', (run_at, .2, lambda s: RUN_V), [(VAULT_OVER, (0., 1.7), .6), (run_at(.4), (0., 1.8), .6)], dict(plant=.2, over=.5, land=('step', 0)),
       lift=True, plant=False, trim=.1, note='run, MotionBricks over the authored one-hand VAULT_OVER and back into the run; the hips rise is lifted out (rootRiseCurve)')
+    out.append(leap(body))
     S('jump', (run_at, .15, lambda s: RUN_V), [(JUMP_AIR, (0., 1.7), .6), (LAND, (0., 1.4), .6)], dict(up=.1, fall=('step', 0), land=('step', 1)),
       lift=True, plant=False, trim=.1, note='running jump: MotionBricks up to the authored tuck (JUMP_AIR) and down to the LAND crouch; the rise is lifted out')
     S('cover_enter', (run_at, .1, lambda s: RUN_V), [(CROUCH, (0., 1.1), .6)], {'in': 0.}, trim=.1, note='from a run into the low-cover crouch, MotionBricks')
@@ -154,3 +158,16 @@ def oneshots(body):
           dict(go=0., air=.12, land='lead'), plant=False, travel=deg,
           note=f'shoot-dodge {d}: an authored push into the body laid out flat in the air (DIVE_AIR_B turned {d}) for .48 s, MotionBricks lands him on his back')
     return out
+
+
+def leap(body):
+    """ram.leap: from the run, MotionBricks up over the authored stride leap (LEAP_AIR: lead knee high, trailing leg back, the bow held ready
+    in front) and down onto the lead foot into the run.  The hips' rise is lifted out (rootRiseCurve), as the capsule carries the arc.  The
+    move's phases are up from the take-off, fall from the top and land from the touchdown: the clip's first frame, the frame it reaches
+    LEAP_AIR, and the first frame after that where the lifted rise is back under 3 cm."""
+    lead, steps, k = (run_at, .15, lambda s: RUN_V), [(LEAP_AIR, (0., 2.0), .6), (run_at(.02), (0., 2.2), .6)], dict(lift=True, plant=False, trim=.1)
+    note = 'running leap over a low obstacle: MotionBricks from the run over the authored stride leap (LEAP_AIR) and onto the lead foot running on; the rise is lifted out (rootRiseCurve)'
+    m = MV.oneshot('leap', body, lead, steps, events=dict(up='lead', fall=('step', 0)), note=note, **k)
+    rise = np.array(m.link['rootRiseCurve']); top = int(round(m.events['fall'] * m.period * 60))
+    down = top + int(np.argmax(rise[top:] < .03)); land = (round(.15 * 30) + down / 2) / 30     # oneshot counts a number of seconds from the untrimmed start, at 30 Hz
+    return MV.oneshot('leap', body, lead, steps, events=dict(up='lead', fall=('step', 0), land=land), note=note, **k)
