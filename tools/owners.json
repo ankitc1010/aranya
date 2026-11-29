@@ -29,7 +29,7 @@
   {"glob": "src/sim/stage.ts", "owner": "F1"},
   {"glob": "src/stages/0[2-9]-*.ts", "owner": "F1"},
   {"glob": "src/stages/[1-4][0-9]-*.ts", "owner": "F1"},
-  {"glob": "public/chars/rk_*", "owner": "F1"},
+  {"glob": "public/chars/rk_*", "owner": "M1"},
   {"glob": "test/stage.test.ts", "owner": "F1"},
   {"glob": ".audit/p1.tsv", "owner": "P1"},
   {"glob": "test/p1/**", "owner": "P1"},
