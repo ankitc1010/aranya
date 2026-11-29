@@ -14,7 +14,7 @@ from typing import Callable
 import numpy as np
 from film import PR, V
 from lau.rig import palm_point, nz
-from skeleton import Bone
+from skeleton import Bone, FLIP_X
 
 HALF = 5.2                   # the archive's bow: half length 5.2 units (the film's default is 4.6)
 STRING_PART = 13             # the bow program's material id for the string
@@ -34,9 +34,22 @@ def tip(pull):
 def rot_x(a): c, s = math.cos(a), math.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
 
 
+def hand_rot(U, side):
+    """the hand bone's rotation (figure space), as skeleton.Rig takes it: the film's hand frame, the left one flipped back"""
+    R = np.asarray(U['B' + side]).T; return R @ FLIP_X if side == 'L' else R
+
+
+def chest_frame(U):
+    """the film's chest frame as a 4x4 (figure space): the chest joint and the chest's axes"""
+    F = np.eye(4); F[:3, :3] = np.asarray(U['Bc']).T; F[:3, 3] = U['J'][1]; return F
+
+
 def bow_frames(U, gear):
-    """bow grip frame (4x4, figure space), pull, nock (figure space), aim"""
+    """bow grip frame (4x4, figure space), pull, nock (figure space), aim.  bow='hand' holds the straight bow upright whatever the hand
+    does; bow='rigid' turns it with the hand, gear['grip'] being its rotation in the left hand bone's frame (a staff swing)"""
     g = palm_point(U, 'L', .0, .62, .30)
+    if gear.get('bow') == 'rigid':
+        M = np.eye(4); M[:3, :3] = hand_rot(U, 'L') @ gear['grip']; M[:3, 3] = g; return M, 1.0, None, None
     if gear.get('bow') == 'drawn':
         nk = palm_point(U, 'R', .22, .95, .34); aim = nz(g - nk); pull = float(np.linalg.norm(g - nk))
         rel = gear.get('release', 0.)
@@ -64,14 +77,32 @@ def chest(U, p): return U['J'][1] + np.asarray(U['Bc']).T @ V(*p)        # Solve
 def quiver(U): return place(chest(U, (.5, .5, -1.2)), V(-.35, 1, -.12), V(0, 0, -1))
 
 
+def _held():
+    """the arrow's aim and up in the string hand's frame at the film's full draw (lau.poses.archer(1))"""
+    from film import PZ
+    from lau.rig import solve
+    U = solve(PZ.archer(1.)); _, _, _, aim = bow_frames(U, dict(bow='drawn')); M = np.asarray(U['BR'])
+    return M @ aim, M @ nz(UP - aim * (UP @ aim))
+
+
+HELD = _held()
+HELD_L = 5.                  # the shortest arrow the film draws on a string (bow_and_arrow: max(5, pull + 1.5))
+
+
+def held_arrow(U):
+    """an arrow pinched at its nock in the string hand, sitting in the hand as it will on the string at full draw"""
+    M = np.asarray(U['BR']).T; a, u = HELD; A = place(palm_point(U, 'R', .22, .95, .34), M @ u, M @ a); A[:3, 2] *= HELD_L / ARROW_L; return A
+
+
 def hero_gear(U, gear):
     """figure-space transforms of the gear bones, given the body's transforms G"""
     out = {}
-    out['quiver'] = quiver(U)
+    out['quiver'] = quiver(U) if 'quiver' not in gear else chest_frame(U) @ gear['quiver']     # gear['quiver']: its 4x4 in chest_frame, to ride on the chest
     B, pull, nk, aim = bow_frames(U, gear); drawn = bend(pull) >= .6; bind = gear.get('bind')
     out['bow'] = at(B, V(0, 0, 0), 1. if bind or not drawn else 0.); out['bow_drawn'] = at(B, V(0, 0, 0), 1. if bind or drawn else 0.)
     t = tip(pull); out['bow_tip_upper'] = at(B, t); out['bow_tip_lower'] = at(B, t * [1, -1, 1]); out['bow_nock'] = at(B, V(0, 0, -pull)); N = out['bow_nock']
-    if gear.get('arrow') and nk is not None:
+    if gear.get('arrow') == 'hand': out['arrow'] = held_arrow(U)
+    elif gear.get('arrow') and nk is not None:
         L = max(5., pull + 1.5); A = place(nk, UP - aim * (UP @ aim), aim); A[:3, 2] *= L / ARROW_L; out['arrow'] = A
     else: out['arrow'] = place(N[:3, 3], B[:3, 1], B[:3, 2], 1. if gear.get('bind') else 0.)     # hidden; bound at unit scale
     return out
@@ -109,9 +140,14 @@ def string(K):
 
 
 def draw_gear(st, S, gear):
-    """the archive's hero draw: quiver, then the bow held or drawn (with the arrow), with the film's props"""
-    st.fig(PR.QUIVER, M=PR.place(S.chest((.5, .5, -1.2)), S.d((-.35, 1, -.12)), S.d((0, 0, -1)), 1.))
-    if gear.get('bow') == 'drawn': PR.bow_and_arrow(st, S, half=HALF, arrow=gear.get('arrow', False), release=gear.get('release', 0.))
+    """the archive's hero draw: quiver, then the bow held or drawn (with the arrow), with the film's props; the states the archive did
+    not have (a quiver on the chest, a bow turning with the hand, an arrow in the hand) are drawn where hero_gear puts their bones"""
+    if 'quiver' in gear: st.fig(PR.QUIVER, M=S.Mf @ hero_gear(S.u, gear)['quiver'])
+    else: st.fig(PR.QUIVER, M=PR.place(S.chest((.5, .5, -1.2)), S.d((-.35, 1, -.12)), S.d((0, 0, -1)), 1.))
+    if gear.get('arrow') == 'hand':
+        A = held_arrow(S.u); A[:3, 2] *= ARROW_L / HELD_L; st.fig(PR.arrow_of(HELD_L), M=S.Mf @ A)
+    if gear.get('bow') == 'drawn': PR.bow_and_arrow(st, S, half=HALF, arrow=gear.get('arrow') is True, release=gear.get('release', 0.))
+    elif gear.get('bow') == 'rigid': st.fig(PR.BOW.variant(u=dict(pr=np.array([1.0, HALF] + [0] * 14, 'f4'))), M=S.Mf @ bow_frames(S.u, gear)[0])
     else:
         g = S.palm('L', .0, .62, .30); b = PR.BOW.variant(u=dict(pr=np.array([1.0, HALF] + [0] * 14, 'f4')))
         st.fig(b, M=PR.place(g, S.d((0, 1, .12)), S.d((.25, 0, 1)), S.Sc))

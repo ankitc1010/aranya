@@ -3,7 +3,7 @@ reads.  Every key pose is the film's own or authored on the film's rig here; no 
 import math
 import cast as CA
 from film import Pose
-import retarget as RT, moves as MV
+import retarget as RT, moves as MV, ram_upper as UP
 
 FILM = [m.name for m in CA.hero_motions() + CA.archer_motions()]     # the clips the skin weights are fitted on, as before this set
 IDLE = CA.idle(0)
@@ -32,4 +32,4 @@ def locomotion(body):
 
 def motions():
     body = RT.Body()
-    return locomotion(body)
+    return locomotion(body) + UP.motions()
