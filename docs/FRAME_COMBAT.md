@@ -25,11 +25,7 @@ These are my readings. The owner can overrule any of them.
 
    Note 1 asks for linear, directed levels, so there is no shrinking zone and no open map.
 2. **Slow motion is in, on its own button.** Note 1 makes Divya Drishti core. Note 3 asks for controls that work "without needing a slow-mo mechanic". So every move works without it, and it is a power on top.
-3. **The 60/40 landscape layout stays,** as the owner asked on 2026-11-28.
-   - **Left column.** The D-pad becomes the virtual stick of note 3, floating within the column.
-   - **Right column.** It holds Aim, Fire, Dodge, Jump and Vault, two Specials and Divya Drishti, in the right thumb's arc.
-   - **Camera drag.** It works on the free space of the right column and the right half of the game view.
-   - **Crouch.** It and any button that does not fit go where the controls design puts them, and the design says why.
+3. **Superseded on 2026-11-29 by the owner:** "you can make the gamplay screen full with the controls overlaying on the screen, like it is there in pubg". The game view now fills the whole screen, and the controls float over it as in PUBG Mobile. See `docs/BRIEF_L1.md`. The earlier reading was that the 60/40 landscape layout stayed, as the owner asked on 2026-11-28.
 
 ## The second milestone: the combat slice, with Ram
 
