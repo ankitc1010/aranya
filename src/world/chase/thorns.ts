@@ -1,5 +1,6 @@
 import type { Vec2 } from '../../sim/math';
 import { defineMechanic, type MechanicCtx } from '../../sim/mechanic';
+import { shove } from './fire';
 import { along, floorHalf } from './lane';
 
 /** A thicket across the lane at `z`: two staggered rows of clumps, each `hp` blows to cut. */
@@ -59,7 +60,9 @@ export const thorns = defineMechanic((walls: readonly ThornWall[]) => {
             if (hp[i]! > 0 && d < REACH + 0.2 && ROLLS.has(h.action)) blow(i, 0.5);
             if (hp[i]! > 0 && d < REACH && !h.invulnerable && ctx.time - hurt > 0.45) {
               hurt = ctx.time;
-              ctx.strike({ at: [c.at[0], h.pos[1] + 0.9, c.at[1]], radius: 0.6, power: 0.9 });
+              // Back the way he came: out of the thicket on the side he entered it.
+              const mid = walls[c.wall]!.z + 0.67;
+              shove(ctx, [h.pos[0], h.pos[2] < mid ? h.pos[2] + 1 : h.pos[2] - 1], 0.9);
             }
             const shaken = ctx.time - hitAt[i]!;
             if (cutAt[i]! >= 0) {

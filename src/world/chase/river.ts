@@ -1,5 +1,6 @@
 import type { Vec2 } from '../../sim/math';
 import { defineMechanic, type MechanicCtx } from '../../sim/mechanic';
+import { shove } from './fire';
 import { along, RIVER } from './lane';
 
 /** The ford's stepping stones, north bank to south: low enough to step onto, too far apart to walk. */
@@ -37,7 +38,7 @@ export const river = defineMechanic((_: void) => ({
         pushed = ctx.time;
         const toBank = z < (RIVER.north + RIVER.south) / 2 ? -1 : 1;
         const dir: Vec2 = [0.55, 0.85 * toBank];
-        ctx.strike({ at: [h.pos[0] - dir[0] * 0.5, h.pos[1] + 0.9, z - dir[1] * 0.5], radius: 0.6, power: 0.8 });
+        shove(ctx, [h.pos[0] - dir[0], z - dir[1]], 0.8);
         ctx.cue({ kind: 'vibrate', ms: 20 });
       },
     };

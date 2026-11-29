@@ -8,6 +8,19 @@ export const clears = (h: HeroView): boolean => h.invulnerable || CLEARS.has(h.a
 
 const flat = (a: readonly number[], b: Vec2) => Math.hypot(a[0]! - b[0], a[2]! - b[1]);
 
+/**
+ * Throws him away from `from`: a strike sphere set just behind him on that line, so it always reaches his capsule
+ * and the world's knock-back points away from the hazard. Exactly on it, he is thrown back the way he faces from.
+ */
+export function shove(ctx: MechanicCtx, from: Vec2, power: number): void {
+  const h = ctx.hero;
+  let dx = h.pos[0] - from[0], dz = h.pos[2] - from[1];
+  const l = Math.hypot(dx, dz);
+  if (l < 1e-3) [dx, dz] = [-Math.sin(h.facing), -Math.cos(h.facing)];
+  else [dx, dz] = [dx / l, dz / l];
+  ctx.strike({ at: [h.pos[0] - dx * 0.35, h.pos[1] + 0.9, h.pos[2] - dz * 0.35], radius: 0.5, power });
+}
+
 /** A burning tree at the lane's edge that crashes across it when a brother comes within `trigger` metres of `base`. */
 export interface Felling {
   readonly base: Vec2;
@@ -62,7 +75,7 @@ export const fellings = defineMechanic((trees: readonly Felling[]) => ({
           const landing = since[i]! < FALL + 0.2;
           if (off < (landing ? 1.3 : 0.85) && (landing || !clears(h)) && ctx.time - burnt > 0.5) {
             burnt = ctx.time;
-            ctx.strike({ at: [along, h.pos[1] + 0.9, t.base[1]], radius: 0.9, power: landing ? 2.2 : 1.1 });
+            shove(ctx, [along, t.base[1]], landing ? 2.2 : 1.1);
           }
         });
         first = false;
@@ -121,7 +134,7 @@ export const shipFire = defineMechanic((o: { readonly spots: readonly Vec2[]; re
           if (was < DROP) {
             ctx.cue({ kind: 'flash', at: [s[0], ground + 0.8, s[1]] });
             ctx.cue({ kind: 'shake', amp: 0.12, ms: 200 });
-            if (flat(h.pos, s) < 2.2) ctx.strike({ at: [s[0], ground + 0.6, s[1]], radius: 1.9, power: 1.6 });
+            if (flat(h.pos, s) < 2.2) shove(ctx, s, 1.6);
           }
           const burning = t - DROP;
           if (burning < BURN) {
@@ -129,7 +142,7 @@ export const shipFire = defineMechanic((o: { readonly spots: readonly Vec2[]; re
             ctx.pose(i, { tilt: [flicker, Math.sin(t * 13 + i * 2) * 0.05], lift: BLAZE_DEPTH + flicker });
             if (flat(h.pos, s) < 1.05 && !clears(h) && ctx.time - burnt > 0.6) {
               burnt = ctx.time;
-              ctx.strike({ at: [s[0], h.pos[1] + 0.9, s[1]], radius: 0.6, power: 0.9 });
+              shove(ctx, s, 0.9);
             }
             return;
           }

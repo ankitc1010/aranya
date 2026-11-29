@@ -109,7 +109,9 @@ export default play({
           s.camera.closeUp(ram, { side: 20, distance: 1.4, seconds: 0.01 });
           s.music('pursuit', { fade: 0.3 });
           s.camera.shake(0.08, 0.4);
-          void ram.act('bow_draw');
+          s.fork(function* () {
+            yield* ram.act('bow_draw');
+          });
           yield* s.say('rama.resolve', 'Ravana. Run, Laxman!');
           s.camera.track(s.hero, { offset: [0.9, 2, -4.2], seconds: 0.8 });
           yield* s.wait(0.6);
@@ -245,12 +247,11 @@ export default play({
           ram.lookAt(ship);
           laxman.lookAt(ship);
           s.sound('wind');
-          const away = ship.fly(['overRidge', [CHASE_MARKS.beyond[0] - 3, 26, 150], 'beyond'], 7, { bank: true });
           s.fork(function* () {
             yield* s.wait(2.2);
             s.camera.overShoulder(ram, ship, { side: 1, seconds: 3 });
           });
-          yield* away;
+          yield* ship.fly(['overRidge', [CHASE_MARKS.beyond[0] - 3, 26, 150], 'beyond'], 7, { bank: true });
           ship.show(false);
           s.music(null, { fade: 2 });
           // The sky where the ship was, empty, before anyone speaks.
@@ -270,7 +271,7 @@ export default play({
           ram.face('beyond');
           yield* s.say('rama.grief', 'I was gentle, and I wished the world well. The gods have taken it for weakness.');
           s.camera.dolly({ eye: [CHASE_MARKS.ridgeL[0] + 0.8, 0.9, CHASE_MARKS.ridgeL[1] + 1.4], at: [CHASE_MARKS.ridgeL[0], 1.9, CHASE_MARKS.ridgeL[1]], fov: 38 }, 3);
-          void ram.act('bow_aim', { hold: true });
+          yield* ram.act('bow_aim', { hold: true });
           s.camera.shake(0.05, 0.6);
           yield* s.say('rama.resolve', 'If they do not give her back, I will leave them no world to rule.');
           // Laxman steps in to him.

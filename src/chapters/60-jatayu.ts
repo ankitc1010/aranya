@@ -31,7 +31,7 @@ export default play({
       *run(s) {
         PYRE.state = 'none';
         WEATHER.rain = 0;
-        void s.cast.jatayu.act('lying', { loop: true });
+        yield* s.cast.jatayu.act('lying', { loop: true });
         const { ram, laxman } = brothers(s);
         yield* s.scene(function* () {
           s.sound('crickets');
@@ -59,7 +59,7 @@ export default play({
         WEATHER.rain = 0;
         const { ram, laxman } = brothers(s);
         const { jatayu } = s.cast;
-        void jatayu.act('lying', { loop: true });
+        yield* jatayu.act('lying', { loop: true });
         yield* s.scene(function* () {
           // Something huge in the ash ahead, its wing spread on the ground. Ram comes on with the bow up.
           s.camera.cut({ eye: [JX + 5, 1.2, JZ + 5], at: [JATAYU_MARKS.wing[0], 1.2, JATAYU_MARKS.wing[1]], fov: 38 });
@@ -68,7 +68,7 @@ export default play({
           yield* s.all([ram.walkTo('near', { face: 'jatayu' }), laxman.walkTo('nearL', { face: 'jatayu' })]);
           s.camera.overShoulder(ram, HEAD, { side: 1, seconds: 1.2 });
           yield* ram.act('bow_draw');
-          void ram.act('bow_aim', { hold: true });
+          yield* ram.act('bow_aim', { hold: true });
           yield* s.say('rama.resolve', 'A rakshasa in a vulture’s shape, with blood on him. If he has fed on her, he dies here.');
           // His head comes up off the ground.
           s.camera.dolly({ eye: [JX - 2.4, 0.7, JZ - 3.2], at: HEAD, fov: 34 }, 2.2);
