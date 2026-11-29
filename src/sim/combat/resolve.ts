@@ -2,7 +2,7 @@ import type { Seconds, Vec2, Vec3 } from '../math';
 import { wrapAngle } from '../math';
 import { HOSTILE, ZONE_DAMAGE, type ActorId, type Body, type BoneRole, type Faction, type HurtZone, type Intent, type Vitals, type VitalState } from './actor';
 import { FOCUS } from './time';
-import type { ActOut, HitShape, HitSpec, Kit, MoveRef, Reaction } from './moves';
+import type { ActOut, GuardClass, HitShape, HitSpec, Kit, MoveRef, Reaction, Telegraph } from './moves';
 import type { CombatSpace } from './space';
 
 /**
@@ -99,6 +99,8 @@ export interface Hit {
   readonly lethal: boolean;
   /** It met the victim's guard: blocked with the chip, or blocked and broke the guard. */
   readonly guarded?: 'block' | 'broken';
+  /** It lands inside the victim's iframes: an `execute` hit, or a parry's stagger. */
+  readonly sure?: true;
 }
 
 /** One hurtbox in the world this tick. */
@@ -159,6 +161,7 @@ export function resolve(i: ResolveIn): ResolveOut {
   }
   const hits: Hit[] = [];
   const dodges: { by: MoveRef; to: ActorId }[] = [];
+  const parries: { by: MoveRef; to: ActorId }[] = [];
   /** Victims each hit of each instance struck this tick, by `instance:part`, beside the ones its Running already lists. */
   const struck = new Map<string, Set<ActorId>>();
   const isStruck = (a: Actor, ref: MoveRef, part: number, victim: ActorId) => {
@@ -166,27 +169,56 @@ export function resolve(i: ResolveIn): ResolveOut {
     return (r?.struck.some((x) => x.part === part && x.to === victim) ?? false) || (struck.get(`${ref.instance}:${part}`)?.has(victim) ?? false);
   };
 
-  /** Lands a hit, or logs a dodge inside the victim's iframes. Returns whether it landed. */
-  const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3): boolean => {
+  const strikes = (by: MoveRef, part: number, victim: ActorId) => {
+    const key = `${by.instance}:${part}`;
+    let set = struck.get(key);
+    if (!set) struck.set(key, (set = new Set()));
+    set.add(victim);
+  };
+
+  /**
+   * Lands a hit, or logs a dodge inside the victim's iframes, or meets his guard. `from` is the way back to the hit's
+   * source on the ground, for the guard's arc. A hit on a last stand reaches only a parry.
+   */
+  const land = (by: MoveRef, part: number, from: Actor, spec: HitSpec, victim: Actor, zone: HurtZone, at: Vec3, dir: Vec3, back: Vec2 | null): Landing => {
     const v = vitals.get(victim.id)!;
-    if (v.state.kind !== 'up' || victim.shielded) return false;
-    if (victim.act.invulnerable) {
-      dodges.push({ by, to: victim.id });
-      return false;
+    if (victim.shielded || (v.state.kind !== 'up' && v.state.kind !== 'lastStand')) return 'missed';
+    if (victim.act.invulnerable && !spec.execute) {
+      if (v.state.kind === 'up') dodges.push({ by, to: victim.id });
+      return 'missed';
     }
-    const { damage, poise } = damageOf(spec, zone, victim.act.armour);
+    const g = victim.act.guard;
+    const cls = guardClassOf(from.kit.moves[by.move]?.telegraph ?? null, spec);
+    const facing = victim.body.facing;
+    const inArc = g !== null && back !== null && Math.abs(wrapAngle(Math.atan2(back[0], back[1]) - facing)) <= g.arc / 2;
+    if (inArc && g.parry && cls === 'parry') {
+      const guardRef = guardRefOf(victim);
+      const away = Math.hypot(from.body.pos[0] - victim.body.pos[0], from.body.pos[2] - victim.body.pos[2]);
+      const toward: Vec3 = away > 1e-6 ? [(from.body.pos[0] - victim.body.pos[0]) / away, 0, (from.body.pos[2] - victim.body.pos[2]) / away] : [Math.sin(facing), 0, Math.cos(facing)];
+      const fv = vitals.get(from.id)!;
+      const left = fv.poise - PARRY.poise;
+      vitals.set(from.id, { ...fv, poise: left <= 0 ? from.kit.vitals.poise : left, lastHit: i.time });
+      hits.push({ by: guardRef, part: 0, to: from.id, zone: 'torso', at: [from.body.pos[0], from.body.pos[1] + CHEST, from.body.pos[2]], dir: toward, damage: 0, poise: PARRY.poise, reaction: 'stagger', push: PARRY.push, lethal: false, sure: true });
+      parries.push({ by: guardRef, to: from.id });
+      strikes(by, part, victim.id);
+      return 'guarded';
+    }
+    if (v.state.kind !== 'up') return 'missed';
+    const blocked = inArc && cls !== 'none';
+    // A blocked blow meets the sword before the chest, whatever it would have struck.
+    const raw = damageOf(spec, blocked ? 'torso' : zone, victim.act.armour);
+    const damage = blocked ? raw.damage * g!.chip : raw.damage;
+    const poise = blocked ? raw.poise * g!.poise : raw.poise;
     const health = Math.max(0, v.health - damage);
     const left = v.poise - poise;
     const reaction = reactionOf(spec, left);
     const lethal = health <= 0;
     const state: VitalState = !lethal ? v.state : victim.kit.lastStand !== undefined ? { kind: 'lastStand', by: from.id, until: i.time + LAST_STAND } : { kind: 'dead', at: i.time };
     vitals.set(victim.id, { health, poise: left <= 0 ? victim.kit.vitals.poise : left, lastHit: i.time, state });
-    hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: spec.push, lethal });
-    const key = `${by.instance}:${part}`;
-    let set = struck.get(key);
-    if (!set) struck.set(key, (set = new Set()));
-    set.add(victim.id);
-    return true;
+    const guarded = blocked ? { guarded: left <= 0 ? 'broken' as const : 'block' as const } : {};
+    hits.push({ by, part, to: victim.id, zone, at, dir, damage, poise, reaction, push: blocked ? spec.push * PARRY.blockPush : spec.push, lethal, ...guarded, ...(spec.execute ? { sure: true as const } : {}) });
+    strikes(by, part, victim.id);
+    return blocked ? 'guarded' : 'landed';
   };
 
   const hostiles = (a: Actor) => i.actors.filter((b) => (HOSTILE[a.faction] as readonly Faction[]).includes(b.faction));
@@ -204,6 +236,7 @@ export function resolve(i: ResolveIn): ResolveOut {
       }
       if (shape.kind === 'ward') throw new Error('not implemented: X2 ward');
       for (const victim of hostiles(a)) {
+        if (live.hit.execute && victim.id !== a.intent.target) continue;
         if (isStruck(a, ref, live.part, victim.id)) continue;
         const touch = shape.kind === 'blade' ? bladeTouch(a, shape, boxes.get(victim.id) ?? [], i) : rootTouch(a.body, shape, boxes.get(victim.id) ?? []);
         if (touch === null) continue;
@@ -212,7 +245,7 @@ export function resolve(i: ResolveIn): ResolveOut {
         const dx = victim.body.pos[0] - a.body.pos[0], dz = victim.body.pos[2] - a.body.pos[2];
         const l = Math.hypot(dx, dz);
         const dir: Vec3 = l > 1e-6 ? [dx / l, 0, dz / l] : [Math.sin(a.body.facing), 0, Math.cos(a.body.facing)];
-        land(ref, live.part, a, live.hit, victim, touch.zone, touch.at, dir);
+        land(ref, live.part, a, live.hit, victim, touch.zone, touch.at, dir, [-dir[0], -dir[2]]);
       }
     }
   }
@@ -249,8 +282,16 @@ export function resolve(i: ResolveIn): ResolveOut {
     const speed = Math.hypot(vel[0], vel[1], vel[2]) || 1;
     const dir: Vec3 = [vel[0] / speed, vel[1] / speed, vel[2] / speed];
     const stop = (at: Vec3, into: Impact['into']): Impact => ({ projectile: p.id, owner: p.owner, ref: p.ref, at, dir, into });
+    // A missile meets a guard from the way it came, unless it falls in from above.
+    const across = Math.hypot(vel[0], vel[2]);
+    const back: Vec2 | null = across < FROM_ABOVE * speed ? null : [-vel[0] / across, -vel[2] / across];
     for (const m of meets) {
-      if (owner !== undefined && land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir)) {
+      const landing = owner === undefined ? 'missed' : land(p.ref, p.part, owner, p.hit, m.victim, m.zone, m.at, dir, back);
+      if (landing === 'guarded') {
+        stopped = stop(m.at, null);
+        break;
+      }
+      if (landing === 'landed') {
         struckBy.push(m.victim.id);
         if (pierce-- <= 0) {
           stopped = stop(m.at, { actor: m.victim.id, bone: m.bone });
@@ -273,7 +314,7 @@ export function resolve(i: ResolveIn): ResolveOut {
     const v = vitals.get(a.id)!;
     if (v.state.kind !== 'lastStand') continue;
     const by = v.state.by;
-    const saved = hits.some((h) => h.by.actor === a.id && (h.zone === 'head' || (h.to === by && h.lethal)));
+    const saved = hits.some((h) => h.by.actor === a.id && (h.zone === 'head' || (h.to === by && h.lethal))) || parries.some((p) => p.by.actor === a.id);
     if (saved) vitals.set(a.id, { ...v, health: a.kit.vitals.health * RECOVER, state: { kind: 'up' } });
     else if (i.time >= v.state.until) vitals.set(a.id, { ...v, state: { kind: 'dead', at: i.time } });
   }
@@ -288,10 +329,35 @@ export function resolve(i: ResolveIn): ResolveOut {
 
   const old = new Set(i.projectiles.map((p) => p.id));
   if (i.wards.length > 0) throw new Error('not implemented: X2 wards');
-  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded, wards: i.wards, parries: [] };
+  return { vitals, projectiles: survivors, hits, dodges, finishing: finishing(survivors.filter((p) => old.has(p.id)), i, byId, boxes, vitals), impacts, evaded, wards: i.wards, parries };
 }
 
 type Actor = ResolveIn['actors'][number];
+type Landing = 'landed' | 'guarded' | 'missed';
+
+/** A parry staggers the attacker with this poise and push; a block pushes the defender at this share of the hit's push. */
+const PARRY = { poise: 60, push: 2.5, blockPush: 0.4 } as const;
+/** A missile whose speed across the ground is under this share of its speed falls in from above: no guard meets it. */
+const FROM_ABOVE = 0.2;
+/** A hit whose top is at most this high is an ankle sweep: blocked, not parried. */
+const LOW_TOP = 0.8;
+
+/**
+ * What a guard can do against a hit, in this order: a red flash cannot be blocked or parried; a missile, a ring, or a
+ * hit whose top is at most LOW_TOP high can be blocked but not parried; every other melee hit can be either.
+ */
+export function guardClassOf(telegraph: Telegraph | null, hit: HitSpec): GuardClass {
+  if (telegraph?.cue === 'redFlash' || hit.shape.kind === 'ward') return 'none';
+  const s = hit.shape;
+  if (s.kind === 'missile' || s.kind === 'ring' || ((s.kind === 'arc' || s.kind === 'line') && s.height[1] <= LOW_TOP)) return 'block';
+  return 'parry';
+}
+
+/** The running move whose guard is up: the upper track's guard or block, else a body move's (the jolt). */
+function guardRefOf(a: Actor): MoveRef {
+  const r = [a.act.state.upper, a.act.state.body].find((x) => x !== null && a.kit.moves[x.move]?.guard !== undefined)!;
+  return { actor: a.id, move: r.move, instance: r.instance };
+}
 
 /** Height above the feet a melee hit is judged from for walls, and a missile without a bone aims from. */
 const CHEST = 1.35;

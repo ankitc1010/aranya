@@ -3,7 +3,7 @@ import { hasVerb, type InputFrame } from '../input';
 import { copyPose, createPose, forward, rotateVec, type Pose } from '../pose';
 import type { Cue, HeroView, MechanicSpec, PropPose, Strike } from '../mechanic';
 import { NO_ORDERS, type ActorId, type ActorSpec, type Body, type BrainCtx, type Faction, type HurtboxDef, type HurtZone, type Intent, type Orders, type Percept, type Vitals, type VitalState } from './actor';
-import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Incoming, type MoveRef } from './moves';
+import { checkKit, initAct, stepAct, windowSpan, type ActEvent, type ActOut, type ActState, type Guarded, type Incoming, type MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
 import type { ArenaDef } from './arena';
 import type { TelegraphCue } from './foe';
@@ -47,6 +47,8 @@ export interface WorldState {
   readonly orders: ReadonlyMap<ActorId, Orders>;
   readonly intents: ReadonlyMap<ActorId, Intent<string>>;
   readonly incoming: ReadonlyMap<ActorId, readonly Incoming[]>;
+  /** Guarded hits resolve logged last tick, by defender: the act step starts the block's jolt, the deflect or the break. */
+  readonly guarded: ReadonlyMap<ActorId, readonly Guarded[]>;
   readonly projectiles: readonly Projectile[];
   readonly wards: readonly Ward[];
   readonly squad: SquadState;
@@ -295,6 +297,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       vitals: new Map([...s.vitals, [hero.id, fullVitals(hero.kit)]]),
       acts: new Map([...s.acts, [hero.id, { ...initAct<string>(), nextInstance: s.acts.get(hero.id)!.nextInstance }]]),
       incoming: new Map([...s.incoming].filter(([id]) => id !== hero.id)),
+      guarded: new Map([...s.guarded].filter(([id]) => id !== hero.id)),
       lens: initLens(body, a.ch.height),
     };
   };
@@ -371,6 +374,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
     orders: new Map(everyone.map(([spec]) => [spec.id, NO_ORDERS])),
     intents: new Map(),
     incoming: new Map(),
+    guarded: new Map(),
     projectiles: [],
     wards: [],
     squad: initSquad(),
@@ -473,7 +477,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         const intent = intents.get(id)!;
         const targetBody = intent.target === null ? null : prior.bodies.get(intent.target) ?? null;
         const out = stepAct(prior.acts.get(id)!, {
-          kit: spec.kit, intent, incoming: incomingOf(id), vitals: prior.vitals.get(id)!, body: prior.bodies.get(id)!,
+          kit: spec.kit, intent, incoming: incomingOf(id), guarded: prior.guarded.get(id) ?? [], vitals: prior.vitals.get(id)!, body: prior.bodies.get(id)!,
           dt: { body: dtOf(id, 'body'), upper: dtOf(id, 'upper') }, time, tick, target: targetBody === null ? null : { pos: targetBody.pos, vel: targetBody.vel },
           landed: landed.filter((h) => h.by.actor === id),
         });
@@ -531,10 +535,16 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       });
       landed = [...r.hits];
       const incoming = new Map<ActorId, Incoming[]>();
+      const guarded = new Map<ActorId, Guarded[]>();
+      const add = <V>(m: Map<ActorId, V[]>, id: ActorId, v: V) => m.set(id, [...(m.get(id) ?? []), v]);
+      for (const p of r.parries) {
+        const b = bodies.get(p.by.actor)!, a = bodies.get(p.to)!;
+        const l = Math.hypot(b.pos[0] - a.pos[0], b.pos[2] - a.pos[2]) || 1;
+        add(guarded, p.by.actor, { kind: 'parry', dir: [(b.pos[0] - a.pos[0]) / l, 0, (b.pos[2] - a.pos[2]) / l], push: 0 });
+      }
       for (const h of r.hits) {
-        const list = incoming.get(h.to) ?? [];
-        list.push({ reaction: h.reaction, dir: h.dir, push: h.push });
-        incoming.set(h.to, list);
+        if (h.guarded !== undefined) add(guarded, h.to, { kind: h.guarded, dir: h.dir, push: h.push });
+        else add(incoming, h.to, { reaction: h.reaction, dir: h.dir, push: h.push, ...(h.sure ? { sure: true as const } : {}) });
         events.push({ kind: 'hit', hit: h });
         const v = r.vitals.get(h.to)!;
         if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: h.to === lastDemon });
@@ -613,7 +623,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       time = units * DT;
       lastActs = acts;
       state = {
-        ...prior, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, projectiles: r.projectiles, wards: r.wards, focus, lens, events, percepts, orders,
+        ...prior, bodies, vitals: r.vitals, acts: new Map([...acts].map(([id, o]) => [id, o.state])), intents, incoming, guarded, projectiles: r.projectiles, wards: r.wards, focus, lens, events, percepts, orders,
       };
 
       // 10 frame.

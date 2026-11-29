@@ -725,6 +725,11 @@ The owner asked for Laxman's powers and chose to swap between Ram and Laxman mid
 - `squad.ts`: `DirectIn.heroes` (with `controlled`, `up` and `ward`) and `.struck`; `Lease.target`.
 - `controls.ts`: the `swap` row, appended last so every recorded input's bits keep their meaning. The HUD hides it while `Hud.brother` is null.
 
+**Step 3, the guard.** `stepAct` takes `ActCtx.guarded` beside the incoming reactions in the design's order: a parry wins the tick and deflect's iframes take the rest, a body reaction wins over a broken guard, a broken guard over a block, and a block drops a flinch beside it. An `Incoming.sure` reaction lands inside iframes. In `resolve.ts`, `guardClassOf` applies the three rules, and `land` meets the guard after the dodge check: a parry stages a 0-damage, 60-poise stagger on the attacker with a 2.5 m/s push (`Hit.sure`), a block chips 20% of the damage and 60% of the poise and pushes at 40%, and a blocked missile stops as on a wall. Two choices the design left open:
+- **A blocked hit counts as a torso hit.** The blow meets the sword at the chest. Without this, a brute's slam ring lands on the thigh (zone 0.7), and three blocked slams wear 88 of his 100 poise instead of breaking the guard, as the design's arithmetic (70 x 0.6 x 3) intends.
+- **A lob falls in from above only when it does.** The archer's volley from the middle of its range (15 m) comes in at more than 20% of its speed across the ground and is blocked, as the design's table says; from its nearest (8 m) it falls steeper and lands. `test/x2/guard.test.ts` pins both.
+The world turns `Hit.guarded` and `ResolveOut.parries` into `WorldState.guarded` for the next tick's act step.
+
 ## Budget
 
 FRAME_COMBAT item 7 gates the combat slice at 60 fps at 844x390 under Chrome's 4x CPU throttle with eight demons active, within a stated budget. The slice's own budget (DESIGN_RUNTIME) carries over, raised only where four demon models must load. The measured columns are from this unit's drive of the slice; the projections add eight demons from the four `rk_*` files and are guesses until P1 and F1 measure them.

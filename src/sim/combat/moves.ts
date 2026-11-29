@@ -361,24 +361,42 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
     span.body = [0, 0, true];
   }
   const invulnerable = () => body !== null && def(body.move).iframes !== undefined && inWindow(def(body.move).phases, def(body.move).iframes!, body.t);
-  if ((ctx.guarded?.length ?? 0) > 0) throw new Error('not implemented: X2 guarded outcomes');
-  if (ctx.incoming.length > 0 && !forcedHold(body?.move ?? null)) {
-    if (invulnerable()) events.push({ kind: 'dodged', ref: ref(body!) });
+  const flat = (v: Vec3): Vec2 => {
+    const len = Math.hypot(v[0], v[2]);
+    return len > 1e-6 ? [v[0] / len, v[2] / len] : [-facingDir[0], -facingDir[1]];
+  };
+  const startBody = (m: M, dir: Vec2) => {
+    if (body !== null) cut(body, m);
+    if (upper !== null) cut(upper, m);
+    upper = null;
+    body = start(m, dir);
+    span.body = [0, 0, true];
+  };
+  // Inside iframes only an `execute` hit's reaction lands.
+  const reacting = invulnerable() ? ctx.incoming.filter((i) => i.sure) : ctx.incoming;
+  if (ctx.incoming.length > 0 && reacting.length === 0 && !forcedHold(body?.move ?? null)) events.push({ kind: 'dodged', ref: ref(body!) });
+  // A guarded hit: a parry wins the tick (deflect's iframes cover the rest), a body reaction wins over a broken guard,
+  // a broken guard over a block, and a block drops a flinch beside it.
+  const guarded = kit.guarded === undefined || forcedHold(body?.move ?? null) ? [] : ctx.guarded ?? [];
+  const bodyReaction = reacting.some((i) => def(kit.reactions[i.reaction]).track === 'body');
+  const guard = guarded.find((g) => g.kind === 'parry') ?? (bodyReaction ? undefined : guarded.find((g) => g.kind === 'broken') ?? guarded.find((g) => g.kind === 'block'));
+  if (guard !== undefined) {
+    const dir = flat(guard.dir);
+    startBody(kit.guarded![guard.kind], dir);
+    if (guard.kind !== 'parry') push = [dir[0] * guard.push, dir[1] * guard.push];
+  }
+  if (reacting.length > 0 && (guard === undefined || guard.kind === 'parry') && !forcedHold(body?.move ?? null)) {
+    if (invulnerable() && !reacting.some((i) => i.sure)) events.push({ kind: 'dodged', ref: ref(body!) });
     else {
-      const worst = ctx.incoming.reduce((a, b) => (RANK[b.reaction] > RANK[a.reaction] ? b : a));
-      const len = Math.hypot(worst.dir[0], worst.dir[2]);
-      const dir: Vec2 = len > 1e-6 ? [worst.dir[0] / len, worst.dir[2] / len] : [-facingDir[0], -facingDir[1]];
+      const worst = reacting.reduce((a, b) => (RANK[b.reaction] > RANK[a.reaction] ? b : a));
+      const dir = flat(worst.dir);
       const m = kit.reactions[worst.reaction];
       if (def(m).track === 'upper') {
         if (upper !== null) cut(upper, m);
         upper = start(m, dir);
         span.upper = [0, 0, true];
       } else {
-        if (body !== null) cut(body, m);
-        if (upper !== null) cut(upper, m);
-        upper = null;
-        body = start(m, dir);
-        span.body = [0, 0, true];
+        startBody(m, dir);
         push = [dir[0] * worst.push, dir[1] * worst.push];
       }
     }
