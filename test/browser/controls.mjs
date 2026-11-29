@@ -131,35 +131,41 @@ try {
     await sleep(120);
     check((await frame()).sprint === 'off', 'touching the stick again breaks the lock', JSON.stringify(await frame()));
 
-    await touch.press(1, 4, layout.stickColumn.y + layout.stickColumn.h - 4);
-    await sleep(60);
-    await touch.move(1, 4 + 0.5 * R, layout.stickColumn.y + layout.stickColumn.h - 4);
-    await sleep(70);
-    const corner = await frame();
-    check(corner.stick[0] > 0.2 && corner.stick[1] === 0, 'a thumb landing in the column corner, outside the band, still steers', JSON.stringify(corner));
-    await touch.release(1);
-    await sleep(70);
+    const zone = layout.stickZone;
+    for (const [what, x, y] of [
+      ['the zone\'s bottom-left corner, outside the idle ring', 4, zone.y + zone.h - 4],
+      ['the top left beside Pause', layout.hit.pause.x + layout.hit.pause.w + 12, layout.hit.pause.y + layout.hit.pause.h / 2],
+    ]) {
+      await touch.press(1, x, y);
+      await sleep(60);
+      await touch.move(1, x + 0.5 * R, y);
+      await sleep(70);
+      const landed = await frame();
+      check(landed.stick[0] > 0.2 && landed.stick[1] === 0, `a thumb landing in ${what} still steers`, JSON.stringify(landed));
+      await touch.release(1);
+      await sleep(70);
+    }
   }
 
   {
     await clear();
-    const g = layout.game;
-    const x0 = g.x + g.w * 0.75;
+    const lz = layout.lookZone;
+    const x0 = lz.x + lz.w * 0.25;
     await touch.press(1, x0, 195);
     for (let i = 1; i <= 5; i += 1) await touch.move(1, x0 + i * 10, 195 + i * 6);
     await sleep(80);
     const rows = await log();
     const d = dragSum(rows);
-    check(near(d[0], 50 / H, 0.003) && near(d[1], 30 / H, 0.003), 'a drag in the right half of the game view turns the look by its share of the screen height', d.join(','));
+    check(near(d[0], 50 / H, 0.003) && near(d[1], 30 / H, 0.003), 'a drag in the look zone turns the look by its share of the screen height', d.join(','));
     check(rows.every((f) => f.held.length === 0 && f.pressed.length === 0), 'a look drag presses no button');
     await touch.release(1);
     await sleep(60);
 
     await clear();
-    await touch.press(1, g.x + g.w * 0.2, 195);
-    await touch.move(1, g.x + g.w * 0.2 + 40, 195);
+    await touch.press(1, layout.stickZone.w * 0.5, 195);
+    await touch.move(1, layout.stickZone.w * 0.5 + 40, 195);
     await sleep(80);
-    check(dragSum(await log()).every((n) => n === 0), 'a touch on the left half of the game view does nothing');
+    check(dragSum(await log()).every((n) => n === 0) && (await frame()).stick[0] > 0, 'a drag in the stick\'s half steers and does not look');
     await touch.release(1);
 
     await clear();
@@ -173,11 +179,11 @@ try {
     await sleep(60);
 
     await clear();
-    const col = layout.look[1];
-    await touch.press(1, col.x + 4, col.y + col.h / 2 + 30);
-    await touch.move(1, col.x + 4, col.y + col.h / 2 + 30 + 39);
+    const edge = lz.x + lz.w - 4;
+    await touch.press(1, edge, lz.h / 2 + 30);
+    await touch.move(1, edge, lz.h / 2 + 30 + 39);
     await sleep(80);
-    check(near(dragSum(await log())[1], 39 / H, 0.003), 'a drag in the right column\'s free space looks too');
+    check(near(dragSum(await log())[1], 39 / H, 0.003), 'a drag at the look zone\'s far edge, between the buttons, looks too');
     await touch.release(1);
     await sleep(60);
   }
@@ -186,8 +192,8 @@ try {
     await clear();
     await touch.press(1, ...mid(layout.controls.dodge));
     await sleep(60);
-    await touch.press(2, layout.game.x + layout.game.w * 0.8, 150);
-    await touch.move(2, layout.game.x + layout.game.w * 0.8 + 20, 150);
+    await touch.press(2, layout.lookZone.x + layout.lookZone.w * 0.25, 150);
+    await touch.move(2, layout.lookZone.x + layout.lookZone.w * 0.25 + 20, 150);
     await touch.press(3, ...mid(layout.controls.stick));
     await touch.move(3, mid(layout.controls.stick)[0], mid(layout.controls.stick)[1] - 40);
     await sleep(100);
@@ -228,13 +234,13 @@ try {
 
   {
     const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, ...extra });
-    const gx = layout.game.x + layout.game.w / 2;
+    const gx = layout.lookZone.x + layout.lookZone.w * 0.25;
     await clear();
     await mouse('mousePressed', gx, 200, { button: 'left', buttons: 1, clickCount: 1 });
     await mouse('mouseMoved', gx + 39, 200, { button: 'left', buttons: 1 });
     await sleep(80);
     const down = await frame();
-    check(same(down.held, ['fire']), 'the left mouse button over the game view is Fire', JSON.stringify(down));
+    check(same(down.held, ['fire']), 'the left mouse button over the free screen is Fire', JSON.stringify(down));
     check(near(dragSum(await log())[0], 39 / H, 0.003), 'moving the mouse with a button held drags the look');
     await mouse('mouseMoved', gx + 80, 200, { button: 'none', buttons: 3 });
     await mouse('mouseMoved', gx + 80, 200, { button: 'right', buttons: 3 });
@@ -248,6 +254,17 @@ try {
     await mouse('mouseMoved', gx + 60, 200, { button: 'none', buttons: 0 });
     await sleep(60);
     check(dragSum(await log()).every((n) => n === 0), 'moving the mouse with no button held looks nowhere');
+    await mouse('mousePressed', 40, 100, { button: 'left', buttons: 1, clickCount: 1 });
+    await sleep(60);
+    check(same((await frame()).held, ['fire']), 'the left mouse button in the stick\'s half is Fire too', JSON.stringify(await frame()));
+    await mouse('mouseReleased', 40, 100, { button: 'left', buttons: 0 });
+    await sleep(60);
+    const [ax, ay] = mid(layout.controls.aim);
+    await mouse('mousePressed', ax, ay, { button: 'left', buttons: 1, clickCount: 1 });
+    await sleep(60);
+    check(same((await frame()).held, ['aim']), 'a mouse press on a button presses that button and not Fire', JSON.stringify(await frame()));
+    await mouse('mouseReleased', ax, ay, { button: 'left', buttons: 0 });
+    await sleep(60);
   }
 
   {
@@ -258,7 +275,7 @@ try {
     await page.js('[...document.querySelectorAll("#panel .row")].find((r) => r.textContent.startsWith("Left-handed")).querySelector("input").click()');
     await sleep(100);
     const lh = await L();
-    check(mid(lh.controls.stick)[0] > lh.game.x + lh.game.w && mid(lh.controls.fire)[0] < lh.game.x, 'left-handed swaps the columns at once');
+    check(mid(lh.controls.stick)[0] > lh.screen.w / 2 && mid(lh.controls.fire)[0] < lh.screen.w / 2 && lh.stickZone.x === lh.screen.w / 2, 'left-handed swaps the thumbs\' sides at once');
     check((await page.js('localStorage.getItem("aranya.controls")')).includes('"leftHanded":true'), 'the setting is stored');
     await page.js('document.querySelector("#panel .done").click()');
     await sleep(80);
@@ -272,7 +289,7 @@ try {
     await sleep(80);
     await page.js('document.querySelector("#panel .done").click()');
     await sleep(100);
-    check(mid((await L()).controls.stick)[0] < 168, 'and turns back off');
+    check(mid((await L()).controls.stick)[0] < 422, 'and turns back off');
   }
 
   const sizes = [[844, 390], [932, 430], [667, 375], [390, 844]];

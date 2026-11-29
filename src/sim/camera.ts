@@ -7,7 +7,7 @@ import type { Sweep } from './physics';
  * The renderer only interpolates between the last two views.
  *
  * Framing from the owner's clip: low and close behind, a little above his head, looking down, the hero in the lower
- * middle of a 60%-wide view (about 1.3:1).
+ * part of the view.
  *
  * Yaw is the way the camera looks. Positive yaw turns left (math.ts), so a drag to the right lowers it. Pitch is the
  * view's angle above the horizontal: at rest the tuning's, looking down at him; the player's look drag moves it.
@@ -79,10 +79,13 @@ export interface CameraControl {
   readonly snap?: boolean;
 }
 
-/** The lens's eased shape: the arm's length, the shoulder offset to the view's right, and the field of view. */
+/** The lens's eased shape. */
 export interface CameraShape {
   readonly arm: number;
+  /** Metres to the view's right. */
   readonly shoulder: number;
+  /** The share of the sideways look-ahead the view takes, 0..1. */
+  readonly lead: number;
   readonly fovY: Radians;
 }
 
@@ -97,7 +100,7 @@ const COAST_HALFLIFE: Seconds = 0.1;
 /** The steepest the view may pitch down or up. */
 const PITCH_LIMIT: readonly [Radians, Radians] = [-1.2, 0.9];
 
-export const shapeOf = (t: CameraTuning): CameraShape => ({ arm: t.arm, shoulder: 0, fovY: t.fovY });
+export const shapeOf = (t: CameraTuning): CameraShape => ({ arm: t.arm, shoulder: 0, lead: 1, fovY: t.fovY });
 
 export function initCamera(s: CameraSubject, t: CameraTuning): CameraRig {
   const shoulder = shoulderOf(s, t);
@@ -140,10 +143,9 @@ export function stepCamera(rig: CameraRig, s: CameraSubject, c: CameraControl, s
     [yaw, yawVel] = springAngle(yaw, yawVel, yaw + (yawVel * COAST_HALFLIFE) / (2 * Math.LN2), COAST_HALFLIFE, dt);
   }
 
-  // Ahead: the sideways part of his velocity, seen from the camera, leads the view; a shoulder view needs none.
+  // Ahead: the sideways part of his velocity, seen from the camera, leads the view by the shape's share.
   const rx = -Math.cos(yaw), rz = Math.sin(yaw);
-  const lead = shape.shoulder > 0 ? 0 : 1;
-  const across = lead * Math.max(-t.ahead.max, Math.min(t.ahead.max, (s.vel[0] * rx + s.vel[2] * rz) * t.ahead.time));
+  const across = shape.lead * Math.max(-t.ahead.max, Math.min(t.ahead.max, (s.vel[0] * rx + s.vel[2] * rz) * t.ahead.time));
   const [ax, avx] = spring(rig.ahead[0], rig.aheadVel[0], rx * across, t.ahead.halflife, dt);
   const [az, avz] = spring(rig.ahead[1], rig.aheadVel[1], rz * across, t.ahead.halflife, dt);
 

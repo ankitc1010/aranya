@@ -29,7 +29,7 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
   draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[]): void;
-  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2), times the dynamic scale. */
+  /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, MAX_DPR), times the dynamic scale. */
   resize(width: number, height: number): void;
   /** Off (the default) draws every frame at the full pixel ratio; on lets late frames lower it (resolution.ts). */
   setDynamicResolution(on: boolean): void;
@@ -52,7 +52,9 @@ export interface RenderStats {
  * him once he is `recentre` metres from its centre, so the world's shadows are redrawn a few times a second while he
  * runs instead of every frame.
  */
-export const SHADOW = { size: 1024, half: 7, distance: 30, recentre: 1 } as const;
+export const SHADOW = { size: 2048, half: 7, distance: 30, recentre: 1 } as const;
+/** The sharpest pixel ratio drawn: a high-end phone's full 3x. Dynamic resolution steps down from it while frames run late. */
+const MAX_DPR = 3;
 const GROUND_TEXELS = 1024;
 const FLASH_MS = 150;
 
@@ -140,7 +142,7 @@ export async function createRenderer(
   const light = parseFilmLight(lights, stage.light);
   const shared = toonShared(light);
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: false, powerPreference: 'high-performance' });
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   gl.setPixelRatio(dpr);
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = THREE.PCFShadowMap;

@@ -3,10 +3,10 @@ import type { Hud } from '../sim/combat/world';
 import { has, type InputFrame } from '../sim/input';
 import type { StickShow } from './devices';
 import type { Control, Layout, Rect, Viewport } from './layout';
-import { ASSIST_LEVELS, LOOK_RANGE, type Settings } from './settings';
+import { ASSIST_LEVELS, LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
 
 /**
- * The page's DOM: the drawn controls, the HUD over the game view, the settings panel, the turn-the-phone prompt, the
+ * The page's DOM over the full-screen canvas: the controls, the HUD, the settings panel, the turn-the-phone prompt, the
  * error card and the `?controls` readout. It positions everything from one Layout and paints the state it is handed.
  * It reads no devices.
  */
@@ -36,10 +36,16 @@ export function must<T extends HTMLElement = HTMLElement>(selector: string): T {
   return el;
 }
 
-/** The viewport in CSS px, with the safe-area insets that eat into the side columns. */
 export function viewport(): Viewport {
   const probe = getComputedStyle(must('#insets'));
-  return { w: innerWidth, h: innerHeight, insetL: parseFloat(probe.paddingLeft) || 0, insetR: parseFloat(probe.paddingRight) || 0 };
+  return {
+    w: innerWidth,
+    h: innerHeight,
+    insetL: parseFloat(probe.paddingLeft) || 0,
+    insetR: parseFloat(probe.paddingRight) || 0,
+    insetT: parseFloat(probe.paddingTop) || 0,
+    insetB: parseFloat(probe.paddingBottom) || 0,
+  };
 }
 
 export interface SettingsPanel {
@@ -50,6 +56,7 @@ export interface SettingsPanel {
 
 export interface View {
   place(l: Layout): void;
+  opacity(rest: number): void;
   paint(f: InputFrame, stick: StickShow): void;
   hud(h: Hud, mode: string): void;
   readout(f: InputFrame | null): void;
@@ -72,7 +79,6 @@ export function createView(): View {
   const rotate = must('#rotate');
   // The HUD sits under the controls and the settings panel over them; index.html is the shared page, so they are made here.
   const hudEl = made('hud', controls, 'before');
-  const columns = [must('#col-l'), must('#col-r')] as const;
 
   const els = {} as Record<Control, HTMLElement>;
   for (const b of BUTTONS) {
@@ -103,6 +109,11 @@ export function createView(): View {
     e.style.top = `${r.y}px`;
     e.style.width = `${r.w}px`;
     e.style.height = `${r.h}px`;
+  };
+
+  const bar = (e: HTMLElement, r: Rect, h: number) => {
+    box(e, { x: r.x, y: r.y, w: r.w, h });
+    e.style.borderRadius = `${h / 2}px`;
   };
 
   let landscape = false;
@@ -139,7 +150,6 @@ export function createView(): View {
       controls.hidden = !landscape;
       canvas.hidden = !landscape;
       hudEl.hidden = !(landscape && hudShown);
-      for (const c of columns) c.hidden = !landscape;
       if (l.kind !== 'landscape') {
         readoutEl.hidden = true;
         return;
@@ -150,12 +160,18 @@ export function createView(): View {
         fit(c);
       }
       stickRect = l.controls.stick;
-      box(canvas, l.game);
-      box(readoutEl, l.game);
-      box(hudEl, l.game);
+      box(canvas, l.screen);
+      box(hudEl, l.screen);
+      // Between the two thumbs' controls, under the controls layer.
+      const u = l.scale;
+      box(readoutEl, { x: l.safe.x + 296 * u, y: l.safe.y + 60 * u, w: l.safe.w - 522 * u, h: 170 * u });
+      bar(health, l.bars, 8 * u);
+      bar(meterBar, { ...l.bars, y: l.bars.y + l.bars.h - 5 * u }, 5 * u);
       readoutEl.hidden = readoutEl.dataset.on !== 'true';
-      columns[0].style.width = `${l.game.x}px`;
-      columns[1].style.width = `${l.game.x}px`;
+    },
+
+    opacity(rest) {
+      controls.style.setProperty('--rest', String(rest));
     },
 
     paint(f, stick) {
@@ -238,7 +254,7 @@ export function createView(): View {
         `tick     ${f.tick}`,
         `stick    ${fmt(f.stick[0])} ${fmt(f.stick[1])}   |v| ${len.toFixed(2)}`,
         `sprint   <b>${f.sprint}</b>`,
-        `look     drag ${fmt(f.look.drag[0] * 1000)} ${fmt(f.look.drag[1] * 1000)} (per mille)  rate ${fmt(f.look.rate[0])} ${fmt(f.look.rate[1])}`,
+        `look     drag ${fmt(f.look.drag[0] * 1000)} ${fmt(f.look.drag[1] * 1000)}  rate ${fmt(f.look.rate[0])} ${fmt(f.look.rate[1])}`,
         `held     <b>${names(f.held).join(' ') || '-'}</b>`,
         `pressed  <b>${(f.tick < recent.until ? recent.pressed : '') || '-'}</b>`,
       ].join('\n');
@@ -311,6 +327,19 @@ function createPanel(root: HTMLElement): SettingsPanel {
     sync.push(() => b.classList.toggle('on', current.aimAssist === level));
   }
   toggle('Left-handed', 'leftHanded');
+
+  const opacity = el('label', 'row', card);
+  el('span', '', opacity).textContent = 'Button opacity';
+  const fade = el('input', '', opacity);
+  fade.type = 'range';
+  [fade.min, fade.max] = OPACITY_RANGE.map(String) as [string, string];
+  fade.step = '0.05';
+  const percent = el('output', '', opacity);
+  fade.addEventListener('input', () => update({ opacity: Number(fade.value) }));
+  sync.push(() => {
+    fade.value = String(current.opacity);
+    percent.textContent = `${Math.round(current.opacity * 100)}%`;
+  });
   el('h2', '', card).textContent = 'Graphics';
   toggle('Dynamic resolution', 'dynamicResolution');
 

@@ -12,17 +12,17 @@ export type LensMode =
   | { readonly kind: 'lastStand' };
 
 export interface LensTuning {
-  readonly modes: { readonly [K in LensMode['kind']]: { readonly arm: number; readonly shoulder: number; readonly fovY: Radians; readonly halflife: Seconds } };
+  readonly modes: { readonly [K in LensMode['kind']]: { readonly arm: number; readonly shoulder: number; readonly lead: number; readonly fovY: Radians; readonly halflife: Seconds } };
   readonly base: CameraTuning;
 }
 
 export const LENS: LensTuning = {
   modes: {
-    follow: { arm: 4.6, shoulder: 0, fovY: 0.96, halflife: 0.12 },
-    shoulder: { arm: 2.2, shoulder: 0.45, fovY: 0.72, halflife: 0.12 },
-    cover: { arm: 2.8, shoulder: 0.45, fovY: 0.85, halflife: 0.12 },
-    killcam: { arm: 1.2, shoulder: 0, fovY: 0.6, halflife: 0.12 },
-    lastStand: { arm: 1.6, shoulder: 0.3, fovY: 0.8, halflife: 0.12 },
+    follow: { arm: 4.6, shoulder: 0.55, lead: 1, fovY: 0.96, halflife: 0.12 },
+    shoulder: { arm: 2.2, shoulder: 0.6, lead: 0, fovY: 0.72, halflife: 0.12 },
+    cover: { arm: 2.8, shoulder: 0.55, lead: 0, fovY: 0.85, halflife: 0.12 },
+    killcam: { arm: 1.2, shoulder: 0, lead: 0, fovY: 0.6, halflife: 0.12 },
+    lastStand: { arm: 1.6, shoulder: 0.3, lead: 0, fovY: 0.8, halflife: 0.12 },
   },
   base: CAMERA,
 };
@@ -43,8 +43,7 @@ export interface LensIn {
 export interface LensState {
   readonly rig: CameraRig;
   readonly mode: LensMode;
-  /** The current eased arm, shoulder and fovY. */
-  readonly eased: { readonly arm: number; readonly shoulder: number; readonly fovY: Radians };
+  readonly eased: { readonly arm: number; readonly shoulder: number; readonly lead: number; readonly fovY: Radians };
 }
 
 /** How fast the kill cam's orbit turns round the victim, radians per real second. */
@@ -64,16 +63,17 @@ function modeOf(i: LensIn, prev: LensMode): LensMode {
 }
 
 /**
- * The camera, one real tick. The mode picks the arm, shoulder and field of view the eased shape springs toward on its
- * own halflife, so tightening never pops; the spring arm (camera.ts) does the rest. Shoulder and cover take the brain's
- * aim exactly, so the crosshair has no lag. The kill cam rides the arrow with the pivot on it, then orbits the victim.
+ * The camera, one real tick. The mode picks the arm, shoulder, look-ahead and field of view the eased shape springs
+ * toward on its own halflife, so tightening never pops; the spring arm (camera.ts) does the rest. Shoulder and cover
+ * take the brain's aim exactly, so the crosshair has no lag. The kill cam rides the arrow with the pivot on it, then
+ * orbits the victim.
  */
 export function stepLens(s: LensState, i: LensIn, sweep: Sweep, t: LensTuning, realDt: Seconds): LensState {
   const mode = modeOf(i, s.mode);
   const m = t.modes[mode.kind];
   const side = mode.kind === 'shoulder' || mode.kind === 'cover' ? mode.side : 1;
   const ease = (x: number, goal: number) => x + (goal - x) * (1 - Math.exp((-Math.LN2 * realDt) / m.halflife));
-  const eased = { arm: ease(s.eased.arm, m.arm), shoulder: ease(s.eased.shoulder, side * m.shoulder), fovY: ease(s.eased.fovY, m.fovY) };
+  const eased = { arm: ease(s.eased.arm, m.arm), shoulder: ease(s.eased.shoulder, side * m.shoulder), lead: ease(s.eased.lead, m.lead), fovY: ease(s.eased.fovY, m.fovY) };
 
   let subject: CameraSubject = { pos: i.hero.pos, vel: i.hero.vel, facing: i.hero.facing, height: i.hero.height };
   let control: CameraControl = { look: i.aim };
@@ -93,7 +93,7 @@ export function stepLens(s: LensState, i: LensIn, sweep: Sweep, t: LensTuning, r
 
 export function initLens(subject: CameraSubject, t: LensTuning = LENS): LensState {
   const f = t.modes.follow;
-  return { rig: initCamera(subject, t.base), mode: { kind: 'follow' }, eased: { arm: f.arm, shoulder: f.shoulder, fovY: f.fovY } };
+  return { rig: initCamera(subject, t.base), mode: { kind: 'follow' }, eased: { arm: f.arm, shoulder: f.shoulder, lead: f.lead, fovY: f.fovY } };
 }
 
 /** The view the renderer draws and the aim reads. */
