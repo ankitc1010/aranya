@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import clearing from '../src/stages/01-clearing';
 import { createPhysics, type Physics } from '../src/sim/physics';
+import type { ActorId } from '../src/sim/combat/actor';
 import { DT, type Vec3 } from '../src/sim/math';
 import { heightAt, PROP_BODIES, placeProps, sampleGround, type Heightfield, type Placement } from '../src/sim/stage';
 
 const HERO = { radius: 0.3, height: 1.82 };
+const RAM = 1 as ActorId;
+
+async function withHero(ground: Heightfield, placements: readonly Placement[], at: Vec3): Promise<Physics> {
+  const p = await createPhysics(ground, placements);
+  p.addActor(RAM, at, HERO.radius, HERO.height);
+  return p;
+}
 
 function field(size: number, height: (x: number, z: number) => number): Heightfield {
   const res = Math.round(size / 0.5) + 1;
@@ -20,7 +28,10 @@ function prop(kind: Placement['kind'], x: number, z: number, scale = 1, owner: n
 /** Pushes the capsule at a ground velocity for `ticks`, the way the game does, and returns every contact. */
 function drive(p: Physics, vx: number, vz: number, ticks: number) {
   const out = [];
-  for (let t = 0; t < ticks; t += 1) out.push(p.moveHero([vx * DT, 0, vz * DT]));
+  for (let t = 0; t < ticks; t += 1) {
+    out.push(p.moveActor(RAM, [vx * DT, 0, vz * DT]));
+    p.settle();
+  }
   return out;
 }
 
@@ -44,7 +55,7 @@ describe('physics on the clearing', () => {
     }
     expect(best.rise).toBeGreaterThan(1);
 
-    const p = await createPhysics(ground, placements, { at: [best.x, heightAt(ground, best.x, best.z), best.z], ...HERO });
+    const p = await withHero(ground, placements, [best.x, heightAt(ground, best.x, best.z), best.z]);
     const run = 5.6;
     const contacts = drive(p, best.dx * run, best.dz * run, Math.round(12 / run / DT));
     let worstGap = 0, prev = contacts[0]!.pos;
@@ -65,7 +76,7 @@ describe('physics on the clearing', () => {
     const trunk = PROP_BODIES.tree.radius * tree.scale;
     const [tx, , tz] = tree.at;
 
-    const glancing = await createPhysics(ground, placements, { at: [tx + 0.25, heightAt(ground, tx + 0.25, tz - 3), tz - 3], ...HERO });
+    const glancing = await withHero(ground, placements, [tx + 0.25, heightAt(ground, tx + 0.25, tz - 3), tz - 3]);
     const slid = drive(glancing, 0, 5.6, 90);
     for (const c of slid) expect(Math.hypot(c.pos[0] - tx, c.pos[2] - tz)).toBeGreaterThan(trunk + HERO.radius - 0.005);
     expect(slid.at(-1)!.pos[2]).toBeGreaterThan(tz + 2);
@@ -75,24 +86,24 @@ describe('physics on the clearing', () => {
 describe('physics on built grounds', () => {
   it('climbs a 45 degree slope and refuses a 60 degree one', async () => {
     const ramp = (deg: number) => field(40, (x) => Math.max(0, x - 2) * Math.tan((deg * Math.PI) / 180));
-    const easy = await createPhysics(ramp(45), [], { at: [0, 0, 0], ...HERO });
+    const easy = await withHero(ramp(45), [], [0, 0, 0]);
     expect(drive(easy, 5.6, 0, 90).at(-1)!.pos[1]).toBeGreaterThan(3);
-    const steep = await createPhysics(ramp(60), [], { at: [0, 0, 0], ...HERO });
+    const steep = await withHero(ramp(60), [], [0, 0, 0]);
     expect(drive(steep, 5.6, 0, 90).at(-1)!.pos[1]).toBeLessThan(0.3);
   });
 
   it('steps onto a 0.27 m ledge without losing ground and is stopped by a 0.55 m one', async () => {
     const flat = field(30, () => 0);
-    const low = await createPhysics(flat, [prop('rock', 3, 0, 0.25)], { at: [0, 0, 0], ...HERO });
+    const low = await withHero(flat, [prop('rock', 3, 0, 0.25)], [0, 0, 0]);
     const over = drive(low, 5.6, 0, 90);
     expect(Math.max(...over.map((c) => c.pos[1]))).toBeGreaterThan(0.25);
     expect(over.at(-1)!.pos[0]).toBeGreaterThan(5.6 * 1.5 * 0.97);
-    const high = await createPhysics(flat, [prop('rock', 3, 0, 0.5)], { at: [0, 0, 0], ...HERO });
+    const high = await withHero(flat, [prop('rock', 3, 0, 0.5)], [0, 0, 0]);
     expect(Math.max(...drive(high, 5.6, 0, 90).map((c) => c.pos[1]))).toBeLessThan(0.1);
   });
 
   it('reads the ground under a point, props included and the hero never', async () => {
-    const p = await createPhysics(field(30, (x) => x * 0.1), [prop('rock', 5, 0, 1, null, 0.5)], { at: [0, 0, 0], ...HERO });
+    const p = await withHero(field(30, (x) => x * 0.1), [prop('rock', 5, 0, 1, null, 0.5)], [0, 0, 0]);
     const terrain = p.ground(-4, 2, 10)!;
     expect(terrain.y).toBeCloseTo(-0.4, 2);
     expect(terrain.normal[1]).toBeGreaterThan(0.99);
@@ -101,21 +112,50 @@ describe('physics on built grounds', () => {
   });
 
   it('sweeps a sphere to the first thing in its way, never the hero', async () => {
-    const p = await createPhysics(field(30, () => 0), [prop('tree', 0, 5)], { at: [0, 0, 2], ...HERO });
+    const p = await withHero(field(30, () => 0), [prop('tree', 0, 5)], [0, 0, 2]);
     const from: Vec3 = [0, 1.5, 0], to: Vec3 = [0, 1.5, 10];
     expect(p.sweep(from, to, 0.2)).toBeCloseTo((5 - PROP_BODIES.tree.radius - 0.2) / 10, 3);
     expect(p.sweep([3, 1.5, 0], [3, 1.5, 10], 0.2)).toBeNull();
   });
 
-  it('a hero ray finds the mechanic prop it reaches first, and a tree in the way shields it', async () => {
+  it('an arrow finds the mechanic prop it reaches first, a tree in the way shields it, and an arc finds the prop it faces', async () => {
     const props = [prop('post', 0, 8, 1, 0), prop('post', 4, 8, 1, 1), prop('tree', 2, 4)];
-    const p = await createPhysics(field(30, () => 0), props, { at: [0, 0, 0], ...HERO });
-    const ray = (dx: number) => p.hitTest({ kind: 'ray', from: [0, 1.4, 0], dir: [dx, 0, 8], range: 30 });
-    const hits = ray(0);
-    expect(hits.map((h) => h.placement)).toEqual([0]);
-    expect(hits[0]!.at[2]).toBeCloseTo(8 - PROP_BODIES.post.radius, 2);
-    expect(ray(4)).toEqual([]);
-    expect(p.hitTest({ kind: 'arc', centre: [0, 1, 6.5], facing: 0, radius: 1.5, angle: Math.PI / 2 }).map((h) => h.placement)).toEqual([0]);
-    expect(p.hitTest({ kind: 'arc', centre: [0, 1, 6.5], facing: Math.PI, radius: 1.5, angle: Math.PI / 2 })).toEqual([]);
+    const p = await withHero(field(30, () => 0), props, [0, 0, 0]);
+    const arrow = (dx: number) => p.propHit([0, 1.4, 0], [dx * 3, 1.4, 24], 0.03);
+    const hit = arrow(0)!;
+    expect(hit.placement).toBe(0);
+    expect(hit.at[2]).toBeCloseTo(8 - PROP_BODIES.post.radius - 0.03, 2);
+    expect(arrow(1.5)).toBeNull();
+    expect(p.propsInArc([0, 1, 6.5], 0, 1.5, Math.PI / 2).map((h) => h.placement)).toEqual([0]);
+    expect(p.propsInArc([0, 1, 6.5], Math.PI, 1.5, Math.PI / 2)).toEqual([]);
+  });
+});
+
+describe('actors and arena blocks', () => {
+  const flat = field(30, () => 0);
+
+  it('two capsules block each other, and no query ever sees one', async () => {
+    const p = await withHero(flat, [], [0, 0, 0]);
+    p.addActor(2 as ActorId, [0, 0, 3], 0.4, 2.2);
+    const out = drive(p, 0, 5.6, 60);
+    expect(out.at(-1)!.pos[2]).toBeLessThan(3 - 0.3 - 0.4 + 0.05);
+    expect(p.ray([0, 1, -2], [0, 1, 6])).toBeNull();
+    expect(p.sweep([0, 1, -2], [0, 1, 6], 0.2)).toBeNull();
+    expect(p.ground(0, 3, 5)!.y).toBeCloseTo(0, 2);
+    p.removeActor(2 as ActorId);
+    expect(drive(p, 0, 5.6, 60).at(-1)!.pos[2]).toBeGreaterThan(5);
+  });
+
+  it('an arena block stops a capsule and a ray, turned by its yaw, and sinks into the ground below its base', async () => {
+    const p = await withHero(flat, [], [0, 0, 0]);
+    p.addStatic({ at: [0, 0, 3], size: [4, 1.1, 0.6], yaw: 0, art: 'ruin' });
+    expect(drive(p, 0, 5.6, 60).at(-1)!.pos[2]).toBeLessThan(3 - 0.3 - 0.3 + 0.05);
+    expect(p.ray([0, 0.5, 0], [0, 0.5, 6])).toBeCloseTo((3 - 0.3) / 6, 3);
+    expect(p.ray([0, 1.3, 0], [0, 1.3, 6])).toBeNull();
+    expect(p.ground(0, 3, 5)!.y).toBeCloseTo(1.1, 2);
+    const turned = await withHero(flat, [], [0, 0, 0]);
+    turned.addStatic({ at: [0, 0, 3], size: [4, 1.1, 0.6], yaw: Math.PI / 2, art: 'ruin' });
+    expect(turned.ray([0, 0.5, 0], [0, 0.5, 6])).toBeCloseTo((3 - 2) / 6, 3);
+    expect(turned.ray([1, 0.5, 0], [1, 0.5, 6])).toBeNull();
   });
 });

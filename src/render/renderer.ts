@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import lights from '../look/lights.json';
 import type { Character } from '../sim/character';
-import type { Frame } from '../sim/game';
+import type { CombatCue, WorldFrame } from '../sim/combat/world';
 import type { Cue, PropPose } from '../sim/mechanic';
 import { createPose } from '../sim/pose';
 import { seeded, type Heightfield, type Placement, type StageDef } from '../sim/stage';
@@ -9,6 +9,7 @@ import { filmLook } from './film';
 import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type GeometryLike, type ObjectLike, type TextureLike } from './gpu';
 import { groundGeometry, groundTexture } from './ground';
 import { loadHero } from './hero';
+import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
 import { createSky, updateSky } from './sky';
@@ -26,7 +27,7 @@ import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToo
  */
 export interface Renderer {
   /** Draws between the last two ticks; `alpha` is where the wall clock sits between them. */
-  draw(frames: { readonly prev: Frame; readonly cur: Frame }, alpha: number, cues: readonly Cue[]): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[]): void;
   /** The game view's size in CSS px. The canvas renders at min(devicePixelRatio, 2). */
   resize(width: number, height: number): void;
   stats(): RenderStats;
@@ -125,6 +126,7 @@ export async function createRenderer(
   stage: StageDef,
   world: { readonly ground: Heightfield; readonly placements: readonly Placement[] },
   hero: { readonly glb: ArrayBuffer; readonly character: Character },
+  demons: ReadonlyMap<string, { readonly glb: ArrayBuffer; readonly character: Character }> = new Map(),
 ): Promise<Renderer> {
   const light = parseFilmLight(lights, stage.light);
   const shared = toonShared(light);
@@ -174,6 +176,8 @@ export async function createRenderer(
   scene.add(flash);
 
   const heroView = await loadHero(hero.glb, hero.character, filmLook(hero.character.look), light);
+  // The demons, their projectiles and the arena's blocks, under the hero's film light: F1's view, on encounter stages.
+  const encounter = stage.encounter === undefined ? null : await createEncounterView(scene, demons, stage.arena ?? null, light);
   scene.add(heroView.root);
   for (const t of heroView.textures) extraTextures.add(t);
   const pose = createPose(hero.character.rig.names.length);
@@ -191,7 +195,7 @@ export async function createRenderer(
 
   scene.updateMatrixWorld(true);
 
-  const poseProps = (frames: { readonly prev: Frame; readonly cur: Frame }, alpha: number): void => {
+  const poseProps = (frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number): void => {
     const now = new Set<number>();
     for (const [index, b] of frames.cur.props) {
       const slot = props.slots.get(index);
@@ -225,16 +229,18 @@ export async function createRenderer(
       }
 
       const { prev, cur } = frames;
-      lerpPose(prev.hero.pose, cur.hero.pose, alpha, pose);
+      const a = prev.actors.find((x) => x.id === prev.hero)!, b = cur.actors.find((x) => x.id === cur.hero)!;
+      lerpPose(a.pose, b.pose, alpha, pose);
       heroView.setPose(pose);
-      heroView.setFace(cur.hero.face);
-      lerpVec3(prev.hero.pos, cur.hero.pos, alpha, hp);
+      heroView.setFace(b.face);
+      lerpVec3(a.pos, b.pos, alpha, hp);
       heroView.root.position.set(hp[0], hp[1], hp[2]);
-      heroView.root.rotation.y = lerpYaw(prev.hero.yaw, cur.hero.yaw, alpha);
+      heroView.root.rotation.y = lerpYaw(a.yaw, b.yaw, alpha);
       heroView.root.updateMatrix();
       heroView.root.updateMatrixWorld(true);
 
       poseProps(frames, alpha);
+      encounter?.draw(prev, cur, alpha);
 
       lerpVec3(prev.camera.eye, cur.camera.eye, alpha, eye);
       lerpVec3(prev.camera.target, cur.camera.target, alpha, target);

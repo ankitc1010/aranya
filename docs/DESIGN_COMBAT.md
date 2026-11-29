@@ -508,6 +508,13 @@ Contract changes, each additive, in one `Contract:` commit before anything relie
 
 Interpreter rules the cancel table left open, stated in `stepAct`'s header: a cancel window is its own gate and cooldowns gate only starts from locomotion or an idle upper track; a body `holds` phase lasts until cut and an upper one while the brain holds; a body move that frees the upper track and names upper moves in `cancels` allows only those beside it. Kit edits: the roll's iframes start at its first instant, as "a dodge started this tick already protects" requires, and the last stand lists the bow moves it allows, since the table bars the staff there. `test/p1/cancels.test.ts` reads the cancel table from this page and runs every cell.
 
+Two rules the coordinator decided on 2026-11-29, from F1's reading, so the demons' counters keep their meaning:
+
+- **An upper-track reaction cuts only the upper track.** When a kit's reaction move declares `track: 'upper'`, `stepAct` starts it on the upper track, cuts only the upper move and gives no push. Body reactions cut both tracks as before. F1's kits make only the flinch an upper move, so an arrow shakes a demon and cuts an archer's draw, but only a stagger or worse (a poise break) stops a body attack such as the brute's armoured charge. That is section 1's rule that a windup with `windupPoise` above 1 invites interrupts. Ram's reactions are all body moves, so nothing changes for him.
+- **Poise damage scales by hit zone, as damage does.** `damageOf` applies `ZONE_DAMAGE` to poise too, so a headshot breaks poise 2.5 times as fast. The pin shot and the leap are countered by a headshot and the grab by an interrupt, and each needs the right hit to break poise in the windup.
+
+Other readings F1 confirmed: `Box.at` is the centre of the block's base, with `at[1]` its height above the ground there; an `edge` spec traces the wall's centre line, with cover points on both sides. P1's world adds `MechanicSpec.actors`, so a gym's training targets are full actors with no demon code; `Running` gains `speed`, the speed the stick asked for at a move's start, which a lunge eases out to; `ActorFrame` gains `upper`, the upper-track move; and mechanics' look points are offered as aim targets, so a training post takes an arrow.
+
 ### F1
 
 - **Cross-owner: `test/seam.test.ts`** (M1's file, approved by the coordinator on 2026-11-29). Its "every character in public/chars" block loaded every shipped model with Ram's clip needs, so the four `rk_*` models failed on Ram's required `bow_draw` and `bow_release`. It now loads `rk_*` with `FOE_CLIPS` from `combat/foe.ts` and every other model with Ram's needs.

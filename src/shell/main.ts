@@ -1,6 +1,7 @@
 import { createLatch, type InputFrame } from '../sim/input';
-import type { SeamError } from '../sim/character';
+import type { Character, SeamError } from '../sim/character';
 import type { Cue } from '../sim/mechanic';
+import type { CombatCue } from '../sim/combat/world';
 import { attachKeys, attachTouch, createHaptics, pollPads, type Haptics } from './devices';
 import { createFrameLog, exposeControlsHook, exposeHook } from './hook';
 import { layout, type Layout } from './layout';
@@ -57,11 +58,12 @@ async function bootGame(): Promise<void> {
   // The controls come up before the downloads, so the page is never blank while the game loads.
   let onLayout: (l: Layout) => void = () => undefined;
   const page = mountControls((l) => onLayout(l));
-  const [{ parseCharacter }, { createGame }, { createRenderer }, { pickStage }] = await Promise.all([
+  const [{ parseCharacter }, { createGame }, { createRenderer }, { pickStage }, { FOE_CLIPS }] = await Promise.all([
     import('../sim/character'),
     import('../sim/game'),
     import('../render/renderer'),
     import('./stages'),
+    import('../sim/combat/foe'),
   ]);
   const { stage } = pickStage(location.search);
   const file = stage.hero.file;
@@ -70,20 +72,32 @@ async function bootGame(): Promise<void> {
   const parsed = await parseCharacter(glb, sidecar, stage.hero.clips);
   if (!parsed.ok) return showSeamCard(file, parsed.errors);
 
-  const game = await createGame(stage, parsed.value, parsed.warnings);
+  // Every model the encounter names, parsed at the same door as the hero's, with the demons' clip needs.
+  const models = [...new Set(stage.encounter?.waves.flatMap((w) => w.spawns.map((s) => s.category.model)) ?? [])];
+  const demons = new Map<string, { readonly glb: ArrayBuffer; readonly character: Character }>();
+  for (const [model, bin, car] of await Promise.all(models.map(async (m) => [m, ...(await Promise.all([bytes(`chars/${m}.glb`), json(`chars/${m}.json`)]))] as const))) {
+    const p = await parseCharacter(bin as ArrayBuffer, car, FOE_CLIPS);
+    if (!p.ok) return showSeamCard(model, p.errors);
+    demons.set(model, { glb: bin as ArrayBuffer, character: p.value as unknown as Character });
+  }
+
+  const game = await createGame(stage, parsed.value, parsed.warnings, new Map([...demons].map(([k, v]) => [k, v.character])));
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-  const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value });
+  const renderer = await createRenderer(canvas, stage, game.world, { glb, character: parsed.value }, demons);
 
   onLayout = (l) => {
     if (l.kind === 'landscape') renderer.resize(l.game.w, l.game.h);
   };
   onLayout(page.layout());
 
-  const cues: Cue[] = [];
+  const cues: (Cue | CombatCue)[] = [];
   const frameTimes: number[] = [];
   const workTimes: number[] = [];
   let workFrom = 0;
   let input: InputFrame | null = null;
+  // Every frame the game ticked on, kept with ?probe so a run can be replayed tick for tick in Node.
+  const inputs: InputFrame[] = [];
+  const keep = params.has('probe');
   startLoop({
     beforeTicks: () => {
       workFrom = performance.now();
@@ -91,6 +105,7 @@ async function bootGame(): Promise<void> {
     },
     tick: (n) => {
       input = page.latch.frame(n);
+      if (keep) inputs.push(input);
       game.tick(input);
       cues.push(...game.frames.cur.cues);
     },
@@ -105,7 +120,7 @@ async function bootGame(): Promise<void> {
     paused: () => page.layout().kind === 'portrait' || document.hidden,
   });
 
-  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes);
+  if (params.has('probe')) exposeHook(game, renderer, page.layout, () => frameTimes, () => workTimes, () => inputs);
 }
 
 async function bytes(url: string): Promise<ArrayBuffer> {
