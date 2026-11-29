@@ -51,7 +51,7 @@ def grounded(pose, fig, rig, S):
 def smooth(x): return x * x * (3 - 2 * x)
 
 
-def plant(poses, Gs, rig, S, dt, loop=True, speed=None):
+def plant(poses, Gs, rig, S, dt, loop=True, speed=None, u=(0., 0., 1.)):
     """Planted feet that roll without slipping.
 
     The film moves a planted ankle back at a constant speed while it pitches the foot about the ankle, so the sole points that touch the
@@ -60,7 +60,7 @@ def plant(poses, Gs, rig, S, dt, loop=True, speed=None):
     film's own measured speed when None).  The ankle's drift from the film path is eased away over the following swing, so a loop still
     loops.  A clip that ends in contact keeps its drift."""
     n = len(poses) - 1 if loop else len(poses); out = list(poses)
-    v = np.full(n, root_speed(Gs[:n], rig, S, dt)) if speed is None else np.asarray(speed, float)
+    v = np.full(n, root_speed(Gs[:n], rig, S, dt, u)) if speed is None else np.asarray(speed, float); u = np.asarray(u, float)
     nxt = (lambda i: (i + 1) % n) if loop else (lambda i: i + 1 if i + 1 < n else None)
     for sd in 'LR':
         f = rig.index['foot_' + sd]; A = np.array([g[f][:3, 3] for g in Gs[:n]]); R = [g[f][:3, :3] for g in Gs[:n]]
@@ -71,7 +71,7 @@ def plant(poses, Gs, rig, S, dt, loop=True, speed=None):
             i = a; planted[a] = True
             while (j := nxt(i)) is not None and on[j] and j != a:
                 c = S[sd][np.argmin((S[sd] @ R[i].T)[:, 1])]
-                q = corr[i] + R[i] @ c - [0, 0, v[i] * dt] - R[j] @ c; corr[j, [0, 2]] = q[[0, 2]]; planted[j] = True; i = j
+                q = corr[i] + R[i] @ c - u * v[i] * dt - R[j] @ c; corr[j, [0, 2]] = q[[0, 2]]; planted[j] = True; i = j
         e = corr - A
         for b in [i for i in range(n) if planted[i] and nxt(i) is not None and not planted[nxt(i)]]:
             k = 1; run = []
@@ -84,14 +84,19 @@ def plant(poses, Gs, rig, S, dt, loop=True, speed=None):
     return out
 
 
-def root_speed(Gs, rig, S, dt):
-    """figure units per second the floor runs back under the touching sole points (the median over all contacts)"""
+def travel(m):
+    """the unit ground direction a clip travels in, in the figure's frame: Motion.dir degrees from +z (forward) toward +x (its left)"""
+    a = math.radians(m.dir); return np.array([math.sin(a), 0., math.cos(a)])
+
+
+def root_speed(Gs, rig, S, dt, u=(0., 0., 1.)):
+    """figure units per second the floor runs back under the touching sole points along u (the median over all contacts)"""
     vel = []
     for sd in 'LR':
         P = [sole(g, rig, S, sd) - [0, S['floor'], 0] for g in Gs]
         for i in range(len(P) - 1):
             t = (P[i][:, 1] < PATCH) & (P[i + 1][:, 1] < PATCH)
-            if t.any(): vel.append((P[i + 1][t] - P[i][t]).mean(0)[2] / dt)
+            if t.any(): vel.append((P[i + 1][t] - P[i][t]).mean(0) @ np.asarray(u) / dt)
     return -float(np.median(vel)) if vel else 0.
 
 
@@ -102,7 +107,7 @@ def sample(m, fig, rig, S, ref=None):
     poses, Us, Gs = map(list, zip(*[grounded(m.at(u % 1. if m.loop else min(u, 1.)), fig, rig, S) for u in us]))
     if m.plant:
         sp = None if m.speed is None else [m.speed(min(u, 1.)) * (ref or 0.) / K for u in us]
-        poses, Us, Gs = map(list, zip(*[grounded(p, fig, rig, S) for p in plant(poses, Gs, rig, S, 1 / FPS, m.loop, sp)]))
+        poses, Us, Gs = map(list, zip(*[grounded(p, fig, rig, S) for p in plant(poses, Gs, rig, S, 1 / FPS, m.loop, sp, travel(m))]))
     feet = dict(L=[], R=[]); Gs = [rig.globals(U, m.gear(min(u, 1.)) if m.gear else {}) if rig.gear else G for U, G, u in zip(Us, Gs, us)]
     for G, u in zip(Gs, us):
         yaw = m.turn + (m.yaw(min(u, 1.)) if m.yaw else 0.)
@@ -135,7 +140,7 @@ def contacts(m, feet, ts, k, profile=None):
     slide: how far the sole points that touch the floor in two frames running move along it beyond the root's motion, added up over a
     contact (cm, the largest contact's).  A foot rolling from heel to toe moves its contact patch, not its touching points, so a roll is
     not a slide."""
-    res = dict(feet={}); vel = []; steps = {sd: [] for sd in feet}
+    res = dict(feet={}); vel = []; steps = {sd: [] for sd in feet}; u = travel(m)
     for sd in feet:
         P = feet[sd]; on = np.array([p[:, 1].min() < CONTACT_Y for p in P]); iv = []; k0 = None
         for i, c in enumerate(on):
@@ -145,13 +150,13 @@ def contacts(m, feet, ts, k, profile=None):
         for a, b in iv:
             for i in range(a, b):
                 t = (P[i][:, 1] < PATCH) & (P[i + 1][:, 1] < PATCH)
-                if t.any(): d = (P[i + 1][t] - P[i][t]).mean(0) / (ts[i + 1] - ts[i]); vel.append(d[2]); steps[sd].append((a, i, d))
+                if t.any(): d = (P[i + 1][t] - P[i][t]).mean(0) / (ts[i + 1] - ts[i]); vel.append(d @ u); steps[sd].append((a, i, d))
     speed = -float(np.median(vel)) * k if vel else 0.
     if abs(speed) < .05: speed = 0.
     v = np.full(len(ts), speed) if profile is None else np.asarray(profile, float)
     slide = {}
     for sd in feet:
-        for a, i, d in steps[sd]: slide[(sd, a)] = slide.get((sd, a), 0.) + float(np.hypot(d[0] * k, d[2] * k + v[i])) * (ts[i + 1] - ts[i]) * 100
+        for a, i, d in steps[sd]: slide[(sd, a)] = slide.get((sd, a), 0.) + float(np.hypot(d[0] * k + u[0] * v[i], d[2] * k + u[2] * v[i])) * (ts[i + 1] - ts[i]) * 100
     res.update(rootSpeed=round(speed, 4) if profile is None else round(float(np.mean(v)), 4), stride=round(speed * m.period, 4) if m.loop else None, maxPlantedSlideCm=round(max(slide.values(), default=0.), 2))
     if profile is not None: res['rootSpeedCurve'] = [round(float(x), 4) for x in v]
     return res

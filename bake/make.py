@@ -96,7 +96,7 @@ def build(cid, spec):
     V, F, info = surface(probe, U0, tx, spec['tris'], *([spec['region']] if 'region' in spec else []))
     rig = Rig(U0, fig.dim, gear=(gear.bones, gear.place) if gear else None)
     W = SK.subtree_shares(probe, rig, U0, V, tx); w = SK.weights_from_shares(rig, W, SK.adjacency(F, len(V)))
-    fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
+    fit = [fig_uniforms(fig, m.at(u)) for m in spec['motions'] if m.name in spec.get('fit', [m.name]) for u in (np.linspace(0, 1, 13)[:-1] if m.loop else np.linspace(0, 1, 12))]
     part = probe.dist(U0, V, tx)[1]; own = np.where(np.isin(np.round(part), spec['rigidParts']), part, np.nan) if 'rigidParts' in spec else None
     w = SK.refine(probe, rig, fit, V, w, tx, lam=.2, iters=4, level=ISO, own=own)
     S = probe.surf(U0, V, tx); mask, tint = LK.face_mask(probe, U0, V, fig.box)
@@ -127,12 +127,14 @@ def build(cid, spec):
     ibm = np.array([np.linalg.inv(np.block([[G0[i, :3, :3], G0[i, :3, 3:] * K], [np.zeros((1, 3)), np.ones((1, 1))]])) for i in range(len(G0))])
     clips, meta = [], {}; soles = AN.soles(rig, V, w, U0)
     for m in spec['motions']:
-        ref = meta.get(m.speed_of, {}).get('rootSpeed'); ts, Us, G, feet, _ = AN.sample(m, fig, rig, soles, ref=ref); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
+        ref = 1. if m.speed_of is None else meta.get(m.speed_of, {}).get('rootSpeed')      # no speed_of: m.speed is in m/s
+        ts, Us, G, feet, _ = AN.sample(m, fig, rig, soles, ref=ref); c = AN.clip(m, rig, G, ts, K, bind_t); clips.append(c)
         prof = [m.speed(min(u, 1.)) * ref for u in AN.frames(m)[1]] if m.speed else None
         meta[m.name] = dict(seconds=round(float(ts[-1]), 4), loop=m.loop, fps=AN.FPS, source=m.source, note=m.note, frames=len(ts),
                             face=next((k for k, f in exprs.items() if f == (m.face or Face())), 'neutral'), events=m.events,
                             translatedBones=[rig.bones[b].name for b in c.trans], planted=m.plant, **AN.contacts(m, feet, ts, K, prof))
         meta[m.name].update(m.link)
+        if m.dir: meta[m.name]['rootDirDeg'] = round(float(m.dir), 3)
         if m.yaw: meta[m.name]['rootYawDeg'] = [round(float(m.yaw(min(u, 1.))), 3) for u in AN.frames(m)[1]]
         for k in (m.curves(0.) if m.curves else {}): meta[m.name][k] = [round(float(m.curves(min(u, 1.))[k]), 4) for u in AN.frames(m)[1]]
 
