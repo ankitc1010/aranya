@@ -16,7 +16,7 @@ export interface ClipInfo {
 export type ClipTable = ReadonlyMap<string, ClipInfo>;
 
 type Task =
-  | { readonly kind: 'move'; readonly path: Vec3[]; readonly speed: number; readonly within: number; readonly clip: string; readonly face: Vec3 | null; done: boolean }
+  | { readonly kind: 'move'; readonly path: Vec3[]; readonly speed: number; readonly within: number; readonly clip: string; readonly face: Vec3 | null; done: boolean; left: number }
   | { readonly kind: 'fly'; readonly path: readonly Vec3[]; readonly seconds: number; t: number; readonly clip: string; readonly bank: boolean; done: boolean }
   | { readonly kind: 'act'; readonly clip: string; readonly hold: boolean; readonly loop: boolean; readonly speed: number; done: boolean };
 
@@ -90,7 +90,14 @@ export const yawTo = (from: Vec3, to: Vec3): number => Math.atan2(to[0] - from[0
 export function startMove(a: StoryActor, path: readonly Vec3[], o: { readonly speed: number; readonly within: number; readonly run: boolean; readonly face: Vec3 | null }): void {
   const loco = locomotion(a.clips);
   a.airborne = false;
-  a.task = { kind: 'move', path: [...path], speed: o.speed, within: o.within, clip: o.run ? loco.run : loco.walk, face: o.face, done: false };
+  // A walk always ends: by its length at its speed, twice over and three seconds more, it is done wherever it stands.
+  let length = 0;
+  let from = a.pos;
+  for (const p of path) {
+    length += Math.hypot(p[0] - from[0], p[2] - from[2]);
+    from = p;
+  }
+  a.task = { kind: 'move', path: [...path], speed: o.speed, within: o.within, clip: o.run ? loco.run : loco.walk, face: o.face, done: false, left: (length / Math.max(o.speed, 0.1)) * 2 + 3 };
 }
 
 export function startFly(a: StoryActor, path: readonly Vec3[], seconds: number, clip: string | null, bank: boolean): void {
@@ -129,6 +136,8 @@ export function stepActor(a: StoryActor, dt: number, ground: (x: number, z: numb
   const loco = locomotion(a.clips);
   const task = a.task;
   if (task?.kind === 'move' && !task.done) {
+    task.left -= dt;
+    if (task.left <= 0) task.path.length = 0;
     const next = task.path[0];
     if (next === undefined) {
       task.done = true;

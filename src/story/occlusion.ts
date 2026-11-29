@@ -213,7 +213,8 @@ export function standClear(occ: readonly Occluder[], x: number, z: number, room 
   for (let pass = 0; pass < 3; pass += 1) {
     let moved = false;
     for (const o of occ) {
-      if (o.kind !== 'cylinder' || o.r < 0.12) continue;
+      // Only what a figure could not stand in: a trunk, a hut, a boulder. A brook's bank or a thorn bed is leapt.
+      if (o.kind !== 'cylinder' || o.r < 0.12 || o.y1 - o.y0 < 1.6) continue;
       const dx = px - o.x, dz = pz - o.z, d = Math.hypot(dx, dz), need = o.r + room;
       if (d >= need) continue;
       const [ux, uz] = d < 1e-6 ? [1, 0] : [dx / d, dz / d];

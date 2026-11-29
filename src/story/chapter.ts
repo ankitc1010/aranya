@@ -1035,9 +1035,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       act();
       for (const a of actors.values()) {
         stepActor(a, dt, ground);
-        if (a.airborne || a.task?.kind === 'fly') continue;
-        const [x, z] = a.visible && a.task?.kind === 'move' && !a.task.done ? standClear(occ, a.pos[0], a.pos[2], 0.3) : [a.pos[0], a.pos[2]];
-        a.pos = [x, ground(x, z), z];
+        if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];
       }
       if (director) {
         recheck();
