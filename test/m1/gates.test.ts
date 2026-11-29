@@ -7,7 +7,8 @@ import { DT } from '../../src/sim/math';
 import { MOVE } from '../../src/sim/move';
 import { copyPose, createPose, forward, maxJointAngle, rotateVec, sampleClip, type Pose } from '../../src/sim/pose';
 import { createProbe } from '../../src/sim/probe';
-import { body, deg, dirAt, loadRam, NEEDS, quantile, rad, run, seq, type Cue, type MoveId } from './harness';
+import { body, deg, dirAt, NEEDS, quantile, rad, run, seq, type Cue, type MoveId } from './harness';
+import { loadRam } from './ram';
 
 /*
  * The slice's gates (docs/DESIGN_RUNTIME.md, Measurements; src/sim/probe.ts defines each number) on Ram's real file,

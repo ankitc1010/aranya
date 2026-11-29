@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { clipSource, createAnimator, type AnimSample, type PoseAnimator } from '../../src/sim/anim/animator';
 import type { BodyMotion, MotionNeed, MotionRequest, Stance, UpperMotion } from '../../src/sim/anim/motion';
-import { parseCharacter, type Character } from '../../src/sim/character';
+import type { Character } from '../../src/sim/character';
 import type { Drive, MoveDef } from '../../src/sim/combat/moves';
 import { coastDistance, moveVelocity, type HeroStep } from '../../src/sim/hero';
 import type { InputFrame } from '../../src/sim/input';
@@ -10,11 +8,10 @@ import { DT, springAngle, type Radians, type Vec2, type Vec3 } from '../../src/s
 import { MOVE } from '../../src/sim/move';
 import type { Ground } from '../../src/sim/physics';
 import { createProbe, type Probe } from '../../src/sim/probe';
-import ram from '../../src/heroes/ram';
 import kit from '../../src/heroes/ram-combat';
 
 /*
- * Ram's real file through the real door: clipSource behind createAnimator, stepped with a PoseDrive each tick, and
+ * Ram through the real door: clipSource behind createAnimator, stepped with a PoseDrive each tick, and
  * measured by the slice's own probe (src/sim/probe.ts). The capsule is P1's law (hero.ts moveVelocity) with the
  * harness's own cap on speed; moves follow the kit's phases and D1's drive laws (combat/moves.ts Drive).
  */
@@ -23,17 +20,6 @@ export type MoveId = keyof typeof kit.moves;
 
 export const NEEDS: readonly MotionNeed[] = Object.values(kit.moves).map((m) => m.motion);
 export const flat: Ground = { ground: () => ({ y: 0, normal: [0, 1, 0] }) };
-
-let cached: Character | null = null;
-export async function loadRam(): Promise<Character> {
-  if (cached) return cached;
-  const dir = join(import.meta.dirname, '..', '..', 'public', 'chars');
-  const b = readFileSync(join(dir, 'rama.glb'));
-  const r = await parseCharacter(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), JSON.parse(readFileSync(join(dir, 'rama.json'), 'utf8')), ram.clips);
-  if (!r.ok) throw new Error(`rama does not load: ${JSON.stringify(r.errors)}`);
-  cached = r.value;
-  return cached;
-}
 
 export function body(ch: Character): PoseAnimator {
   return createAnimator(ch, clipSource(ch, NEEDS));
