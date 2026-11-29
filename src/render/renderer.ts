@@ -15,6 +15,7 @@ import { createTrueSight } from './panchavati';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
+import { STORY_CASTERS } from './chase-art';
 import { createScaleControl } from './resolution';
 import { createSky, updateSky } from './sky';
 import { inkHull, parseFilmLight, patchToon, toonMaterial, toonShared, updateToonView, type FilmLight } from './toon';
@@ -174,7 +175,7 @@ export async function createRenderer(
   ground.frustumCulled = false;
   scene.add(ground);
 
-  const props = buildProps(world, light, scene, new Set(['tree', 'rock', 'post']));
+  const props = buildProps(world, light, scene, new Set(['tree', 'rock', 'post', ...STORY_CASTERS]));
   const sky = createSky(light);
   scene.add(sky);
 
