@@ -93,6 +93,8 @@ export interface PanchavatiOptions<C extends string> {
   readonly at: MarkName;
   readonly face: MarkName;
   readonly encounter?: EncounterDef;
+  /** Mechanics this path adds to the scenery: Laxman's practice posts. */
+  readonly mechanics?: readonly MechanicSpec[];
 }
 
 /** Panchavati as a stage for one path: the heroes it plays, where he starts, and the fights the beats bring in. */
@@ -111,7 +113,7 @@ export function panchavati<C extends string>(o: PanchavatiOptions<C>): StageDef<
       { kind: 'bush', count: 120, ring: [4, 110], avoidPath: 1.8, avoid: AVOID },
       { kind: 'grass', count: 2600, ring: [0, 95], avoidPath: 0.6 },
     ],
-    mechanics: [decor(scenery())],
+    mechanics: [decor(scenery()), ...(o.mechanics ?? [])],
     arena: defineArena({ blocks: [...HUNT_LOGS, ...COVER] }),
     ...(o.encounter ? { encounter: o.encounter } : {}),
   });
