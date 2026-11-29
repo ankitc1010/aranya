@@ -133,6 +133,8 @@ export interface FoeView {
   readonly broken: boolean;
   /** The encounter's last demon. */
   readonly last: boolean;
+  /** The brother it is after: the director's orders, else its own last intent. */
+  readonly target: ActorId | null;
   readonly attack: { readonly move: string; readonly target: ActorId | null; readonly liveIn: Seconds; readonly doneIn: Seconds; readonly guard: GuardClass; readonly reach: number } | null;
 }
 
@@ -142,6 +144,8 @@ export interface AllyBrainCtx extends BrainCtx {
   readonly foes: readonly FoeView[];
   readonly wards: readonly Ward[];
   readonly parried: ActorId | null;
+  /** Static geometry: a clear shot, room to back away. */
+  readonly space: Pick<CombatSpace, 'ray' | 'sweep'>;
   readonly seed: number;
   /** Real seconds since this brain took over from the player. */
   readonly since: Seconds;
