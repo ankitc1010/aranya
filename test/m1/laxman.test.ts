@@ -22,9 +22,8 @@ const log = (...xs: unknown[]) => console.log('[laxman gates]', ...xs);
 // Known misses at the M4 merge, held so they cannot grow. Each goes when its fix lands.
 // strike3_<d>: the declared speed is 0.053 to 0.056 m/s off the feet, against 0.05; the bake must declare what it plants.
 const OPEN_GAIT: ReadonlySet<string> = new Set(['strike3_f rootSpeed', 'strike3_l rootSpeed', 'strike3_r rootSpeed', 'strike3_b rootSpeed']);
-// The reversal: locomotion.ts holds run_stop until he faces the stick, which a held facing never does (M4's report).
 // lastStand: 0.71 degrees against a nearly still clip.
-const OPEN_JUMP: Readonly<Record<string, number>> = { 'stick steps 135 degrees at a run, facing held': 17.93, 'lastStand strafe hit from f': 2.85 };
+const OPEN_JUMP: Readonly<Record<string, number>> = { 'lastStand strafe hit from f': 2.85 };
 const cm = (x: number) => x.toFixed(2);
 
 const { ch, sidecar } = await loadLaxman();

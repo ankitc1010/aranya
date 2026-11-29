@@ -141,6 +141,7 @@ const UPPERS: readonly (readonly [string, ReturnType<typeof seq>])[] = [
 const TURNS: readonly (readonly [string, ReturnType<typeof seq>])[] = [
   ['stick steps through 8 directions at a run, facing held', seq(...DIR_NAMES.map((d) => [0.5, at(DIRS[d])] as const), [0.5, at(0)])],
   ['stick steps 135 degrees at a run, facing held', seq([0.6, at(0)], [0.6, at(135)], [0.6, at(-90)], [0.6, at(45)], [0.6, at(180)])],
+  ['stick steps 135 degrees at 3.2 m/s, facing held (past the stop speed)', seq([0.6, at(0, 3.2)], [0.6, at(135, 3.2)], [0.6, at(-90, 3.2)], [0.6, at(45, 3.2)], [0.6, at(180, 3.2)])],
   ['stick steps through 8 directions at a walk, facing held', seq(...DIR_NAMES.map((d) => [0.6, at(DIRS[d], 1.2)] as const))],
   ['forward run into a strafe and back, facing held', seq([0.8, at(0, 5.6)], [0.8, at(90)], [0.8, at(0, 5.6)])],
   ['facing follows: run, swerve, reverse, stop (the slice start, stop and turn)', seq([0.3, { stick: [0, 0] }], [1, { stick: dirAt(0) }], [0.6, { stick: dirAt(rad(70)) }], [1, { stick: dirAt(rad(-110)) }], [1, { stick: [0, 0] }], [0.6, { stick: dirAt(rad(160)), speed: 1.2 }], [0.6, { stick: [0, 0] }])],
