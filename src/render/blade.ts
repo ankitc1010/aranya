@@ -23,6 +23,12 @@ const RISE = 0.35, FALL = 0.6;
 const LIFE = { spark: 0.22, parry: 0.4, streak: 0.4, ember: 1.6 } as const;
 const SPARKS = 24, EMBERS = 160;
 
+/** The renderer's scene does not update world matrices on its own: each mesh here is a root, so its matrix is its world. */
+const place = (o: THREE.Object3D) => {
+  o.updateMatrix();
+  o.matrixWorld.copy(o.matrix);
+};
+
 const additive = (color: THREE.Color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
 /** A four-pointed star on a quad, white-hot at its centre: a spark, or the parry's flash. */
@@ -166,6 +172,7 @@ export function createBladeView(scene: THREE.Scene): BladeView {
         (m.line.material as THREE.MeshBasicMaterial).opacity = k;
         (m.glow.material as THREE.MeshBasicMaterial).opacity = 0.35 * k * (0.85 + 0.15 * Math.sin(now * 5));
         m.line.rotation.y = -sweep * Math.PI * 2;
+        for (const x of [m.line, m.glow, m.wall]) place(x);
         const u = (m.wall.material as THREE.ShaderMaterial).uniforms;
         u.uK!.value = k * sweep;
         u.uTime!.value = now;
@@ -187,21 +194,27 @@ export function createBladeView(scene: THREE.Scene): BladeView {
         const k = 1 - age / s.life;
         s.m.quaternion.copy(camera.quaternion);
         s.m.scale.setScalar(s.size * (0.6 + 0.6 * (1 - k)));
+        place(s.m);
         (s.m.material as THREE.ShaderMaterial).uniforms.uK!.value = k;
       }
       const pk = (now - parryAt) / LIFE.parry;
       parryRing.visible = parryAt >= 0 && pk >= 0 && pk < 1;
       if (parryRing.visible) {
         parryRing.scale.setScalar(0.6 + pk * 2.4);
+        place(parryRing);
         (parryRing.material as THREE.MeshBasicMaterial).opacity = 1 - pk;
       }
       const sk = (now - streakAt) / LIFE.streak;
       streak.visible = streakAt >= 0 && sk >= 0 && sk < 1;
-      if (streak.visible) (streak.material as THREE.MeshBasicMaterial).opacity = 1 - sk * sk;
+      if (streak.visible) {
+        (streak.material as THREE.MeshBasicMaterial).opacity = 1 - sk * sk;
+        place(streak);
+      }
 
       embers.visible = burst !== null && now - burst.born < LIFE.ember;
       if (embers.visible && burst !== null) {
-        const t = now - burst.born, k = t / LIFE.ember;
+        // A draw between ticks can fall just before the burst's tick: its age starts at zero, not below.
+        const t = Math.max(0, now - burst.born), k = t / LIFE.ember;
         for (let i = 0; i < EMBERS; i += 1) {
           const r = burst.seeds[i * 4]!, a = burst.seeds[i * 4 + 1]! * Math.PI * 2, h = burst.seeds[i * 4 + 2]!, hot = burst.seeds[i * 4 + 3]! < 0.45;
           const out = (0.25 + r * 1.1) * Math.sqrt(t) * 1.4;

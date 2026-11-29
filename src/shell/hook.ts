@@ -52,7 +52,9 @@ export interface AranyaHook {
     readonly hud: { readonly health: number; readonly meter: number; readonly lastStand: number | null; readonly label: Record<string, string | boolean>; readonly reticle: { readonly aiming: boolean; readonly target: number | null; readonly zone: string | null } };
     /** Where the camera looks, yaw with the hero's sense (toward +x positive): what the crosshair and hip fire follow. */
     readonly view: { readonly yaw: number };
-    readonly others: readonly { readonly id: number; readonly pos: readonly [number, number, number]; readonly move: string; readonly health: number }[];
+    readonly others: readonly { readonly id: number; readonly pos: readonly [number, number, number]; readonly move: string; readonly upper: string | null; readonly health: number; readonly faction: string; readonly target: number | null; readonly attack: { readonly liveIn: number; readonly guard: string; readonly target: number | null } | null }[];
+    readonly hero: number;
+    readonly wards: readonly { readonly at: readonly [number, number, number]; readonly radius: number; readonly left: number }[];
     readonly warnings: readonly SeamWarning[];
   };
 }
@@ -104,7 +106,9 @@ export function exposeHook(game: Game, renderer: Renderer, layout: () => Layout,
         focus: { mode: f.focus.mode, scale: f.focus.scale },
         hud: { health: f.hud.health, meter: f.hud.meter, lastStand: f.hud.lastStand, label: { ...f.hud.label }, reticle: { ...f.hud.reticle } },
         view: { yaw: Math.atan2(f.camera.target[0] - f.camera.eye[0], f.camera.target[2] - f.camera.eye[2]) },
-        others: f.actors.filter((a) => a.id !== f.hero).map((a) => ({ id: a.id, pos: a.pos, move: a.move, health: a.health })),
+        others: f.actors.filter((a) => a.id !== f.hero).map((a) => ({ id: a.id, pos: a.pos, move: a.move, upper: a.upper ?? null, health: a.health, faction: a.faction, target: a.target ?? null, attack: a.attack ?? null })),
+        hero: f.hero,
+        wards: f.wards.map((w) => ({ at: w.at, radius: w.radius, left: w.left })),
         warnings: game.warnings,
       };
     },
