@@ -4,22 +4,18 @@ import type { ActOut, HitSpec, MoveRef, Reaction } from './moves';
 import type { CombatSpace } from './space';
 
 /**
- * Owner: P1 (the engine). F1 reads it.
+ * Each tick resolve places every live hit shape (bone shapes from the final pose, root shapes from the body), steps
+ * every projectile with gravity and sweeps it, tests both against hostile hurtboxes placed from the final pose, and
+ * logs a Hit per landing. Iframes and armour are this tick's, from the act step.
  *
- * Where hits land. Resolve is the only writer of vitals and of the projectile pool. Each tick it places every live
- * hit shape (bone shapes from the final pose, root shapes from the body), steps every projectile with gravity and
- * sweeps it, tests both against hostile hurtboxes placed from the final pose, and logs a Hit per landing. Iframes and
- * armour are this tick's, from the act step, so a dodge started on this tick already protects.
- *
- * A Hit changes the victim's vitals now and its body next tick: the act step reads it as an Incoming reaction. So no
- * system writes another's table and the order of actors never matters.
+ * A Hit changes the victim's vitals now and its body next tick: the act step reads it as an Incoming reaction.
  */
 
 export interface ProjectileSpec {
   /** An art key: the hero's renderer draws the hero's arrows, `render/encounter.ts` draws the rest by this key, and an unknown key draws a plain dart. */
   readonly kind: string;
   readonly speed: number;
-  /** Downward acceleration, m/s². Arrows drop at less than g so a 40 m shot needs a readable lift, not a lob. */
+  /** Downward acceleration, m/s². */
   readonly gravity: number;
   readonly radius: number;
   readonly life: Seconds;
@@ -40,7 +36,7 @@ export interface Projectile {
   readonly struck: readonly ActorId[];
 }
 
-/** A landed hit. `dir` is the direction it travelled, unit, so reactions play from the side it came from. */
+/** A landed hit. `dir` is the direction it travelled, unit. */
 export interface Hit {
   readonly by: MoveRef;
   readonly to: ActorId;
@@ -77,7 +73,7 @@ export interface ResolveOut {
   readonly vitals: ReadonlyMap<ActorId, Vitals>;
   readonly projectiles: readonly Projectile[];
   readonly hits: readonly Hit[];
-  /** A projectile that will land a lethal hit on the encounter's last demon within KILLCAM_LEAD: the kill cam's trigger. */
+  /** A projectile that will land a lethal hit on the encounter's last demon within KILLCAM_LEAD. */
   readonly finishing: { readonly projectile: number; readonly victim: ActorId; readonly eta: Seconds } | null;
 }
 
@@ -85,7 +81,7 @@ export function resolve(i: ResolveIn): ResolveOut {
   throw new Error('not implemented: P1');
 }
 
-/** Damage after the zone and armour: one rule, so a headshot doubles on every demon alike. */
+/** Damage after the zone and armour. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
   throw new Error('not implemented: P1');
 }

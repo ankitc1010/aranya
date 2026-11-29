@@ -1,21 +1,6 @@
 import type { Seconds } from '../math';
 import type { ActorId } from './actor';
 
-/**
- * Time scale. The tick stays a fixed 60 Hz of real time; slow motion scales the dt each system integrates with, so
- * the world still gets 60 poses and 60 physics steps a real second and slow motion is smooth, not choppy. Input, the
- * input buffer, the camera and the meter's drain run on real dt.
- *
- * The hero's body runs at the world's scale: his capsule, his dodge and his feet move as slowly as the demons, so a
- * dodge covers the distance the encounter was tuned for and his feet stay planted against slowed physics. His upper
- * track runs faster than the world (FOCUS.heroUpper): the draw and the release, so he chains shots in Divya Drishti.
- * That is the power, and it is the only place his clock differs. Input-to-motion stays zero ticks: the velocity
- * still answers the stick on the tick, at the world's scale.
- *
- * Gameplay windows (phases, iframes, cooldowns) count actor time, so a dodge's iframes cover the same share of the
- * dodge in slow motion. The input buffer counts real time, so a press feels the same at any scale.
- */
-
 export interface Scales {
   readonly world: number;
   readonly heroBody: number;
@@ -34,7 +19,7 @@ export interface FocusTuning {
   /** Meter, 0..1: drain per real second while focused; gains per event. */
   readonly drain: number;
   readonly gain: { readonly hit: number; readonly headshot: number; readonly perfectDodge: number; readonly kill: number };
-  /** Scale changes ease over this much real time, so slow motion settles in rather than cutting. */
+  /** Scale changes ease over this much real time. */
   readonly ease: Seconds;
 }
 
@@ -56,7 +41,7 @@ export type FocusMode =
   | { readonly kind: 'lastStand'; readonly by: ActorId; readonly until: Seconds }
   | { readonly kind: 'killcam'; readonly projectile: number; readonly victim: ActorId; readonly until: Seconds | null };
 
-/** Written only by the focus system. `real` is real seconds since the stage began. */
+/** `real` is real seconds since the stage began. */
 export interface FocusState {
   readonly meter: number;
   readonly mode: FocusMode;
@@ -65,7 +50,7 @@ export interface FocusState {
 }
 
 export type FocusEvent =
-  /** The Divya Drishti button was tapped. It is a toggle, not a hold, so the right thumb stays free to aim. */
+  /** The Divya Drishti button was tapped. */
   | { readonly kind: 'toggle' }
   | { readonly kind: 'dive' }
   | { readonly kind: 'hit'; readonly headshot: boolean }

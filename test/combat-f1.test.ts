@@ -1,7 +1,5 @@
 import { describe, it } from 'vitest';
 
-/* The combat seam's promises (docs/DESIGN_COMBAT.md), F1's. Each todo becomes a test when that unit lands. */
-
 describe('demons (F1)', () => {
   it.todo('F1: the director never grants more melee tokens than SQUAD.tokens.melee at once, and a dead holder frees its lease');
   it.todo('F1: a headless run shows a flank after the hero stays in cover for SQUAD.flankAfter');

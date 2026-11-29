@@ -1,7 +1,5 @@
 import { describe, it } from 'vitest';
 
-/* The combat seam's promises (docs/DESIGN_COMBAT.md), P1's. Each todo becomes a test when that unit lands. */
-
 describe('combat world (P1)', () => {
   it.todo('P1: every system writes only its own table; a seeded write to another table fails tsc (world.ts order)');
   it.todo('P1: a hit landed on tick n plays its reaction on tick n+1, whatever the order of actors');

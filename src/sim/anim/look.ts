@@ -5,9 +5,6 @@ import { mulQuat } from '../pose';
 import type { AnimDrive } from './animator';
 import { axisAngle, expQuat, logQuat, refresh, turnJoint } from './quat';
 
-/* Look-at: a procedural layer on top of the inertialized pose. Owner: P1. P1's aim layer replaces this layer on the same
-   three joints (last spine joint, neck, head) and reads `AnimDrive.aim`. The animator owns its state. */
-
 const q = new Float32Array(8);
 const ONE = new Uint16Array(1);
 const v = new Float32Array(3);
@@ -35,7 +32,6 @@ export interface LookState {
   readonly joints: readonly Joint[];
 }
 
-/** The joints whose rotation look writes: the last spine joint, the neck and the head. */
 export const lookJoints = (rig: Rig): readonly Joint[] => [rig.spine[rig.spine.length - 1]!, rig.neck, rig.head];
 
 export function createLook(rig: Rig): LookState {
@@ -67,7 +63,6 @@ export function applyLook(s: LookState, rig: Rig, d: AnimDrive, model: ModelPose
   [s.pitch, s.pitchVel] = spring(s.pitch, s.pitchVel, pitchGoal, t.halflife, dt);
   [s.weight, s.weightVel] = spring(s.weight, s.weightVel, weightGoal, t.weightHalflife, dt);
 
-  // Pitch up is a turn about his right, -X.
   axisAngle(0, 1, 0, s.yaw, q, 0);
   axisAngle(-1, 0, 0, s.pitch, q, 4);
   mulQuat(q, 0, q, 4, q, 0);

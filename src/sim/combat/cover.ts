@@ -2,17 +2,6 @@ import type { Radians, Vec2, Vec3 } from '../math';
 import type { ActorId, Body } from './actor';
 import type { CoverSpec } from './arena';
 
-/**
- * Owner: P1. Flanking, which reads this map, is F1's (`flankPoints` in squad.ts).
- *
- * Cover points, one map for the hero and the demons alike. Built once at load from the arena's cover specs and
- * from solid props that are tall enough (a tree trunk is high cover with two edges). A point is a place to stand
- * with its back to an obstacle: Ram presses against it, a demon archer crouches behind it.
- *
- * Occupancy is not stored here. Each actor's body says which cover it holds (Body.cover, written by its own move
- * step); the map derives who is where at read time, so the hero and a demon can never both "own" a write.
- */
-
 export type CoverId = number & { readonly __cover: unique symbol };
 
 export interface CoverPoint {
@@ -33,13 +22,13 @@ export interface CoverPoint {
 
 export interface CoverMap {
   readonly points: readonly CoverPoint[];
-  /** The best point within `radius` against a threat from `threat`, for the hero's cover button and a demon's goal. */
+  /** The best point within `radius` against a threat from `threat`. */
   best(from: Vec2, radius: number, threat: Vec3 | null, occupied: ReadonlySet<CoverId>): CoverPoint | null;
   /** Whether a point protects against a shooter at `from`: the obstacle is between them. */
   protects(point: CoverId, from: Vec3): boolean;
 }
 
-/** Who holds which cover, derived from the bodies: the one place occupancy is computed. */
+/** Who holds which cover, derived from the bodies. */
 export function occupancy(bodies: ReadonlyMap<ActorId, Body>): ReadonlyMap<CoverId, ActorId> {
   throw new Error('not implemented: P1');
 }

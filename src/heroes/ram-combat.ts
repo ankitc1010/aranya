@@ -1,20 +1,5 @@
 import { defineKit, type Mark, type Window } from '../sim/combat/moves';
 
-/**
- * Ram's combat kit: every move, and the cancel table as data. The act interpreter reads only this, so a cancel
- * window is tuned here and nowhere else. Numbers are D1's first cut; P1 tunes them on the phone. The ids are typed
- * against this kit, so a cancel naming a move Ram lacks fails tsc.
- *
- * Which button asks for which move is the hero brain's job (P1), in context:
- *   Fire       drawing: release. Not drawing, a hostile inside 2.2 m: staff. Otherwise: quickDraw
- *   Aim        held: draw, holding at full; released without Fire: the draw eases back down
- *   Dodge      aiming: dive (the shoot-dodge). Sprinting: slide. Otherwise: roll, toward the stick
- *   Jump       facing vaultable low cover within reach, or in low cover: vault. Otherwise: jump
- *   Crouch     sprinting: slide. Otherwise: toggles the crouch stance. It is not the cover button
- *   stick      pushed into a cover wall for 0.15 s: coverEnter. Away from it in cover for 0.2 s: coverLeave
- * Body moves that free the upper track (slide, dive, jump, cover, lastStand) let the bow keep drawing and firing.
- */
-
 const any: Window = 'any';
 const from = (phase: string, u: number, to: Mark | 'end' = 'end'): Window => [[phase, u], to];
 
@@ -35,7 +20,6 @@ export default defineKit({
   death: 'death',
   lastStand: 'lastStand',
   moves: {
-    /* body track */
     roll: {
       track: 'body', upper: 'claimed',
       phases: [{ name: 'go', dur: 0.1 }, { name: 'roll', dur: 0.32 }, { name: 'rise', dur: 0.18 }],
@@ -157,7 +141,6 @@ export default defineKit({
       motion: need('death', 'falls, bow dropped', 'knockdown'),
     },
 
-    /* upper track */
     draw: {
       track: 'upper',
       phases: [{ name: 'raise', dur: 0.16 }, { name: 'pull', dur: 0.3 }, { name: 'full', dur: 0 }],

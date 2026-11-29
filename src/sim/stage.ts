@@ -20,9 +20,8 @@ export interface StageDef<C extends string = string> {
   readonly spawn: { readonly at: Vec2; readonly yaw: Radians };
   readonly scatter: readonly Scatter[];
   readonly mechanics: readonly MechanicSpec[];
-  /** Combat geometry: blocks, cover and vaults (combat/arena.ts). A stage with an arena and no encounter is a gym. */
   readonly arena?: ArenaDef;
-  /** Demons: waves and checkpoints (combat/encounter.ts). A stage without one has no demons. */
+  /** A stage without one has no demons. */
   readonly encounter?: EncounterDef;
 }
 

@@ -1,9 +1,5 @@
 import type { Radians, Seconds } from './math';
 
-/* The locomotion law's numbers, read by the slice's hero and by every combat actor's kit. Owner: P1. P1 moves
-   `moveVelocity`, `coastDistance` and `speedFor` here when it deletes `stepHero`. */
-
-/** The controller's numbers. The hero tests pin what they imply: time to run speed, stop distance, turn time. */
 export interface MoveTuning {
   readonly walk: number;
   readonly run: number;
@@ -14,16 +10,16 @@ export interface MoveTuning {
   readonly accelHalflife: Seconds;
   readonly brakeHalflife: Seconds;
   /**
-   * The most his feet can push sideways or back, m/s²: about what a body sells with planted feet and a lean. A turn
-   * at speed widens and a stop lengthens to stay inside them; a slow one feels neither.
+   * The most his feet can push sideways or back, m/s². A turn at speed widens and a stop lengthens to stay inside
+   * them; a slow one feels neither.
    */
   readonly maxTurn: number;
   readonly maxBrake: number;
-  /** The least he brakes by while slowing, m/s², so a stop ends instead of creeping on. */
+  /** The least he brakes by while slowing, m/s². */
   readonly minBrake: number;
   /** Facing spring halflife, lerped by speed from standing to running. */
   readonly turnHalflife: { readonly still: Seconds; readonly run: Seconds };
-  /** How fast a moving hero's heading swings toward the stick. The speed damps on its own, so a curve keeps its pace. */
+  /** How fast a moving hero's heading swings toward the stick. The speed damps on its own. */
   readonly steerHalflife: Seconds;
   /**
    * A stick further than this off his heading is a reversal: he plants and brakes along his heading, then pivots
@@ -32,7 +28,7 @@ export interface MoveTuning {
   readonly pivotFrom: Radians;
   /**
    * Slow, with the stick further than pivotHold off his facing, he turns on his planted feet before he pushes off,
-   * creeping toward the stick at no more than pivotCreep so the stick still moves him on its tick.
+   * creeping toward the stick at no more than pivotCreep.
    */
   readonly pivotHold: Radians;
   readonly pivotCreep: number;

@@ -36,10 +36,6 @@ import { subtree } from './quat';
  * for the kind entered (BLEND_HALFLIFE).
  */
 
-/**
- * What the game hands the animator each tick. The fields look.ts reads (`root`, `intent`, `look`, `aim`) keep their
- * meaning when M1 reworks the rest of the drive, so P1 never edits animator.ts and M1 never edits look.ts.
- */
 export interface AnimDrive {
   /**
    * The capsule as physics left it this tick, and `push`: the ground velocity the hero's own feet asked for this tick,
@@ -51,7 +47,7 @@ export interface AnimDrive {
   /** The action machine's one-shot, or null for locomotion. */
   readonly act: ActClip | null;
   readonly look: Vec3 | null;
-  /** The aim point while the bow is up, or null. P1's aim layer (look.ts) reads it; the slice never sets it. */
+  /** The aim point while the bow is up, or null. */
   readonly aim?: Vec3 | null;
   /** How far the capsule will coast before it halts if the stick stays centred, by the hero's braking law: a stop clip is matched to it. */
   readonly stopDistance: number;

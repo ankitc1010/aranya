@@ -5,9 +5,6 @@ import { mulQuat } from '../pose';
 import type { AnimDrive } from './animator';
 import { axisAngle, orientJoint, placeJoint, refresh, turnJoint } from './quat';
 
-/* Lean: a procedural layer on top of the inertialized pose. Owner: M1, with the source (the motion source's rework keeps
-   lean's inputs, `AnimDrive.root`). The animator owns its state. */
-
 const q = new Float32Array(8);
 const ONE = new Uint16Array(1);
 const DEG = 180 / Math.PI;

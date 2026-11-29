@@ -6,25 +6,13 @@ import type { ProjectileSpec } from './resolve';
 import type { TokenKind } from './squad';
 
 /**
- * Moves as data, and the one interpreter that runs them for every actor. Ram's fire and a brute's overhead slam are
- * the same kind of thing: a named timeline of phases, the windows in which other moves may cut it, what it hits and
- * when, what protects its user, and the motion it needs. A hero file and a category file each hold a Kit; the act
- * system reads only the Kit, so a new demon attack is a data edit and never an edit here.
- *
- * Two tracks per actor. The body track always runs exactly one body move (locomotion when nothing else). The upper
- * track runs at most one upper move (the bow's draw, hold, release). A body move declares whether it frees the upper
- * track: the shoot-dodge dive does, so Ram aims and looses mid-air; a roll does not. That one flag is how "aim while
- * running, sliding, diving or lying in a last stand" falls out of the table instead of special cases.
- *
  * Locomotion is the body track with nothing running (`ActState.body` null), and anything may start from it, cooldowns
  * and tokens allowing. Two transitions are not cancels but forced by vitals: `lastStand` when the hero's health first
  * reaches zero, `death` when an actor dies. Incoming reactions cut any move whose iframes do not cover the tick.
  *
- * Gameplay owns time. Phase lengths are seconds of actor time in the Kit. The motion source is told the phase and
- * the progress through it and fits its motion to that (motion.ts), so F1 tunes an attack before M1 has its motion.
+ * Phase lengths are seconds of actor time in the Kit.
  */
 
-/** A phase's name. The windup, active and recover triple is the attack convention; other moves name their own. */
 export type PhaseName = string;
 
 export interface Phase {
@@ -38,13 +26,8 @@ export type Mark = readonly [phase: PhaseName, u: number];
 /** A window from one mark to another, inclusive; `'end'` runs to the move's end. `'any'` is the whole move. */
 export type Window = readonly [from: Mark, to: Mark | 'end'] | 'any';
 
-/* ---------------------------------------------------------------------------------------------------------------
- * Hits. A hit shape is placed by resolve each tick it is active: bone shapes from the final pose, root shapes from
- * the body. A missile spawns a projectile instead, which resolve owns from then on.
- * -------------------------------------------------------------------------------------------------------------- */
-
 export type HitShape =
-  /** A capsule on a bone, swept from last tick's place to this one's, so a fast swing never tunnels. */
+  /** A capsule on a bone, swept from last tick's place to this one's. */
   | { readonly kind: 'blade'; readonly bone: HurtboxDef['bone']; readonly from: Vec3; readonly to: Vec3; readonly radius: number }
   /** A horizontal arc in front, `angle` its full width, between two heights above the feet. */
   | { readonly kind: 'arc'; readonly radius: number; readonly angle: Radians; readonly height: readonly [lo: number, hi: number] }
@@ -60,26 +43,22 @@ export type Reaction = 'flinch' | 'stagger' | 'knockdown' | 'launch' | 'grab';
 
 export interface HitSpec {
   readonly shape: HitShape;
-  /** When it is live. A missile spawns on the window's first tick. */
+  /** A missile spawns on the window's first tick. */
   readonly live: Window;
   readonly damage: number;
   readonly poise: number;
   readonly reaction: Reaction;
   /** Knockback speed along the hit's direction, m/s. */
   readonly push: number;
-  /** Unblockable attacks cannot be stopped by cover; their telegraph says so (a red flash). */
+  /** Unblockable attacks cannot be stopped by cover. */
   readonly throughCover?: boolean;
 }
 
-/** How an attack warns: `cue` is a category's `TelegraphCue`, which the renderer and the audio draw; `lead` is seconds before the hit goes live. */
+/** `lead` is seconds before the hit goes live. */
 export interface Telegraph {
   readonly cue: string;
   readonly lead: Seconds;
 }
-
-/* ---------------------------------------------------------------------------------------------------------------
- * A move.
- * -------------------------------------------------------------------------------------------------------------- */
 
 export interface MoveDef<M extends string> {
   readonly track: 'body' | 'upper';
@@ -90,7 +69,7 @@ export interface MoveDef<M extends string> {
   readonly cancels: { readonly [K in NoInfer<M>]?: Window };
   /** Where it goes on its own when its last phase ends. Absent: locomotion (body) or nothing (upper). */
   readonly then?: NoInfer<M>;
-  /** From here on the stick takes the body back to locomotion: the slice's moveCancel. Absent: only at the end. */
+  /** From here on the stick takes the body back to locomotion. Absent: only at the end. */
   readonly free?: Mark;
   /** This phase lasts while the brain holds (a full draw) or until something cuts it (cover, a last stand). */
   readonly holds?: PhaseName;
@@ -114,17 +93,12 @@ export interface MoveDef<M extends string> {
 export type Drive =
   | { readonly kind: 'stick'; readonly maxSpeed: number }
   | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target'; readonly air?: Seconds }
-  /** Slide: speed decays from the entry speed by `friction` m/s², so its distance grows with how fast he came in. */
+  /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
   | { readonly kind: 'vault'; readonly over: number; readonly height: number }
   | { readonly kind: 'jump'; readonly up: number }
   | { readonly kind: 'rooted' };
 
-/**
- * Everything an actor brings to the world: its moves, its vitals, its hurtboxes, its senses and its locomotion law.
- * A hero file and a category file each build one. `M` is the kit's own move ids, so a cancel table naming a move the
- * kit lacks fails to compile.
- */
 export interface Kit<M extends string = string> {
   /** The kit's move ids are inferred from these keys alone; every other mention of a move is checked against them. */
   readonly moves: { readonly [K in M]: MoveDef<M> };
@@ -132,23 +106,18 @@ export interface Kit<M extends string = string> {
   readonly hurtboxes: readonly HurtboxDef[];
   readonly senses: Senses;
   readonly locomotion: Partial<MoveTuning>;
-  /** Which move each reaction plays. Every kit must answer every reaction, so a new reaction fails every kit. */
+  /** Which move each reaction plays. */
   readonly reactions: { readonly [R in Reaction]: NoInfer<M> };
   readonly death: NoInfer<M>;
   /** The hero's only: the move vitals force when health first reaches zero. */
   readonly lastStand?: NoInfer<M>;
 }
 
-/** A move of some actor, for percepts and logs. */
 export interface MoveRef {
   readonly actor: ActorId;
   readonly move: string;
   readonly instance: number;
 }
-
-/* ---------------------------------------------------------------------------------------------------------------
- * The interpreter's state and output.
- * -------------------------------------------------------------------------------------------------------------- */
 
 /** A running move. `t` is actor time since it began; the phase and its share derive from the kit's phases. */
 export interface Running<M extends string> {
@@ -162,7 +131,6 @@ export interface Running<M extends string> {
   readonly struck: readonly ActorId[];
 }
 
-/** Written only by the act system. */
 export interface ActState<M extends string> {
   readonly body: Running<M> | null;
   readonly upper: Running<M> | null;
@@ -173,7 +141,6 @@ export interface ActState<M extends string> {
   readonly nextInstance: number;
 }
 
-/** What this tick's act step hands the rest of the tick. */
 export interface ActOut<M extends string> {
   readonly state: ActState<M>;
   /** The velocity the actor's feet ask for, before collision. The move system integrates it. */
@@ -182,9 +149,8 @@ export interface ActOut<M extends string> {
   readonly invulnerable: boolean;
   /** Poise damage scale this tick (armour), 1 without. */
   readonly armour: number;
-  /** Hits live this tick, for resolve to place and test. */
+  /** Hits live this tick. */
   readonly live: readonly { readonly ref: MoveRef; readonly hit: HitSpec; readonly first: boolean }[];
-  /** What the body and the upper body should show, for the motion source. */
   readonly motion: Omit<MotionRequest, 'root' | 'dt'>;
   readonly events: readonly ActEvent[];
 }
@@ -212,7 +178,7 @@ export interface ActCtx<M extends string> {
   /** This actor's dt for each track, time scale applied (time.ts). */
   readonly dt: { readonly body: Seconds; readonly upper: Seconds };
   readonly time: Seconds;
-  /** Real ticks, for the input buffer, which stays real time so a press's timing feels the same in slow motion. */
+  /** Real ticks, for the input buffer. */
   readonly tick: number;
 }
 
@@ -239,10 +205,9 @@ export function inWindow(phases: readonly Phase[], w: Window, t: Seconds): boole
   throw new Error('not implemented: P1');
 }
 
-/** Input presses wait this long, real time, for the move they ask for to become legal: the slice's 9 ticks. */
+/** Input presses wait this long, real time, for the move they ask for to become legal. */
 export const BUFFER: Seconds = 0.15;
 
-/** Identity, so a kit file reads as a declaration and its cancel table is checked against its own move ids. */
 export function defineKit<M extends string>(kit: Kit<M>): Kit<M> {
   return kit;
 }

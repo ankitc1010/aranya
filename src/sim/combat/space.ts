@@ -2,12 +2,6 @@ import type { Vec3 } from '../math';
 import type { ActorId } from './actor';
 import type { Box } from './arena';
 
-/**
- * The physics port the combat world needs beyond the slice's one hero capsule: a capsule per actor, static boxes
- * for walls and cover, and the rays perception and aim cast. sim/physics.ts implements it and stays the only Rapier
- * importer; P1 owns that file. F1 never edits physics: it declares geometry in the arena (boxes, cover,
- * vaultables) and asks questions through this port. F1's tests use an analytic fake of it.
- */
 export interface CombatSpace {
   addActor(id: ActorId, at: Vec3, radius: number, height: number): void;
   removeActor(id: ActorId): void;

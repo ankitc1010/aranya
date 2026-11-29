@@ -6,21 +6,14 @@ import type { Drive, HitSpec, Kit, Phase, Reaction, Window } from './moves';
 import type { Role, TokenKind } from './squad';
 
 /**
- * A demon category is one file in src/foes/ that default-exports `defineCategory({...})`. The owner adds a category by
- * copying a file. The file is all data: the model, vitals, hurtboxes, senses, locomotion, at least five attacks, and
- * the moves every kit must answer (reactions, death). `kitOf` turns it into the same Kit the hero runs on, so the
- * act interpreter, resolve and the pose stack treat a demon exactly as they treat Ram.
+ * A demon category is one file in src/foes/ that default-exports `defineCategory({...})`.
  *
  * An attack's timing is the attack convention's three phases, `windup`, `active`, `recover`, in seconds of actor
- * time. The telegraph fires `lead` seconds before `active` begins. `range` is where the brain may start it from.
- *
- * Uniqueness is checked, not promised: `checkCategory` refuses a category in which two attacks share a telegraph
- * cue, a hit shape kind with the same reach band, or a counter, naming the file and both attacks. The type refuses
- * fewer than five attacks.
+ * time. The telegraph fires `lead` seconds before `active` begins.
  */
 
 /**
- * The counter that beats an attack. Each names the player skill it rewards, and the probe logs which one landed.
+ * The counter that beats an attack.
  *   dodgeThrough  roll through it: the roll's iframes cover its live window
  *   dodgeOut      leave its area: it lingers past any iframes (a ring, a sweep)
  *   interrupt     hit the user during the windup: low poise while winding up, it staggers
@@ -32,7 +25,6 @@ import type { Role, TokenKind } from './squad';
  */
 export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'headshot' | 'sidestep' | 'jump' | 'close';
 
-/** The cues a category's attacks warn with. Each is drawn by the renderer and the audio. */
 export type TelegraphCue = 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
 
 export interface AttackDef {
@@ -49,7 +41,7 @@ export interface AttackDef {
   /** The director token it needs. Absent: none (a roar, a stamp that only staggers). */
   readonly token?: TokenKind;
   readonly drive?: Drive;
-  /** Turn rate toward the target through the windup, rad/s. Zero once active: that is what makes it dodgeable. */
+  /** Turn rate toward the target through the windup, rad/s. Zero once active. */
   readonly tracking: number;
   /** Poise damage scale while winding up: below 1 resists interrupts, above 1 invites them (`interrupt` counters). */
   readonly windupPoise?: number;
@@ -75,7 +67,6 @@ export interface CategoryDef<Id extends string> {
   /** How close it likes to stand when not attacking, metres. */
   readonly spacing: readonly [min: number, max: number];
   readonly attacks: Five<AttackDef>;
-  /** Hit reactions and death, as moves with their own phases and motion needs. */
   readonly reactions: { readonly [R in Reaction]: { readonly phases: readonly [Phase, ...Phase[]]; readonly motion: MotionNeed } };
   readonly death: { readonly phases: readonly [Phase, ...Phase[]]; readonly motion: MotionNeed };
 }
@@ -104,7 +95,7 @@ export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
  * The decision model: utility over the category's options, every tick, pure. Options are each attack (when in range,
  * off cooldown, and holding its token if it needs one), plus `approach`, `strafe`, `takeCover`, `flank`, `retreat`.
  * Each scores base weight times considerations (distance against the band, line of sight, role, health, the hero's
- * stance and cover), with a small bonus for the option chosen last tick so it does not dither.
+ * stance and cover), with a small bonus for the option chosen last tick.
  */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
   throw new Error('not implemented: F1');

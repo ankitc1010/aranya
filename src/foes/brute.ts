@@ -1,12 +1,5 @@
 import { defineCategory } from '../sim/combat/foe';
 
-/**
- * The brute (rk_brute): a club, a big frame, and pressure. The example category: copy this file, rename it, change
- * the model and the attacks, and the encounter can import it. Each of its five attacks differs from the others in
- * its telegraph, its reach and shape, and the counter that beats it; checkCategory enforces that at load.
- *
- * D1's first cut of the numbers. F1 owns this file and tunes them.
- */
 const need = (move: string, describe: string, fallback = 'procedural') => ({ tag: `brute.${move}`, describe, fallback });
 
 export default defineCategory({

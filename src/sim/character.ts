@@ -81,7 +81,7 @@ export interface Rig {
   readonly neck: Joint;
   readonly head: Joint;
   readonly legs: { readonly l: Leg; readonly r: Leg };
-  /** Every role the sidecar's `skeleton.roles` names, resolved to joints: the body roles above and the arms. Combat resolves a kit's BoneRole through it at load. */
+  /** Every role the sidecar's `skeleton.roles` names, resolved to joints. */
   readonly roles: Readonly<Record<string, Joint>>;
 }
 
