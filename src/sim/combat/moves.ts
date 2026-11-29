@@ -131,8 +131,8 @@ export interface MoveDef<M extends string> {
 export type Drive =
   | { readonly kind: 'stick'; readonly maxSpeed: number }
   /** `from`: the lunge starts at that phase's start and the body stands rooted before it, as a dodge's flinch does. */
-  /** `steer` is the stick if pushed, else toward `intent.target`, else the facing. */
-  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target' | 'steer'; readonly air?: Seconds; readonly from?: PhaseName }
+  /** `steer` is the stick if pushed, else toward `intent.target`, else the facing. `until: 'hit'` ends the drive once one of its hits lands: a charge that stops in the body it meets. */
+  | { readonly kind: 'lunge'; readonly distance: number; readonly dir: 'stick' | 'facing' | 'target' | 'steer'; readonly air?: Seconds; readonly from?: PhaseName; readonly until?: 'hit' }
   /** Slide: speed decays from the entry speed by `friction` m/s². */
   | { readonly kind: 'slide'; readonly friction: number; readonly minEntry: number }
   /**
@@ -596,6 +596,7 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
       const begin = k.from === undefined ? 0 : startOf(d.phases, k.from);
       if (r.t >= end - EPS) return flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt));
       if (r.t < begin - EPS) return brake();
+      if (k.until === 'hit' && r.struck.length > 0) return flat([0, 0], ctx.body.grounded ? 0 : fall);
       const T = end - begin;
       // v(u) = exit + (peak - exit)(1 - u³): it eases out to the speed the stick asked for at the start, and its mean
       // over T is distance / T. Fixing the exit at the start keeps the curve smooth when the stick changes mid-lunge.

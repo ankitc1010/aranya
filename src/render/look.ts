@@ -54,6 +54,7 @@ async function main(): Promise<void> {
       tick: 0,
       hero,
       actors: [{ id: hero, faction: 'ayodhya', file: 'rama', pos: at, yaw, pose, face, move: 'loco', upper: null, health: 100 }],
+      wards: [],
       projectiles: [],
       camera: {
         eye: [pivot[0] - dir[0] * arm, pivot[1] - dir[1] * arm, pivot[2] - dir[2] * arm],

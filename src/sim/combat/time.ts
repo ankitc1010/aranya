@@ -83,8 +83,8 @@ export type FocusEvent =
   /** The controlled Laxman's perfect parry. */
   | { readonly kind: 'parry' }
   | { readonly kind: 'swap' }
-  /** A finisher's cut on a demon that is not the last. */
-  | { readonly kind: 'hitstop' }
+  /** A blow landing: the controlled brother's melee hit, or a finisher's cut on a demon that is not the last. */
+  | { readonly kind: 'hitstop'; readonly length: Seconds }
   | { readonly kind: 'kill'; readonly finisher?: boolean }
   | { readonly kind: 'finishing'; readonly by: KillcamBy; readonly victim: ActorId }
   /** The finisher's killing cut landed: the melee kill cam holds. */
@@ -159,7 +159,7 @@ export function stepFocus(s: FocusState, events: readonly FocusEvent[], realDt: 
         if (mode.kind === 'real') mode = { kind: 'swap', until: real + t.swap.length };
         break;
       case 'hitstop':
-        if (mode.kind === 'real') mode = { kind: 'hitstop', until: real + t.hitstop.length };
+        if (mode.kind === 'real') mode = { kind: 'hitstop', until: real + Math.min(e.length, t.hitstop.length) };
         break;
       case 'dive':
         if (mode.kind !== 'real' || OWNER_CALLS.dive === 'none') break;

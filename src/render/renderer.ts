@@ -10,6 +10,7 @@ import { countGpu, framebufferBytes, morphTextureBytes, shadowMapBytes, type Geo
 import { groundGeometry, groundTexture } from './ground';
 import { loadHero, type HeroView } from './hero';
 import { createArrowView } from './arrows';
+import { createBladeView } from './blade';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
@@ -206,6 +207,7 @@ export async function createRenderer(
     for (const t of view.textures) extraTextures.add(t);
   }
   const arrows = createArrowView(scene, (actor, role) => encounter?.bone(actor, role) ?? null);
+  const blade = createBladeView(scene);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
   let fovY = -1;
@@ -329,6 +331,7 @@ export async function createRenderer(
       if (led !== null) led.root.visible = !(chest < EYE_INSIDE || (cur.focus.mode === 'killcam' && chest < KILLCAM_INSIDE));
       for (const { view } of heroViews.values()) if (view.root.visible) view.update(camera, shared.res.value.y);
       arrows.draw(prev, cur, alpha, camera, size.h);
+      blade.draw(prev, cur, alpha, camera);
 
       const k = (now - flashAt) / FLASH_MS;
       flash.visible = k >= 0 && k < 1;

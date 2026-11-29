@@ -161,7 +161,7 @@ Fire from 40% of the dash on gives `evadeStrike`. That is a 200 degree turning c
 
 ### The two powers
 
-**Special 1 is the lunge.** He springs at once toward `lungeTarget`, with no crouch. A lunge drive is fastest on its first tick (`drive` in `moves.ts`), so a crouch phase would already carry him 2 m. The drive covers up to 9 m over the dash and the cut, 0.38 s, with iframes for the 0.3 s dash and 0.3 poise throughout. A demon within 1.6 m ahead of him takes 34 and staggers. Actor capsules collide with each other (`physics.ts`, the header), so the lunge stops at the first demon in its way, and his capsule slides off it. It is how a swordsman closes on an archer. It reaches an archer up to 10.5 m away, and one holding 22 m away needs a sprint first. Its cooldown is 7 s.
+**Special 1 is the lunge.** He springs at once toward `lungeTarget`, with no crouch. A lunge drive is fastest on its first tick (`drive` in `moves.ts`), so a crouch phase would already carry him 2 m. The drive covers up to 9 m over the dash and the cut, 0.38 s, with iframes for the 0.3 s dash and 0.3 poise throughout. A demon within 1.6 m ahead of him takes 34 and staggers. The lunge's drive ends the tick its hit lands (`until: 'hit'`), so it stops dead at the first demon in its way. Capsule collision alone did not stop it: his capsule slid off the first demon and the drive carried him on to strike the one behind. It is how a swordsman closes on an archer. It reaches an archer up to 10.5 m away, and one holding 22 m away needs a sprint first. Its cooldown is 7 s.
 
 **Special 2 is the Lakshman Rekha.** He kneels and draws a line on the ground with the sword tip, 0.85 s in all. The line becomes a ring of light 3.5 m in radius and 3 m high, centred where his brother stands at that moment. With no brother up, it rings Laxman instead. The ring stays 8 s and does three things.
 
@@ -254,7 +254,7 @@ Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from 
 | slideSweep | body | windup 0.06, active 0.16, recover 0.3 | 0.52 |  |  | arc 2 m, 300°, 0-0.6 m high; 14 dmg, 40 poise, knockdown, push 2 (live 0.06-0.22 s) | slide, friction 10 |  |
 | jump | body | up 0.35, fall 0.4, land 0.1 | 0.85 |  |  |  | jump 4.5 m/s |  |
 | leap | body | up 0.36, fall 0.36, land 0.12 | 0.84 |  |  |  | jump 8.9 m/s, carry 5.6 m/s |  |
-| lunge | body | dash 0.3, cut 0.08, recover 0.4 | 0.78 | 0-0.3 | 0-0.78 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0-0.38 s) | lunge 9 m (target) | 7 |
+| lunge | body | dash 0.3, cut 0.08, recover 0.4 | 0.78 | 0-0.3 | 0-0.78 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0-0.38 s) | lunge 9 m (target), until it lands | 7 |
 | rekha | body | draw 0.45, seal 0.15, recover 0.25 | 0.85 |  | 0-0.85 x0.3 | ward ring 3.5 m round his brother, 3 m high, 8 s; 10 dmg, 60 poise, stagger, push 7 (live 0.45-0.45 s) | rooted | 18 |
 | finisher | body | close 0.15, disarm 0.3 | 0.45 | 0-0.45 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 0 dmg, 0 poise, grab, push 0, execute (live 0.15-0.15 s) | lunge 0.8 m (target) |  |
 | finisherCut | body | cut 0.1, recover 0.5 | 0.6 | 0-0.35 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 9999 dmg, 999 poise, knockdown, push 3, execute (live 0.05-0.05 s) | rooted |  |

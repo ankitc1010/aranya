@@ -340,7 +340,7 @@ export default defineLaxmanKit({
     lunge: {
       track: 'body', upper: 'claimed',
       phases: [{ name: 'dash', dur: 0.30 }, { name: 'cut', dur: 0.08 }, { name: 'recover', dur: 0.40 }],
-      drive: { kind: 'lunge', distance: 9, dir: 'target' },
+      drive: { kind: 'lunge', distance: 9, dir: 'target', until: 'hit' },
       iframes: from('dash', 0, ['dash', 1]),
       armour: { window: any, scale: 0.3 },
       cooldown: 7,

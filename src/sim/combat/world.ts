@@ -67,7 +67,8 @@ export interface WorldState {
 /** Facts one system leaves for another's next tick, and for cues and the probe. */
 export type WorldEvent =
   | { readonly kind: 'hit'; readonly hit: Hit }
-  | { readonly kind: 'kill'; readonly victim: ActorId; readonly by: ActorId; readonly last: boolean }
+  /** `finisher`: the killing blow was a finisher's cut. */
+  | { readonly kind: 'kill'; readonly victim: ActorId; readonly by: ActorId; readonly last: boolean; readonly finisher: boolean }
   | { readonly kind: 'perfectDodge'; readonly actor: ActorId }
   | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly move: string; readonly cue: TelegraphCue }
   | { readonly kind: 'heroDown'; readonly by: ActorId }
@@ -111,6 +112,8 @@ export interface WorldFrame {
   readonly hero: ActorId;
   readonly actors: readonly ActorFrame[];
   readonly projectiles: readonly { readonly id: number; readonly owner: ActorId; readonly faction: Faction; readonly kind: Projectile['spec']['kind']; readonly pos: Vec3; readonly vel: Vec3 }[];
+  /** The rekhas standing: where, how big, and world seconds since it rose and until it falls. */
+  readonly wards: readonly { readonly id: number; readonly at: Vec3; readonly radius: number; readonly height: number; readonly age: Seconds; readonly left: Seconds }[];
   readonly camera: CameraView;
   readonly focus: { readonly scale: number; readonly meter: number; readonly mode: FocusState['mode']['kind'] };
   readonly cues: readonly (Cue | CombatCue)[];
@@ -292,11 +295,32 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       if (d?.track === 'body' && d.upper === 'free' && d.drive?.kind === 'lunge' && d.drive.air !== undefined) out.push({ kind: 'dive' });
     }
     if (finishing !== null && s.focus.mode.kind !== 'killcam') out.push({ kind: 'finishing', by: { projectile: finishing.projectile }, victim: finishing.victim });
+    // The finisher's kill cam: a finisher started on the last demon; its killing cut holds it; its moves ending lets it go.
+    const executes = (move: string | undefined) => move !== undefined && (hero.kit.moves[move]?.hits ?? []).some((h) => h.execute);
+    const aimed = s.intents.get(hero.id)?.target ?? null;
+    for (const e of last?.events ?? []) {
+      if (e.kind === 'started' && executes(e.ref.move) && hero.kit.moves[e.ref.move]!.then !== undefined && aimed !== null && aimed === lastDemon && s.focus.mode.kind !== 'killcam') {
+        out.push({ kind: 'finishing', by: { instance: e.ref.instance }, victim: aimed });
+      }
+    }
     const m = s.focus.mode;
     if (m.kind === 'killcam' && 'projectile' in m.by) {
       const followed = m.by.projectile;
       if (!s.projectiles.some((q) => q.id === followed)) out.push({ kind: 'landed', by: m.by });
     }
+    if (m.kind === 'killcam' && 'instance' in m.by) {
+      if (s.events.some((e) => e.kind === 'hit' && e.hit.by.actor === hero.id && e.hit.to === m.victim && e.hit.lethal)) out.push({ kind: 'cut' });
+      if (!executes(s.acts.get(hero.id)!.body?.move)) out.push({ kind: 'landed', by: m.by });
+    }
+    // A blow of his own lands with a hit-stop, longer for a heavier reaction; a finisher's cut on a lesser demon the longest.
+    let stop = 0;
+    for (const e of s.events) {
+      if (e.kind !== 'hit' || e.hit.by.actor !== hero.id || e.hit.guarded !== undefined) continue;
+      const spec = hero.kit.moves[e.hit.by.move]?.hits?.[e.hit.part];
+      if (spec === undefined || spec.shape.kind === 'missile') continue;
+      stop = Math.max(stop, spec.execute ? (e.hit.lethal && e.hit.to !== lastDemon ? HITSTOP.finisher : 0) : HITSTOP[e.hit.reaction]);
+    }
+    if (stop > 0) out.push({ kind: 'hitstop', length: stop });
     const before = lastVitals.get(hero.id) ?? 'up', now = s.vitals.get(hero.id)!.state.kind;
     if (before === 'lastStand' && now === 'up') out.push({ kind: 'recovered' });
     for (const h of heroes) lastVitals.set(h.id, s.vitals.get(h.id)!.state.kind);
@@ -426,7 +450,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   let time = 0;
 
   const frame = (): FrameBuffer => ({
-    tick: -1, hero: hero.id, actors: heroBodies.map(([spec, b]) => actorFrame(live.get(spec.id)!, b, state.vitals.get(spec.id)!, null)), projectiles: [], camera: lensView(state.lens),
+    tick: -1, hero: hero.id, wards: [], actors: heroBodies.map(([spec, b]) => actorFrame(live.get(spec.id)!, b, state.vitals.get(spec.id)!, null)), projectiles: [], camera: lensView(state.lens),
     focus: { scale: 1, meter: state.focus.meter, mode: 'real' }, cues: [], props: new Map(), events: [], hud: hudOf(state, hero, brotherOf(hero.id), null, null, 0, 1),
   });
   const frames = { prev: frame(), cur: frame() };
@@ -617,7 +641,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         else add(incoming, h.to, { reaction: h.reaction, dir: h.dir, push: h.push, ...(h.sure ? { sure: true as const } : {}) });
         events.push({ kind: 'hit', hit: h });
         const v = r.vitals.get(h.to)!;
-        if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: h.to === lastDemon });
+        if (v.state.kind === 'dead' && prior.vitals.get(h.to)!.state.kind !== 'dead') events.push({ kind: 'kill', victim: h.to, by: h.by.actor, last: h.to === lastDemon, finisher: prior.roster.get(h.by.actor)?.kit.moves[h.by.move]?.hits?.[h.part]?.execute === true });
         if (v.state.kind === 'lastStand' && prior.vitals.get(h.to)!.state.kind === 'up') {
           events.push({ kind: 'heroDown', by: h.by.actor });
           lastStandUsed.add(h.to);
@@ -690,6 +714,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
         hero: { pos: pivot >= 1 ? heroBodyNow.pos : lerp3(prior.swap!.from, heroBodyNow.pos, pivot), vel: heroBodyNow.vel, facing: heroBodyNow.facing, height: heroLive().ch.height },
         aim: steer?.view ?? null, aiming: steer?.aiming ?? false, focus: focus.mode,
         projectile: arrow?.pos ?? null, projectileVel: arrow?.vel ?? null, victim: victim === null ? null : [victim.pos[0], victim.pos[1] + 0.9, victim.pos[2]],
+        pair: followed === null || !('instance' in followed.by) || victim === null ? null : { hero: heroBodyNow.pos, victim: victim.pos, hold: followed.hold !== null && focus.real < followed.hold },
       }, physics, LENS, realDt);
       finishing = r.finishing;
       // The player's brother down while the other stands: the player plays the one standing.
@@ -719,6 +744,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       out.hero = hero.id;
       out.actors = [...state.roster.keys()].map((id) => ({ ...actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)), target: intents.get(id)?.target ?? null }));
       out.projectiles = r.projectiles.map((p) => ({ id: p.id, owner: p.owner, faction: p.faction, kind: p.spec.kind, pos: p.pos, vel: p.vel }));
+      out.wards = r.wards.map((w) => {
+        const life = w.hit.shape.kind === 'ward' ? w.hit.shape.life : 0;
+        return { id: w.id, at: [w.at[0], w.floor, w.at[1]], radius: w.radius, height: w.height, age: time - (w.until - life), left: w.until - time };
+      });
       out.camera = lensView(lens);
       out.focus = { scale: focus.scales.world, meter: focus.meter, mode: focus.mode.kind };
       out.cues = cues;
@@ -756,6 +785,9 @@ const RESPAWN: Seconds = 2.5;
  * chests, cut instead, behind a fade out and in over `fade` real seconds.
  */
 const SWAP = { cooldown: 2, shield: 0.3, glide: 0.35, glideWithin: 20, fade: [0.08, 0.12] } as const;
+/** Real seconds of hit-stop when the controlled brother's blow lands, by the reaction it lands with. */
+const HITSTOP = { flinch: 0.04, stagger: 0.06, knockdown: 0.09, launch: 0.09, grab: 0.06, finisher: 0.12 } as const;
+
 /** A cleared wave gets each downed brother up with this share of his health. */
 const REVIVE_AT_WAVE = 0.4;
 /** Where the second brother stands at a spawn: this far to the first's left and behind him. */
@@ -928,7 +960,7 @@ function focusFrom(events: readonly WorldEvent[], hero: ActorId): FocusEvent[] {
   const out: FocusEvent[] = [];
   for (const e of events) {
     if (e.kind === 'hit' && e.hit.by.actor === hero) out.push({ kind: 'hit', headshot: e.hit.zone === 'head' });
-    else if (e.kind === 'kill' && e.by === hero) out.push({ kind: 'kill' });
+    else if (e.kind === 'kill' && e.by === hero) out.push({ kind: 'kill', finisher: e.finisher });
     else if (e.kind === 'perfectDodge' && e.actor === hero) out.push({ kind: 'perfectDodge' });
     else if (e.kind === 'heroDown') out.push({ kind: 'heroDown', by: e.by });
     else if (e.kind === 'parry' && e.by.actor === hero) out.push({ kind: 'parry' });
