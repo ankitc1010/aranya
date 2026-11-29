@@ -176,7 +176,6 @@ async function drive(L, gpu) {
       }
       if (!watch || Math.hypot(s.pos[0] - watch.x, s.pos[2] - watch.z) > 0.4) watch = { x: s.pos[0], z: s.pos[2], at: Date.now() };
       else if (Date.now() - watch.at > 1500) { await push(180, 0.8); await sleep(700); await push(0, 0.8); watch = null; continue; }
-      if (s.action === 'cover' || s.action === 'coverEnter') { await push(180, 0.8); await sleep(600); await push(0, 0.8); continue; }
       if (stop && !slow && !turning && d < 2.5) { slow = true; await push(0, 0.35); }
       const err = wrap(Math.atan2(dx, dz) - s.yaw);
       if (turning && Math.abs(err) < 0.3) { turning = false; await push(0, 0.8); }
@@ -279,21 +278,85 @@ async function drive(L, gpu) {
 
   }
 
-  if (on('vault')) {
-  // 5. vault the ruin
+  const leaps = [];
+  if (on('leap')) {
+  // 5. Leaps. Over the log on a slant, at a run and then at a sprint; a plain jump at the high wall, too tall to leap;
+  // at a run north over the ruin, which leaves him running north for the roll. `across` is how far past the
+  // obstacle's centre line he is, along the way he runs.
+  // Steering polls about every 150 ms, a metre at a run, so it stops 1.5 m short of the press, which a tight poll times.
+  const leap = async (label, { psi, at, across, mag = 0.8, still = null }) => {
+    await runAlong(psi, (x) => across(x) > at - 1.5, mag, 6000);
+    let near = await state();
+    while (across(near) <= at) near = await state();
+    await tap('jump');
+    const go = await until((x) => x.action === 'leap' || x.action === 'jump', 400, 10);
+    let apex = near, file = null, crossed = Infinity;
+    const t0 = Date.now();
+    for (;;) {
+      const x = await state();
+      if (x.pos[1] > apex.pos[1]) apex = x;
+      if (Math.abs(across(x)) < 0.3) crossed = Math.min(crossed, x.pos[1]);
+      if (still && !file && x.action === 'leap' && across(x) > -0.25) file = await frozenShot(still, across);
+      if ((x.action !== 'leap' && x.action !== 'jump') || Date.now() - t0 > 2500) break;
+      await sleep(10);
+    }
+    await sleep(250);
+    const end = await state();
+    const r = { label, move: go?.action ?? null, takeoffSpeed: near.speed, takeoffFrom: across(near), apex: apex.pos[1], heightOverCentre: Number.isFinite(crossed) ? crossed : null, endSpeed: end.speed, endAcross: across(end), endY: end.pos[1] };
+    leaps.push(r);
+    log('leap', JSON.stringify(r));
+    return r;
+  };
+  const along = (c, n) => (x) => (x.pos[0] - c[0]) * n[0] + (x.pos[2] - c[1]) * n[1];
+  // A screenshot lands about half a second after it is asked for, a whole leap at a run. The loop stops ticking (and
+  // drawing) while the page reads as hidden, so this freezes the sim on the frame he is in; sim time does not pass.
+  const frozenShot = async (name, across) => {
+    await page.js(`Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })`);
+    await sleep(60);
+    const at = await state();
+    const file = await shot(name);
+    const after = await state();
+    await page.js('delete document.hidden');
+    log('frozen', name, JSON.stringify({ tick: at.tick, ticksDuringShot: after.tick - at.tick, action: at.action, across: +fx(across(at)), height: +fx(at.pos[1]) }));
+    return file;
+  };
+
+  // The log at (-8, 14), yaw 0.3: its face normal is (sin 0.3, cos 0.3). He crosses 1 m east of its middle, clear of
+  // the tree at (-7.4, 18.6), from a stop 9 m out on the crossing line, so the run in has room to square up.
+  const logN = [Math.sin(0.3), Math.cos(0.3)];
+  const logAcross = along([-8 + Math.cos(0.3), 14 - Math.sin(0.3)], logN);
+  await via([[-6, -2], [-10.59, 2.24], [-9.7, 5.1]]);
+  const lg = await leap('log', { psi: 0.3, at: -1.75, across: logAcross, still: 'leap-log' });
+  check('Jump running at the log leaps', lg.move === 'leap', await state(), JSON.stringify(lg));
+  check('the leap carries him over the log and he lands running', lg.endAcross > 0.9 && lg.endY < 0.3 && lg.endSpeed > 4, await state(), `past ${fx(lg.endAcross)} m at ${fx(lg.endSpeed)} m/s`);
+  await stickOff();
+
+  // Back round the log's east end and the ruin's west end, then the first run-up's own route, which keeps 2.5 m from
+  // the sparring target at (-7, 3), and over the log at a sprint.
+  await via([[-4, 12], [-4, 4], [-6, -2], [-10.59, 2.24], [-9.7, 5.1]]);
+  const sp = await leap('sprint, log', { psi: 0.3, at: -2.3, across: logAcross, mag: 1.3 });
+  check('a sprint takes off at sprint speed', sp.takeoffSpeed > 7, await state(), `${fx(sp.takeoffSpeed)} m/s`);
+  check('Jump from a sprint at the log leaps', sp.move === 'leap', await state(), JSON.stringify(sp));
+  check('the sprint leap clears the log and lands sprinting', sp.endAcross > 0.9 && sp.endY < 0.3 && sp.endSpeed > 6.5, await state(), `past ${fx(sp.endAcross)} m at ${fx(sp.endSpeed)} m/s`);
+  await stickOff();
+
+  // The high wall, 2.4 m, x 6 to 10, its south face at z 12.65.
+  await via([[0, 11], [8, 7.5], [8, 9.5]]);
+  const wallZ = (x) => x.pos[2] - 13;
+  const hw = await leap('high wall', { psi: 0, at: -2.1, across: wallZ });
+  check('Jump at the too-tall wall jumps and does not leap', hw.move === 'jump' && !leaps.some((l) => l.label === 'high wall' && l.move === 'leap'), await state(), JSON.stringify(hw));
+  check('he does not go over the high wall', hw.apex < 1 && (hw.heightOverCentre === null || hw.heightOverCentre < 0.3), await state(), `apex ${fx(hw.apex)} m, at its line ${fx(hw.heightOverCentre)} m up`);
+  await stickOff();
+  await push(180, 0.8);
+  await sleep(500);
+  await stickOff();
+
+  // At a run, north over the ruin, as the vault went.
   await via([[4.5, -6], [0, -4], [0, 0.8]]);
-  const near = await runAlong(0, (x) => x.pos[2] > 6.3);
-  await tap('jump');
-  const vs = await until((x) => x.action === 'vault', 500, 15);
-  check('Jump at the ruin vaults', !!vs, vs ?? (await state()), `z ${fx(near?.pos[2])}`);
-  const trace = [];
-  for (let i = 0; i < 12; i += 1) { const x = await state(); trace.push(`${x.action}@${fx(x.pos[2], 1)}`); await sleep(100); }
-  log('vault trace', trace.join(' '));
-  const past = await until((x) => x.action !== 'vault' && x.action !== 'vaultLand', 2500, 20);
-  await sleep(300);
-  s = await state();
-  check('vault ends past z 9', s.pos[2] > 9, s, `z ${fx(s.pos[2])}`);
-  if (arg.only === 'vault') return;
+  const ruinNorth = (x) => x.pos[2] - 8;
+  const rn = await leap('run, ruin', { psi: 0, at: -1.7, across: ruinNorth, still: 'leap-wall' });
+  check('Jump running at the ruin leaps', rn.move === 'leap', await state(), JSON.stringify(rn));
+  check('the leap carries him over the ruin and he lands running', rn.endAcross > 0.9 && rn.endY < 0.3 && rn.endSpeed > 4, await state(), `past ${fx(rn.endAcross)} m at ${fx(rn.endSpeed)} m/s`);
   }
 
   if (on('roll')) {
@@ -350,39 +413,12 @@ async function drive(L, gpu) {
 
   }
 
-  if (on('cover')) {
-  // 10. cover with a peek
-  // The dive can land him north of the high wall (x 6 to 10, z 13); a stick pushed into it takes cover there, as the
-  // owner's push-to-cover means to, so the route goes round its east end first.
+  if (on('focus')) {
+  // 10. Divya Drishti, from open ground south of the ruin, where the cover step used to leave him. The dive can land
+  // him north of the high wall (x 6 to 10, z 13), so the route goes round its east end first.
   const from = await state();
   const round = from.pos[2] > 12 && from.pos[0] > 5 ? [[11.5, from.pos[2] + 1], [11.5, 9]] : [];
-  await via([...round, [4.5, 3], [0, 1]], { stop: false });
-  await runAlong(0, (x) => x.action === 'cover' || x.action === 'coverEnter', 0.6, 5000);
-  const cov = await until((x) => x.action === 'cover', 3500, 20);
-  await stickOff();
-  check('pushing into the ruin takes cover', !!cov, cov ?? (await state()));
-  await aimDown();
-  const peek = await until((x) => x.upper === 'draw', 1000, 20);
-  check('Aim in cover draws', !!peek, peek ?? (await state()));
-  await sleep(300);
-  await shot('cover-peek');
-  await tap('fire');
-  await sleep(500);
-  await aimUp();
-  await sleep(300);
-  let cl = null;
-  for (const deg of [180, 135, 225, 90, 270]) {
-    await push(deg, 0.8);
-    cl = await until((x) => x.action === 'coverLeave', 700, 15);
-    if (cl) break;
-  }
-  check('pushing away leaves cover', !!cl, cl ?? (await state()));
-  const lo = await until((x) => x.action === 'loco', 2500, 20);
-  check('cover leave ends in loco', !!lo, lo ?? (await state()));
-  await stickOff();
-  await sleep(400);
-
-  // 11. Divya Drishti
+  await via([...round, [4.5, 3], [0, 1]]);
   await tap('focus');
   const dd = await until((x) => x.focus.mode === 'focus', 1000, 15);
   check('Focus enters Divya Drishti at about 0.3', !!dd && Math.abs(dd.focus.scale - 0.3) < 0.08, dd ?? (await state()), `scale ${fx(dd?.focus.scale)}`);
@@ -562,9 +598,9 @@ async function drive(L, gpu) {
 
   const warnings = (await state()).warnings;
   if (arg.out) {
-    writeFileSync(resolve(arg.out.replace(/\.json$/, '-inputs.json')), JSON.stringify(await page.js('__aranya.inputs()')));
-    const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, checks, numbers, scripted, aimSettle: settle, slides, throttled: perf, warnings };
     mkdirSync(dirname(resolve(arg.out)), { recursive: true });
+    writeFileSync(resolve(arg.out.replace(/\.json$/, '-inputs.json')), JSON.stringify(await page.js('__aranya.inputs()')));
+    const report = { res: arg.res, dpr: Number(arg.dpr), throttle: Number(arg.throttle), renderer: gpu, checks, numbers, scripted, aimSettle: settle, slides, leaps, throttled: perf, warnings };
     writeFileSync(resolve(arg.out), JSON.stringify(report, null, 2));
     log('wrote', resolve(arg.out));
   }
