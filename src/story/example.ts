@@ -22,6 +22,8 @@ export default play({
   cast: {
     sita: { model: 'sita', at: 'door', face: 'yard' },
     deer: { model: 'deer', at: 'edge', face: 'yard' },
+    jatayu: { model: 'jatayu', at: 'glade', hidden: true },
+    pushpaka: { model: 'pushpaka', at: 'glade', hidden: true },
   },
   roster: [sword, archer],
   brothers: true,
@@ -63,6 +65,30 @@ export default play({
         yield* pack.defeated();
         s.objective(null);
         yield* guide.lead(deer, ['glade'], { text: 'Follow the golden deer', stop: 'glade' });
+      },
+    },
+    {
+      name: 'sky',
+      start: { hero: 'edge', face: 'glade' },
+      *run(s) {
+        const { jatayu, pushpaka } = s.cast;
+        yield* s.scene(function* () {
+          pushpaka.place([-30, 14, 30]);
+          pushpaka.show(true);
+          s.camera.cut({ eye: [0, 1.6, -4], at: [0, 9, 18], fov: 50 });
+          s.camera.track(pushpaka, { offset: [-14, -6, -18], fov: 45 });
+          yield* pushpaka.fly([[0, 16, 20], [30, 22, 40]], 7);
+          pushpaka.show(false);
+          jatayu.place([20, 12, 30]);
+          jatayu.show(true);
+          s.camera.track(jatayu, { offset: [3, 1, -6] });
+          yield* jatayu.fly([[8, 6, 20], [2, 1.5, 12]], 4, { clip: 'glide' });
+          yield* jatayu.act('wing_lost');
+          jatayu.place([1, 16]);
+          s.camera.closeUp(jatayu, { side: 40, distance: 2.4 });
+          yield* jatayu.act('lying', { hold: true });
+          yield* s.say('jatayu.dying', 'He took her south.'); // new line
+        });
       },
     },
   ],

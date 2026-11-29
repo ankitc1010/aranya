@@ -315,7 +315,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
     }
     if (params.has('example')) {
       const example = (await import('./example')).default;
-      await runChapter({ id: 'example', prefix: 99, stage: example }, (params.get('lead') as HeroId | null) ?? 'rama', 0);
+      await runChapter({ id: 'example', prefix: 99, stage: example }, (params.get('lead') as HeroId | null) ?? 'rama', Number(params.get('beat') ?? 0) || 0);
     }
     for (;;) {
       const entry = FLOW[pos];

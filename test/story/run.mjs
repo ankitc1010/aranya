@@ -147,6 +147,18 @@ if (!arg.only || arg.only === 'example') {
   await sleep(1200);
   await still('example-risen');
 }
+if (arg.only === 'sky') {
+  console.log('-- the sky beat: the Pushpaka and Jatayu');
+  await page.send('Page.navigate', { url: `${arg.base}?storylog&example&beat=1` });
+  await until(visible('.st-splash'), 20, 'the splash');
+  await click('.st-splash');
+  await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the letterbox');
+  for (let i = 0; i < 12; i += 1) {
+    await sleep(1300);
+    await still(`sky-${String(i).padStart(2, '0')}`);
+    if (!(await page.js(`document.querySelector('#app')?.classList.contains('story-scene')`))) break;
+  }
+}
 if (arg.chapter) {
   console.log(`-- chapter ${arg.chapter}`);
   await page.send('Page.navigate', { url: `${arg.base}?storylog&chapter=${arg.chapter}&lead=${arg.lead}&beat=${arg.beat}` });
