@@ -78,8 +78,7 @@ async function main() {
   const thumb = createThumb(latch);
   const post = coverFacing(game.cover, [-0.5, 6.2], [0, 18]);
   const busy = busyHero(game.cover, latch, [3, -2], [-0.5, 6.2]);
-  const pierces = !flank && CATS[cid!]!.attacks.find((a) => a.id === move)!.hits.some((h) => h.throughCover);
-  const drive = (f: WorldFrame, t: number) => (flank || pierces ? thumb(f, [post.at[0], post.at[2]], 0.1, 0.6) : busy(f, t));
+  const drive = (f: WorldFrame, t: number) => (flank ? thumb(f, [post.at[0], post.at[2]], 0.1, 0.6) : busy(f, t));
 
   let start: { tick: number; actor: number } | null = null, end = Infinity, drawing = false;
   const attack = flank ? null : CATS[cid!]!.attacks.find((a) => a.id === move)!;
