@@ -46,10 +46,15 @@ export interface Scatter {
   /** Keep this far from any other prop of this scatter. */
   readonly gap?: number;
   readonly scale?: readonly [min: number, max: number];
+  /** Ground circles this scatter leaves bare: a hut's yard, a glade, a brook's banks. */
+  readonly avoid?: readonly (readonly [x: number, z: number, radius: number])[];
 }
 
 /** The prop kinds. render/renderer.ts gives each its art with `satisfies Record<PropKind, …>`, so a new kind fails the build until it has some. */
-export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'grass' | 'post' | PanchavatiKind;
+
+/** Chapter 1's own kinds, art in src/world/panchavati/art.ts. */
+export type PanchavatiKind = 'hut' | 'ashoka' | 'bamboo' | 'brook' | 'reed' | 'river' | 'plantain' | 'moss' | 'stone';
 
 /** The collider each kind gets at scale 1, or null for foliage, which nothing collides with. */
 export const PROP_BODIES = {
@@ -58,6 +63,17 @@ export const PROP_BODIES = {
   post: { radius: 0.16, height: 1.8 },
   bush: null,
   grass: null,
+  hut: { radius: 2.5, height: 3.4 },
+  ashoka: { radius: 0.3, height: 5 },
+  bamboo: { radius: 0.6, height: 7 },
+  // Rising from the brook's bed to knee height over its banks, unseen: too high to wade, low enough to leap.
+  brook: { radius: 0.55, height: 1.1 },
+  reed: null,
+  // The Godavari's bank: taller than any leap.
+  river: { radius: 4, height: 2.5 },
+  plantain: { radius: 0.2, height: 2.4 },
+  moss: null,
+  stone: { radius: 0.55, height: 2.6 },
 } as const satisfies Record<PropKind, { readonly radius: number; readonly height: number } | null>;
 
 /** Heights on a square grid centred on the origin: `res` samples a side, row-major by z then x, `size` metres a side. */
@@ -200,6 +216,7 @@ export function placeProps(stage: StageDef, ground: Heightfield): readonly Place
       if (sc.avoidPath !== undefined && nearestOnPath(stage.path, x, z).dist < sc.avoidPath) continue;
       if (sc.gap !== undefined && mine.some(([mx, mz]) => Math.hypot(mx - x, mz - z) < sc.gap!)) continue;
       if (blocks.some((b) => onBlock(b, x, z, BLOCK_CLEARANCE))) continue;
+      if (sc.avoid?.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) continue;
       mine.push([x, z]);
       out.push({ kind: sc.kind, at: [x, heightAt(ground, x, z), z], yaw, scale, owner: null });
     }
