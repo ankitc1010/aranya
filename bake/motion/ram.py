@@ -81,10 +81,9 @@ def ball_at(axis, deg, floor=.9):
 def roll(d):
     """a combat roll toward d (f, b, l or r): crouch, tuck into a ball, one full turn about the axis across the travel, rise
     crouched with the bow ready.  Authored on the film's rig; MotionBricks' shortest generation (0.6 s) is longer than the whole roll."""
-    T = ROLL_GO + ROLL_ROLL + ROLL_RISE; n = 12
+    T = ROLL_GO + ROLL_ROLL + ROLL_RISE; n = 12      # unpinned and in place: its speed is measured from the touching feet, as the film's falls are
     K = [(0., LAND), (ROLL_GO / T, ball_at(d, 0))] + [((ROLL_GO + ROLL_ROLL * k / n) / T, ball_at(d, 360 * k / n)) for k in range(1, n + 1)] + [(1., LAND)]
-    peak = 7.2; speed = lambda t: peak * math.sin(math.pi * min(1., t * T / (ROLL_GO + ROLL_ROLL))) ** .8 * (1 - .6 * max(0., (t * T - ROLL_GO - ROLL_ROLL) / ROLL_RISE))
-    return CA.Motion(f'roll_{d}', lambda t: CA.keys(t, K), T, source='authored', dir=DIRS[d], speed=speed,
+    return CA.Motion(f'roll_{d}', lambda t: CA.keys(t, K), T, source='authored', dir=DIRS[d],
                      events=dict(go=0., roll=ROLL_GO / T, rise=(ROLL_GO + ROLL_ROLL) / T),
                      note=f"combat roll {d}: LAND crouch, the tucked BALL turned a full circle about the axis across the travel in {ROLL_ROLL} s, rise to LAND; feet not pinned")
 
