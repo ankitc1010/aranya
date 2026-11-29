@@ -2,6 +2,7 @@ import type { Radians, Seconds, Vec2, Vec3 } from '../math';
 import type { MoveTuning } from '../move';
 import type { MotionNeed, MotionRequest } from '../anim/motion';
 import type { ActorId, Body, HurtboxDef, Intent, Senses, Vitals, VitalsDef } from './actor';
+import type { TelegraphCue } from './foe';
 import type { Hit, ProjectileSpec } from './resolve';
 import type { TokenKind } from './squad';
 
@@ -56,7 +57,7 @@ export interface HitSpec {
 
 /** `lead` is seconds before the hit goes live. */
 export interface Telegraph {
-  readonly cue: string;
+  readonly cue: TelegraphCue;
   readonly lead: Seconds;
 }
 

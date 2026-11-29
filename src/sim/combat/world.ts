@@ -7,6 +7,7 @@ import type { ActOut, ActState, Incoming, MoveRef } from './moves';
 import type { CombatButton, ControlSettings } from './controls';
 import type { CoverId, CoverMap } from './cover';
 import type { ArenaDef } from './arena';
+import type { TelegraphCue } from './foe';
 import type { EncounterDef, EncounterState } from './encounter';
 import type { Hit, Projectile } from './resolve';
 import type { FocusState } from './time';
@@ -49,7 +50,7 @@ export type WorldEvent =
   | { readonly kind: 'hit'; readonly hit: Hit }
   | { readonly kind: 'kill'; readonly victim: ActorId; readonly by: ActorId; readonly last: boolean }
   | { readonly kind: 'perfectDodge'; readonly actor: ActorId }
-  | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly move: string; readonly cue: string }
+  | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly move: string; readonly cue: TelegraphCue }
   | { readonly kind: 'heroDown'; readonly by: ActorId }
   | { readonly kind: 'checkpoint'; readonly name: string }
   | { readonly kind: 'attack'; readonly actor: ActorId; readonly move: string; readonly instance: number }
@@ -106,7 +107,7 @@ export interface Hud {
 }
 
 export type CombatCue =
-  | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly cue: string; readonly at: Vec3 }
+  | { readonly kind: 'telegraph'; readonly actor: ActorId; readonly cue: TelegraphCue; readonly at: Vec3 }
   | { readonly kind: 'hitmark'; readonly zone: 'head' | 'body'; readonly at: Vec3 }
   | { readonly kind: 'focus'; readonly on: boolean }
   | { readonly kind: 'killcam'; readonly on: boolean };
