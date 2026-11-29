@@ -60,6 +60,7 @@ class Attack:
     dir: float = 0.
     face: Face = None
     carried: str = ''              # a move that leaves the ground: what the capsule carries
+    spin: float = 0.               # degrees the root turns over the active phase (a turn the key poses cannot hold); his feet turn with him
 
 
 def weapon(c, fingers):
@@ -113,7 +114,8 @@ def motion(row, fig):
     speed = lambda x: (lambda sg, y: sg[3] * 6 * y * (1 - y) / sg[1])(*find(x * T))      # m/s: the smoothstep's slope
     note = row.does + '; ' + ', '.join(f'{ph.name} {ev[ph.name]:.2f}-{(ev[row.phases[i + 1].name] if i < 2 else T):.2f} s' for i, ph in enumerate(row.phases))
     note += f'; {sum(not g for g in gen)} segments authored, {sum(gen)} MotionBricks' + (f'; {row.carried}' if row.carried else '')
-    m = CA.Motion(row.name, lambda x: pose_at(x * T), T, plant=True, speed=speed, dir=row.dir, face=row.face, note=note,
+    yaw = (lambda x: row.spin * CA.smooth01((x * T - ev['active']) / (ev['recover'] - ev['active']))) if row.spin else None
+    m = CA.Motion(row.name, lambda x: pose_at(x * T), T, plant=not row.spin, speed=speed, yaw=yaw, dir=row.dir, face=row.face, note=note,
                   source='motionbricks' if any(gen) else 'authored', events={**{k: round(v / T, 4) for k, v in ev.items()}, 'hit': round(hit / T, 4)})
     m.speed_of = None; return m
 
