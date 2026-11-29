@@ -264,8 +264,16 @@ export default play({
             yield* s.all(mirage.map((m, i) => m.runTo(MIRAGE[(i + lap + 1) % MIRAGE.length]!, { face: s.hero })));
           }
         });
-        const ring = s.foes(GLADE_RING.map((at) => ({ category: shade, at, face: s.hero })));
+        // Two close in at once; the third comes out of the stones a little after.
+        const ring = s.foes(GLADE_RING.slice(0, 2).map((at) => ({ category: shade, at, face: s.hero })));
         s.objective({ text: 'Break the ring of shades', targets: ring });
+        const late = s.fork(function* () {
+          yield* s.wait(6);
+          const third = s.spawn(shade, GLADE_RING[2]!, { face: s.hero, role: 'flank' });
+          s.fx('gold', third.pos(), { size: 1.4, seconds: 1 });
+          s.objective({ text: 'Break the ring of shades', targets: [...ring.members, third] });
+          yield* third.defeated();
+        });
         yield* tutorial.teach('focus', 'Open Divya Drishti to see which shades are true'); // new line
         circling.cancel();
         for (const m of mirage) {
@@ -275,6 +283,7 @@ export default play({
         s.sound('ring');
         s.bark('rama.resolve', 'Gold over nothing. Only these are flesh.'); // new line
         yield* ring.defeated();
+        yield* late.join();
         s.objective(null);
         deer.place('gladeFar', 'clearing');
         deer.show(true);
