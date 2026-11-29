@@ -1,5 +1,5 @@
 import type { Radians, Seconds, Vec2, Vec3 } from '../math';
-import type { MoveTuning } from '../hero';
+import type { MoveTuning } from '../move';
 import type { MotionNeed, MotionRequest } from '../anim/motion';
 import type { ActorId, Body, HurtboxDef, Intent, Senses, Vitals, VitalsDef } from './actor';
 import type { ProjectileSpec } from './resolve';

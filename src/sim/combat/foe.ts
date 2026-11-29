@@ -1,5 +1,5 @@
 import type { Seconds } from '../math';
-import type { MoveTuning } from '../hero';
+import type { MoveTuning } from '../move';
 import type { MotionNeed } from '../anim/motion';
 import type { BrainCtx, HurtboxDef, Intent, Senses, VitalsDef } from './actor';
 import type { Counter, Drive, HitSpec, Kit, Phase, Reaction, Telegraph, Window } from './moves';
