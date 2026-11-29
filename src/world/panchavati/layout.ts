@@ -8,10 +8,15 @@ import type { Vec2 } from '../../sim/math';
  */
 export const MARKS = {
   hut: [-40, -38],
-  door: [-38.3, -35.9],
-  porch: [-37.4, -34.6],
-  yard: [-35, -32],
+  /** Just outside the veranda's eave, where Sita stands. */
+  door: [-37.3, -34.8],
+  porch: [-36.3, -33.6],
+  yard: [-34.6, -31.4],
   hutSide: [-43.6, -34.2],
+  /** The morning's places: Laxman beside Ram in the yard, Sita by the ashoka, Laxman stepping toward the deer. */
+  laxmanStand: [-36.7, -30.3],
+  sitaAshoka: [-32.6, -33.5],
+  laxmanWarn: [-33.2, -29.4],
   /** Sita's ashoka by the path, in flower. */
   ashoka: [-31.5, -35.5],
   /** Where Laxman practises: plantains to the east of the hut and a sparring post. */
@@ -51,7 +56,7 @@ export const RIVER_X = -60;
 
 /** Open ground: no tree, rock or bush scatters here. */
 export const CLEARINGS = {
-  hut: [MARKS.hut[0] + 3, MARKS.hut[1] + 1, 13],
+  hut: [MARKS.hut[0] + 4, MARKS.hut[1] + 3, 16],
   grove: [MARKS.grove[0], MARKS.grove[1], 6],
   glade: [MARKS.glade[0], MARKS.glade[1], 10],
   clearing: [MARKS.clearing[0], MARKS.clearing[1], 11],

@@ -16,7 +16,6 @@ export default play({
   marks: {
     ...MARKS,
     away: [44, 40],
-    sitaAshoka: [-32.4, -34.6],
     bell: [-27.5, -25],
     sky0: [-38, -34],
     sky1: [-20, -60],

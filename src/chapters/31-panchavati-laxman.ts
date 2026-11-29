@@ -36,11 +36,9 @@ export default play({
   music: 'forest',
   marks: {
     ...MARKS,
-    sitaAshoka: [-32.4, -34.6],
     deerHide: [-21.5, -18.2],
     deerOff: [-17, -14.5],
     ramStand: [-33.4, -30.4],
-    laxmanWarn: [-34.2, -30.8],
     practice: [-31, -37.8],
     postA: POSTS[0]!,
     postB: POSTS[1]!,
@@ -60,11 +58,11 @@ export default play({
     deer: { model: 'deer', at: 'deerHide', face: 'yard' },
   },
   roster: [sword, spear, archer],
-  locked: ['fire', 'aim', 'dodge', 'jump', 'special1', 'special2'],
+  locked: ['fire', 'aim', 'dodge', 'special1', 'special2'],
   beats: [
     {
       name: 'morning',
-      start: { hero: 'hutSide', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut' }, deer: 'deerHide' } },
+      start: { hero: 'laxmanStand', face: 'yard', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'ramStand', face: 'hut' }, deer: 'deerHide' } },
       *run(s) {
         const { sita, ram, deer } = s.cast;
         yield* s.scene(function* () {
@@ -163,18 +161,26 @@ export default play({
       start: { hero: 'yard', face: 'practice', cast: { sita: { at: 'door', face: 'yard' }, ram: { at: 'deerOff', hidden: true }, deer: { at: 'deerOff', hidden: true } } },
       *run(s, { tutorial }) {
         s.bark('laxman.calm', 'Ram is gone after the deer. I will keep my arm in while I keep the door.');
+        // The posts fall in either order: count them down rather than wait on a particular one.
+        let cut = 0;
+        s.fork(function* () {
+          for (;;) {
+            yield* s.next('kill');
+            cut += 1;
+          }
+        });
         yield* tutorial.teach('move', 'Walk out into the yard');
         s.objective({ text: 'Cut the plantain trunks', at: 'practice' });
         yield* s.reach('practice', 'Cut the plantain trunks', { within: 3 });
         yield* tutorial.teach('fire', 'Strike, and strike again: four blows make the full combo', { times: 4 }); // new line
         s.objective({ text: 'Cut down the practice post', at: 'postA' }); // new line
         yield* tutorial.teach('special1', 'Lunge at the post from a stride away'); // new line
-        yield* s.next('kill');
+        yield* s.until(() => cut >= 1);
         s.objective({ text: 'The post swings back: parry it', at: 'postB' }); // new line
         yield* tutorial.teach('aim', 'Raise your guard just as the post swings, to parry'); // new line
         yield* s.race({ parried: s.next('parry'), tries: s.wait(25) });
         yield* tutorial.teach('dodge', 'Step clear of the swing'); // new line
-        yield* s.next('kill');
+        yield* s.until(() => cut >= 2);
         s.objective(null);
         yield* tutorial.teach('special2', 'Draw the Rekha: a ring no demon crosses'); // new line
         yield* s.reach('porch', 'Go back to the door');

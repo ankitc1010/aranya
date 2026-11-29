@@ -67,7 +67,7 @@ export const PROP_BODIES = {
   ashoka: { radius: 0.3, height: 5 },
   bamboo: { radius: 0.6, height: 7 },
   // Rising from the brook's bed to knee height over its banks, unseen: too high to wade, low enough to leap.
-  brook: { radius: 0.55, height: 1.4 },
+  brook: { radius: 0.55, height: 1.1 },
   reed: null,
   // The Godavari's bank: taller than any leap.
   river: { radius: 4, height: 2.5 },

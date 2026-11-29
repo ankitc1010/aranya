@@ -148,11 +148,11 @@ function brook<G>(k: ArtKit<G>): G {
     const d = Math.hypot(x / 1.7, z / 1.05);
     return d > 0.9 ? foam : mix(deep, shallow, d * 1.1);
   };
-  const parts: G[] = [k.blob(1, 1, [1.7, 0.03, 1.05], 0, 120, [0, 0.42, 0], water)];
+  const parts: G[] = [k.blob(1, 1, [1.7, 0.03, 1.05], 0, 120, [0, 0.3, 0], water)];
   const r = rng(121);
   for (let i = 0; i < 6; i += 1) {
     const side = i % 2 === 0 ? 1 : -1;
-    parts.push(k.blob(0.16 + r() * 0.14, 0, [1.2, 0.6, 1], 0.25, 130 + i, [(r() - 0.5) * 2.8, 0.42, side * (0.95 + r() * 0.25)], (_x, y) => mix(stone, stoneTop, y * 3)));
+    parts.push(k.blob(0.16 + r() * 0.14, 0, [1.2, 0.6, 1], 0.25, 130 + i, [(r() - 0.5) * 2.8, 0.36, side * (0.95 + r() * 0.25)], (_x, y) => mix(stone, stoneTop, y * 3)));
   }
   return k.merge(parts);
 }

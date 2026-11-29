@@ -6,16 +6,18 @@ import { parseCharacter, type Character } from '../../src/sim/character';
 import { createGame } from '../../src/sim/game';
 import { createLatch } from '../../src/sim/input';
 import ram from '../../src/heroes/ram';
+import laxman from '../../src/heroes/laxman';
 import { panchavati, HUNT_LOGS } from '../../src/world/panchavati/world';
 import { MARKS, TRAIL } from '../../src/world/panchavati/layout';
 import { createThumb, groundOf, heroOf } from '../f1/driver';
 
 const dir = resolve(import.meta.dirname, '..', '..', 'public', 'chars');
-async function rama(): Promise<Character<typeof ram.clips>> {
-  const b = readFileSync(resolve(dir, 'rama.glb'));
-  const r = await parseCharacter(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), ram.clips);
+const HEROES = { rama: ram, laxman } as const;
+async function load(id: keyof typeof HEROES): Promise<Character> {
+  const b = readFileSync(resolve(dir, `${HEROES[id].file}.glb`));
+  const r = await parseCharacter(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), JSON.parse(readFileSync(resolve(dir, `${HEROES[id].file}.json`), 'utf8')), HEROES[id].clips);
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
-  return r.value;
+  return r.value as unknown as Character;
 }
 
 const flat = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -25,8 +27,8 @@ const OBSTACLES: readonly { readonly name: string; readonly at: Vec2 }[] = [
 ].sort((a, b) => TRAIL.findIndex((p) => flat(p, a.at) < 9) - TRAIL.findIndex((p) => flat(p, b.at) < 9));
 
 /** Runs the hero down the deer's trail from the yard; `leaps` says whether he taps Jump as he nears each obstacle. */
-async function runTrail(leaps: boolean, seconds: number) {
-  const game = await createGame(panchavati({ heroes: [ram], at: 'yard', face: 'edge' }), await rama(), [], new Map());
+async function runTrail(leaps: boolean, seconds: number, hero: keyof typeof HEROES = 'rama') {
+  const game = await createGame(panchavati({ heroes: [HEROES[hero]], at: 'yard', face: 'edge' }) as never, (await load(hero)) as never, [], new Map());
   const latch = createLatch();
   const thumb = createThumb(latch);
   const route = TRAIL.slice(TRAIL.indexOf(MARKS.yard) + 1);
@@ -57,6 +59,13 @@ describe("the deer's trail through Panchavati", () => {
   it('the hero runs it from the yard to the clearing, leaping each fallen trunk and the brook', async () => {
     const run = await runTrail(true, 70);
     console.log('leapt', run.leapt.join(', '), 'ended at', run.at.map((v) => v.toFixed(1)).join(','));
+    expect(run.reached).toBe(true);
+    expect(new Set(run.leapt)).toEqual(new Set(OBSTACLES.map((o) => o.name)));
+  }, 60_000);
+
+  it('Laxman runs it too, leaping what Ram leaps', async () => {
+    const run = await runTrail(true, 70, 'laxman');
+    console.log('laxman leapt', run.leapt.join(', '), 'ended at', run.at.map((v) => v.toFixed(1)).join(','));
     expect(run.reached).toBe(true);
     expect(new Set(run.leapt)).toEqual(new Set(OBSTACLES.map((o) => o.name)));
   }, 60_000);

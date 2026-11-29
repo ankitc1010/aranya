@@ -16,7 +16,7 @@ const HILLS = hills({ amp: 1.7, scale: 24, seed: 30 });
 export function groundHeight(x: number, z: number): number {
   let flat = 1;
   for (const [cx, cz, r] of Object.values(CLEARINGS)) flat = Math.min(flat, smooth(r * 0.6, r * 1.4, Math.hypot(x - cx, z - cz)));
-  const bed = 0.75 * (1 - smooth(0.9, 2.6, distTo(BROOK, x, z)));
+  const bed = 0.5 * (1 - smooth(0.9, 2.6, distTo(BROOK, x, z)));
   const bank = 1.6 * smooth(RIVER_X + 14, RIVER_X + 5, x);
   return HILLS(x, z) * flat - bed - bank;
 }

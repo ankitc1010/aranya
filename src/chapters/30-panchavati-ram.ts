@@ -27,9 +27,7 @@ export default play({
   music: 'forest',
   marks: {
     ...MARKS,
-    sitaAshoka: [-32.4, -34.6],
     deerHide: [-21.5, -18.2],
-    laxmanWarn: [-34.2, -30.8],
     logOne: [-24.5, -21.5],
     brookLand: [-4.6, -3.8],
     shadeRise: [-3.5, -7.5],
@@ -46,7 +44,7 @@ export default play({
   },
   cast: {
     sita: { model: 'sita', at: 'door', face: 'yard' },
-    laxman: { model: 'laxman', at: 'hutSide', face: 'yard' },
+    laxman: { model: 'laxman', at: 'laxmanStand', face: 'yard' },
     deer: { model: 'deer', at: 'deerHide', face: 'yard' },
     maricha: { model: 'maricha', at: 'deerClearing', face: 'ramStep', hidden: true },
     mirage0: { model: 'shade', at: 'mirage0', face: 'glade', hidden: true },
@@ -60,7 +58,7 @@ export default play({
   beats: [
     {
       name: 'morning',
-      start: { hero: 'yard', face: 'hut', cast: { sita: { at: 'door', face: 'yard' }, laxman: { at: 'hutSide', face: 'yard' }, deer: 'deerHide' } },
+      start: { hero: 'yard', face: 'laxmanStand', cast: { sita: { at: 'door', face: 'yard' }, laxman: { at: 'laxmanStand', face: 'yard' }, deer: 'deerHide' } },
       *run(s, { tutorial, guide }) {
         const { sita, laxman, deer } = s.cast;
         yield* s.scene(function* () {
