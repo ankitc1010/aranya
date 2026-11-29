@@ -130,7 +130,7 @@ body {
 
 .stick {
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, #fff calc((var(--rest) + 0.25) * 100%), transparent);
+  border: 2px solid color-mix(in srgb, #fff calc(min(1, var(--rest) + 0.25) * 100%), transparent);
   background: #00000026;
   box-shadow: 0 0 0 1px #0000008c, inset 0 0 0 1px #0000004d;
   opacity: 0.95;
