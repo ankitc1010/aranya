@@ -303,7 +303,7 @@ export default play({
           s.camera.closeUp(demon, { side: 20, distance: 3.2 });
           yield* demon.act('reveal');
           s.music('pursuit');
-          s.camera.twoShot(s.hero, demon, { side: -1, seconds: 1.2 });
+          s.camera.overShoulder(s.hero, demon, { side: -1, seconds: 1.2 });
           yield* s.say('maricha.cry', 'You came far for a deer, son of Dasharatha. Come, then, and take it.'); // new line
           yield* s.wait(0.4);
         });
