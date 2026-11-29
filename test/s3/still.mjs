@@ -13,7 +13,7 @@ try {
   await chrome.page.send('Page.navigate', { url: `http://localhost:${port}/?${query}` });
   await sleep(Number(wait));
   if (script) console.log('script:', JSON.stringify(await chrome.page.js(script)));
-  await sleep(script ? 1500 : 0);
+  await sleep(script ? Number(process.env.SHOT_DELAY ?? 1500) : 0);
   const shot = await chrome.page.send('Page.captureScreenshot', { format: 'png' });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, Buffer.from(shot.data, 'base64'));

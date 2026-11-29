@@ -11,6 +11,7 @@ import { groundGeometry, groundTexture } from './ground';
 import { loadHero, type HeroView } from './hero';
 import { createArrowView } from './arrows';
 import { createBladeView } from './blade';
+import { createTrueSight } from './panchavati';
 import { createEncounterView } from './encounter';
 import { lerpPose, lerpVec3, lerpYaw, snapToTexel } from './interp';
 import { buildPropArt } from './props';
@@ -208,6 +209,8 @@ export async function createRenderer(
   }
   const arrows = createArrowView(scene, (actor, role) => encounter?.bone(actor, role) ?? null);
   const blade = createBladeView(scene);
+  const trueSight = createTrueSight(scene);
+  let sightAt = performance.now();
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
   let fovY = -1;
@@ -332,6 +335,8 @@ export async function createRenderer(
       for (const { view } of heroViews.values()) if (view.root.visible) view.update(camera, shared.res.value.y);
       arrows.draw(prev, cur, alpha, camera, size.h);
       blade.draw(prev, cur, alpha, camera);
+      trueSight.draw(prev, cur, alpha, Math.min(0.1, (now - sightAt) / 1000));
+      sightAt = now;
 
       const k = (now - flashAt) / FLASH_MS;
       flash.visible = k >= 0 && k < 1;
