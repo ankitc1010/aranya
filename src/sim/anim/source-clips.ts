@@ -47,9 +47,11 @@ export interface ClipTuning {
   readonly chest: number;
   /** A move's feet may lock only while its clip's ground speed is within this of the capsule's, m/s. */
   readonly lockGap: number;
+  /** Below this ground speed, m/s, a stand-crouch change plays its transition clip; faster, the blend spaces carry it. */
+  readonly shiftBelow: number;
 }
 
-export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1 };
+export const CLIPS: ClipTuning = { forwardCatch: 0.21, forwardCone: 0.79, pitchHalflife: 0.035, spine: 0.5, chest: 0.8, lockGap: 1, shiftBelow: 0.3 };
 
 type Dir = 'f' | 'fl' | 'l' | 'bl' | 'b' | 'br' | 'r' | 'fr';
 const DIRS: Readonly<Record<Dir, number>> = { f: 0, fl: 45, l: 90, bl: 135, b: 180, br: -135, r: -90, fr: -45 };
@@ -116,6 +118,9 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const mix = createMix(ch.clips.idle);
   let loco: Loco = { kind: 'cycle' };
   let stance: Stance | null = null;
+  /** A stance change he makes standing still plays its baked transition (crouch_in, crouch_out) before the new stance's space. */
+  let shift: { clip: Clip; at: Seconds } | null = null;
+  const shifts: Readonly<Record<string, Clip | null>> = { 'stand>crouch': ch.clips['crouch_in'] ?? null, 'crouch>stand': ch.clips['crouch_out'] ?? null };
   let lastSpeed = 0;
   let landing: Clip | null = null;
   /** The running move or upper move: its instance, its clip (null when it plays a stance or nothing), and the clip time shown last tick (-1 before its first). */
@@ -240,8 +245,21 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const body = (req: MotionRequest, dt: Seconds): string => {
     const b = req.body;
     if (b.kind === 'loco') {
-      if (move) { move = null; bump('cycle'); }
-      if (b.stance !== stance) { if (stance !== null) bump('cycle'); stance = b.stance; }
+      if (move) { move = null; shift = null; bump('cycle'); }
+      const speed = Math.hypot(req.root.vel[0], req.root.vel[2]);
+      if (b.stance !== stance) {
+        const via = stance !== null && speed < t.shiftBelow ? shifts[`${stance}>${b.stance}`] : null;
+        if (stance !== null) bump('cycle');
+        shift = via ? { clip: via, at: 0 } : null;
+        stance = b.stance;
+      }
+      if (shift && (shift.at > shift.clip.duration || speed >= t.shiftBelow)) { shift = null; bump('cycle'); }
+      if (shift) {
+        add(shift.clip, Math.min(shift.at, shift.clip.duration), 1, 1);
+        shift.at += dt;
+        landing = null;
+        return shift.clip.name;
+      }
       const name = locoTick(req, b, spaces[b.stance], dt);
       landing = null;
       return name;

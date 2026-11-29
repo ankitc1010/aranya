@@ -2,12 +2,11 @@ import { clipSource, createAnimator, type AnimSample, type PoseAnimator } from '
 import type { BodyMotion, MotionNeed, MotionRequest, Stance, UpperMotion } from '../../src/sim/anim/motion';
 import type { Character } from '../../src/sim/character';
 import type { Drive, MoveDef } from '../../src/sim/combat/moves';
-import { coastDistance, moveVelocity, type HeroStep } from '../../src/sim/hero';
 import type { InputFrame } from '../../src/sim/input';
 import { DT, springAngle, type Radians, type Vec2, type Vec3 } from '../../src/sim/math';
-import { MOVE } from '../../src/sim/move';
+import { MOVE, coastDistance, moveVelocity } from '../../src/sim/move';
 import type { Ground } from '../../src/sim/physics';
-import { createProbe, type Probe } from '../../src/sim/probe';
+import { createProbe, type Probe, type SlideGroup } from '../../src/sim/probe';
 import kit from '../../src/heroes/ram-combat';
 
 /*
@@ -160,10 +159,10 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
     const v3: Vec3 = [vel[0], 0, vel[1]];
     const req: MotionRequest = { body: bodyMotion, upper: upperMotion, root: { pos, vel: v3, facing, facingVel, grounded: y < 0.01 }, future: [], dt: DT };
     anim.step({ motion: req, look: null, aim: null }, flat, DT);
-    const kind = bodyMotion.kind === 'loco' ? 'move' : REACTIONS.has(move!.id) ? 'hurt' : 'dash';
+    const doing: SlideGroup = bodyMotion.kind === 'loco' ? 'loco' : REACTIONS.has(move!.id) ? 'hurt' : 'dash';
     const input = { tick: i, stick, look: 0, held: 0, pressed: 0, released: 0 } as unknown as InputFrame;
-    const hero = { state: { action: { kind, id: bodyMotion.kind === 'move' ? bodyMotion.instance : 0 } }, events: [] } as unknown as HeroStep;
-    probe.record({ input, wish: stick, hero, vel: v3, lastVel, anim: anim.sample });
+    const action = bodyMotion.kind === 'move' ? `${bodyMotion.tag}#${bodyMotion.instance}` : 'loco';
+    probe.record({ input, wish: stick, action, doing, asked: 0, buffered: false, free: bodyMotion.kind === 'loco', vel: v3, lastVel, anim: anim.sample });
     opts.onTick?.({ i, req, anim, sample: anim.sample });
     lastVel = v3;
   }
