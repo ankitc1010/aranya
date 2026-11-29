@@ -103,7 +103,7 @@ const need = (move: string, describe: string, fallback: string, keys: readonly L
 /** The guard every guarding move shares. */
 const GUARD = { arc: deg(140), chip: 0.2, poise: 0.6 } as const;
 
-/** Film-rig shorthand used in the keys: DESIGN_LAXMAN.md section 5 defines LX_STANCE and the coordinates. */
+/** The keys' film-rig coordinates and LX_STANCE are defined in DESIGN_LAXMAN.md section 7. */
 export default defineLxKit({
   vitals: { health: 130, poise: 100, regenDelay: 1.0, regen: 50 },
   hurtboxes: [

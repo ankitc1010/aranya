@@ -16,7 +16,6 @@ const fail = (s: string) => findings.push(s);
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const total = (m: string) => moves[m]!.phases.reduce((n, p) => n + p.dur, 0);
 
-// 1. The seam's own load-time check, on the draft read as a Kit.
 for (const e of checkKit(kit as unknown as Kit<string>, 'laxman')) fail(`checkKit ${e.kind}: ${e.move}.${e.phase}`);
 for (const [m, d] of Object.entries(moves)) {
   const phases = new Set(d.phases.map((p) => p.name));
@@ -29,7 +28,6 @@ for (const [m, d] of Object.entries(moves)) {
   for (const k of d.motion.keys) if (!phases.has(k.at[0])) fail(`${m} key names phase ${k.at[0]}`);
 }
 
-// 2. Every baked move keys every phase; every fallback names a clip he has, a move of his, or 'procedural'.
 const sidecar = JSON.parse(readFileSync(new URL('../../assets/chars/laxman.json', import.meta.url), 'utf8')) as { clips: Record<string, unknown> };
 const clips = new Set(Object.keys(sidecar.clips));
 for (const [m, d] of Object.entries(moves)) {
@@ -39,7 +37,6 @@ for (const [m, d] of Object.entries(moves)) {
   if (d.motion.keys.length > 0) for (const p of d.phases) if (!d.motion.keys.some((k) => k.at[0] === p.name)) fail(`${m} has no key in phase ${p.name}`);
 }
 
-// 3. The guard: the parry window sits inside the guard window and ends before a held guard's hold.
 for (const [m, d] of Object.entries(moves)) {
   if (d.guard?.parry === undefined) continue;
   const [g0, g1] = windowSpan(d.phases, d.guard.window), [p0, p1] = windowSpan(d.phases, d.guard.parry);
@@ -47,7 +44,6 @@ for (const [m, d] of Object.entries(moves)) {
   if (d.holds !== undefined && p1 >= markTime(d.phases, [d.holds, 0]) - 1e-6) fail(`${m}: a held guard would parry for ever`);
 }
 
-// 4. The entries: every move with hits belongs to exactly one, and no two share a shape and reach, a purpose or an answer.
 const owner = new Map<string, string>();
 for (const [entry, e] of Object.entries(ENTRIES)) for (const m of e.moves) {
   if (!(m in moves)) fail(`${entry} names ${m}, which the kit lacks`);
@@ -95,7 +91,6 @@ sig.forEach((a, i) => {
   }
 });
 
-// 5. Tables.
 const win = (m: string, w: Window | undefined) => {
   if (w === undefined) return '';
   const [a, b] = windowSpan(moves[m]!.phases, w);
@@ -129,22 +124,17 @@ const kitRows = names.map((m) => {
   const guard = d.guard ? `guard ${win(m, d.guard.window)}${d.guard.parry ? `, parry ${win(m, d.guard.parry)}` : ''}` : '';
   return `| ${m} | ${d.track} | ${d.phases.map((p) => `${p.name} ${p.dur}`).join(', ')} | ${r2(total(m))} | ${win(m, d.iframes)} | ${d.armour ? `${win(m, d.armour.window)} x${d.armour.scale}` : ''} | ${[guard, hits].filter(Boolean).join('; ')} | ${drive(d)} | ${d.cooldown ?? ''} |`;
 });
-console.log('## Kit\n\n| Move | Track | Phases (s) | Total s | Iframes s | Armour | Guard and hits | Drive | Cooldown s |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
-console.log(kitRows.join('\n'));
+const kitTable = ['| Move | Track | Phases (s) | Total s | Iframes s | Armour | Guard and hits | Drive | Cooldown s |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...kitRows].join('\n');
 
 const cell = (m: string, w: Window) => (w === 'any' ? 'any' : `${w[0][0]} ${w[0][1]}${w[1] === 'end' ? '' : ` to ${w[1][0]} ${w[1][1]}`}`);
-console.log('\n## Cancels\n\n| From | Into, with the window | Free |\n| --- | --- | --- |');
-console.log(`| locomotion | ${Object.entries(kit.fromLocomotion).map(([k, v]) => `${k} ${v}`).join(', ')} | - |`);
-for (const m of names) {
+const cancelTable = ['| From | Into, with the window | Free |', '| --- | --- | --- |', `| locomotion | ${Object.entries(kit.fromLocomotion).map(([k, v]) => `${k} ${v}`).join(', ')} | - |`, ...names.map((m) => {
   const d = moves[m]!;
   const into = Object.entries(d.cancels as Record<string, Window>).map(([k, w]) => `${k} ${cell(m, w)}`).join(', ');
-  console.log(`| ${m} | ${into || 'none'}${d.then ? `; then ${d.then}` : ''} | ${d.free ? `${d.free[0]} ${d.free[1]}` : ''} |`);
-}
+  return `| ${m} | ${into || 'none'}${d.then ? `; then ${d.then}` : ''} | ${d.free ? `${d.free[0]} ${d.free[1]}` : ''} |`;
+})].join('\n');
 
-console.log('\n## Entries\n\n| Entry | Input | Shape | Reach m | Purpose | Answered by |\n| --- | --- | --- | --- | --- | --- |');
-for (const s of sig) console.log(`| ${s.entry} | ${ENTRIES[s.entry as keyof typeof ENTRIES].input} | ${s.key} | ${r2(s.reach)} | ${s.purpose} | ${s.answer} |`);
+const entryTable = ['| Entry | Input | Shape | Reach m | Purpose | Answered by |', '| --- | --- | --- | --- | --- | --- |', ...sig.map((s) => `| ${s.entry} | ${ENTRIES[s.entry as keyof typeof ENTRIES].input} | ${s.key} | ${r2(s.reach)} | ${s.purpose} | ${s.answer} |`)].join('\n');
 
-// The combo's rhythm: each strike cut at the window that opens the next.
 const chain = ['strike1', 'strike2', 'strike3', 'strike4'] as const;
 let t = 0, dmg = 0;
 chain.forEach((m, i) => {
@@ -153,9 +143,9 @@ chain.forEach((m, i) => {
   dmg += d.hits!.reduce((n, h) => n + h.damage, 0);
   t += next === undefined ? total(m) : windowSpan(d.phases, (d.cancels as Record<string, Window>)[next]!)[0];
 });
-console.log(`\n## Combo rhythm\n\nFour strikes chained at their earliest windows take ${r2(t)} s and deal ${dmg} to one target: ${r2(dmg / t)} damage a second.`);
+const rhythmLine = `Four strikes chained at their earliest windows take ${r2(t)} s and deal ${dmg} to one target, ${r2(dmg / t)} damage a second.`;
+console.log(`## Kit\n\n${kitTable}\n\n## Cancels\n\n${cancelTable}\n\n## Entries\n\n${entryTable}\n\n## Combo rhythm\n\n${rhythmLine}`);
 
-// 6. The motion needs, as M1's pipeline reads them.
 const needs = names.map((m) => {
   const d = moves[m]!;
   let acc = 0;
@@ -168,8 +158,20 @@ const needs = names.map((m) => {
 });
 const out = JSON.stringify({ laxman: { model: 'laxman', moves: needs } }, null, 1) + '\n';
 const path = new URL('./motion-needs.json', import.meta.url);
-if (process.argv.includes('--write')) writeFileSync(path, out);
+const write = process.argv.includes('--write');
+if (write) writeFileSync(path, out);
 else if (readFileSync(path, 'utf8') !== out) fail('motion-needs.json is stale: rerun with --write');
+
+const gen: Record<string, string> = { kit: kitTable, cancels: cancelTable, entries: entryTable, rhythm: rhythmLine };
+const docPath = new URL('../DESIGN_LAXMAN.md', import.meta.url);
+let doc = readFileSync(docPath, 'utf8');
+for (const [name, body] of Object.entries(gen)) {
+  const re = new RegExp(`(<!-- gen:${name} -->\\n)[\\s\\S]*?(<!-- /gen:${name} -->)`);
+  if (!re.test(doc)) fail(`DESIGN_LAXMAN.md has no gen:${name} block`);
+  doc = doc.replace(re, (_, a: string, b: string) => `${a}${body}\n${b}`);
+}
+if (write) writeFileSync(docPath, doc);
+else if (readFileSync(docPath, 'utf8') !== doc) fail('DESIGN_LAXMAN.md tables are stale: rerun with --write');
 
 console.log(findings.length === 0 ? '\nchecks: none failed' : `\nchecks: ${findings.length} failed\n${findings.map((f) => `  ${f}`).join('\n')}`);
 process.exit(findings.length === 0 ? 0 : 1);
