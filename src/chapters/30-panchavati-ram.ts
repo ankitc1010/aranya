@@ -6,8 +6,7 @@ import sword from '../foes/sword';
 import spear from '../foes/spear';
 import archer from '../foes/archer';
 import { panchavati } from '../world/panchavati/world';
-import { MARKS } from '../world/panchavati/layout';
-import { ring } from '../world/panchavati/staging';
+import { MARKS, ring } from '../world/panchavati/layout';
 
 /**
  * Chapter 1 on Ram's path. The morning at the leaf hut, the hunt for the golden deer down the trail (a fallen tree,

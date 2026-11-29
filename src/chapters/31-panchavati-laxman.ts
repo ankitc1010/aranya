@@ -5,8 +5,7 @@ import spear from '../foes/spear';
 import archer from '../foes/archer';
 import { trainingTarget } from '../mechanics/training-target';
 import { panchavati } from '../world/panchavati/world';
-import { MARKS, REKHA_RADIUS } from '../world/panchavati/layout';
-import { ring } from '../world/panchavati/staging';
+import { MARKS, REKHA_RADIUS, ring } from '../world/panchavati/layout';
 
 /**
  * Chapter 1 on Laxman's path. The morning at the leaf hut, Ram gone after the deer; Laxman keeps his arm in at the
