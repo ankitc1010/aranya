@@ -19,9 +19,6 @@ type Dir = keyof typeof DIRS;
 const DIR_NAMES = Object.keys(DIRS) as Dir[];
 const log = (...xs: unknown[]) => console.log('[laxman gates]', ...xs);
 
-// Known misses at the M4 merge, held so they cannot grow. Each goes when its fix lands.
-// lastStand: 0.71 degrees against a nearly still clip.
-const OPEN_JUMP: Readonly<Record<string, number>> = { 'lastStand strafe hit from f': 2.85 };
 const cm = (x: number) => x.toFixed(2);
 
 const { ch, sidecar } = await loadLaxman();
@@ -144,7 +141,7 @@ describe('gate: pose jump, worst ratio to the playing clips\' own motion at most
       const m = sim(name, s).probe.read().poseJumpDeg;
       const w = m.worst;
       rows.push(`${group.padEnd(9)} ${name.padEnd(64)} ratio ${m.worstRatio.toFixed(2)} (${w ? `${w.jumpDeg.toFixed(2)} deg on ${w.joint}, ${w.from} -> ${w.to}${w.blending ? ', blending' : ''}` : 'none'}) max ${m.max.toFixed(1)} deg`);
-      expect.soft([group, name, m.worstRatio <= (OPEN_JUMP[name] ?? 1.5) + 0.005]).toEqual([group, name, true]);
+      expect.soft([group, name, m.worstRatio <= 1.5]).toEqual([group, name, true]);
     }
   };
   it('registry: every body move in the kit has a scenario', () => {
