@@ -215,7 +215,7 @@
     "tag": "laxman.heavy",
     "clip": "heavy",
     "describe": "two-handed overhead cleave straight down the centre line, one step in",
-    "fallback": "strike4",
+    "fallback": "slash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -254,7 +254,7 @@
     "tag": "laxman.heavyFull",
     "clip": "heavy_full",
     "describe": "the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead",
-    "fallback": "heavy",
+    "fallback": "slash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -332,7 +332,7 @@
     "tag": "laxman.block",
     "clip": "block",
     "describe": "the guard raised without the parry snap",
-    "fallback": "guard",
+    "fallback": "procedural",
     "track": "upper",
     "variants": [],
     "phases": {
@@ -390,7 +390,7 @@
     "tag": "laxman.guardBreak",
     "clip": "guard_break",
     "describe": "the guard smashed open: sword arm flung out to the right, two staggering steps back",
-    "fallback": "stagger",
+    "fallback": "hurt",
     "track": "body",
     "variants": [],
     "phases": {
@@ -416,7 +416,7 @@
     "tag": "laxman.deflect",
     "clip": "deflect",
     "describe": "the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter",
-    "fallback": "guard",
+    "fallback": "backslash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -442,7 +442,7 @@
     "tag": "laxman.riposte",
     "clip": "riposte",
     "describe": "the counter: a straight thrust to the chest on a short lunge, the instant the parry opens",
-    "fallback": "strike2",
+    "fallback": "slash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -513,7 +513,7 @@
     "tag": "laxman.evadeStrike",
     "clip": "evade_strike",
     "describe": "out of the dash, a wide turning cut that carries the dash's momentum round the target's flank",
-    "fallback": "strike2",
+    "fallback": "backslash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -644,40 +644,39 @@
    {
     "tag": "laxman.lunge",
     "clip": "lunge",
-    "describe": "a 9 m blur: the body nearly horizontal, sword point leading, through the target and out the other side",
-    "fallback": "evade",
+    "describe": "a 9 m blur: the body nearly horizontal, sword point leading, until he meets the first demon on the line",
+    "fallback": "dash",
     "track": "body",
     "variants": [],
     "phases": {
-     "go": 0.08,
      "dash": 0.3,
      "cut": 0.08,
      "recover": 0.4
     },
     "keys": [
      {
-      "phase": "go",
-      "u": 1,
-      "at": 0.08,
-      "pose": "crouched spring, pelvis 6.4, pelr (0, 40, 0); sword point forward at the hip, rh (-1.5, 7.5, 3.0)"
+      "phase": "dash",
+      "u": 0,
+      "at": 0,
+      "pose": "the spring off the back foot: pelvis 6.4, pelr (0, 40, 0); sword point forward at the hip, rh (-1.5, 7.5, 3.0)"
      },
      {
       "phase": "dash",
       "u": 0.5,
-      "at": 0.23,
+      "at": 0.15,
       "pose": "flat out: chest pitched 55, the sword arm straight ahead at chest height, rh (0, 9.5, 9.0), the trailing leg straight behind"
      },
      {
       "phase": "cut",
       "u": 1,
-      "at": 0.46,
+      "at": 0.38,
       "pose": "the blade drawn through to his left as he passes, rh (4.0, 9.0, 3.0)"
      },
      {
       "phase": "recover",
       "u": 1,
-      "at": 0.86,
-      "pose": "skids to a stop on both feet, turning 180 to face back, into LX_STANCE"
+      "at": 0.78,
+      "pose": "skids to a stop on both feet into LX_STANCE"
      }
     ]
    },
@@ -685,7 +684,7 @@
     "tag": "laxman.rekha",
     "clip": "rekha",
     "describe": "the Lakshman Rekha: kneeling, he draws a line on the ground with the sword tip, then raises the sword and the line flares",
-    "fallback": "procedural",
+    "fallback": "kneel",
     "track": "body",
     "variants": [],
     "phases": {
@@ -724,7 +723,7 @@
     "tag": "laxman.finisher",
     "clip": "finisher",
     "describe": "the disarm: a step in and an upward cut across the demon's weapon arm that flings it wide, then a turn away",
-    "fallback": "riposte",
+    "fallback": "backslash",
     "track": "body",
     "variants": [],
     "phases": {
@@ -756,7 +755,7 @@
     "tag": "laxman.finisherCut",
     "clip": "finisher_cut",
     "describe": "the killing cut: spinning back, a flat reverse cut at the demon's neck, held past it, then the blade flicked clean",
-    "fallback": "strike3",
+    "fallback": "spin",
     "track": "body",
     "variants": [],
     "phases": {
@@ -856,7 +855,7 @@
     "tag": "laxman.getUp",
     "clip": "get_up",
     "describe": "a kip up: from the back, a roll onto the shoulders and a spring to the feet",
-    "fallback": "fall",
+    "fallback": "procedural",
     "track": "body",
     "variants": [],
     "phases": {
@@ -881,7 +880,7 @@
     "tag": "laxman.grabbed",
     "clip": "grabbed",
     "describe": "lifted by the throat and thrown by a brute",
-    "fallback": "knockdown",
+    "fallback": "fall",
     "track": "body",
     "variants": [],
     "phases": {

@@ -50,7 +50,7 @@ The answers read as follows.
 - **A second attacker.** The counter's iframes end with its active phase, and a demon that was not parried can still hit him in its recovery.
 - **An area attack.** The evade strike goes round a demon's flank. A ring centred on the demon (the sword demon's spin, the brute's stamp) covers the flank too.
 - **Airborne.** The slide sweep cuts at the ankles (0 to 0.6 m) and passes under a leaping demon (the sword's leap, the spear's vault strike).
-- **The sidestep.** The lunge tracks only in its 0.08 s crouch. Once it flies it cannot turn, so a demon's dodge takes it, and it carries him 9 m from Ram.
+- **The sidestep.** The lunge's direction is fixed on its first tick and it cannot turn, so a demon that sidesteps lets it fly past. It also carries him up to 9 m from Ram.
 - **The lob.** The rekha burns missiles that cross its wall, but a lobbed volley falls in from above. Red-flash attacks and armoured charges cross the line.
 - **None.** The finisher has iframes for all but its last 0.25 s and strikes only its target, through the target's iframes. Its price is the condition that opens it, a broken demon within 2 m.
 
@@ -69,35 +69,41 @@ Laxman's brain is P1's hero brain in shape, a new file `combat/hero-laxman.ts`. 
 | Fire, pressed | `strike1`, `strike2`, `strike3` or `strike4` running | the next strike: 1 to 2 to 3 to 4 to 1 |
 | Fire, pressed | otherwise | `strike1` |
 | Fire, held 0.2 s real time since the press | a strike running | `charge` |
-| Fire, released | `charge` running, in `full` | `heavyFull` |
-| Fire, released | `charge` running, before `full` | `heavy` |
+| Fire up | `charge` running, in `full` | `heavyFull`, asked every tick while Fire is up |
+| Fire up | `charge` running, before `full` | `heavy`, asked every tick while Fire is up |
 | Aim, pressed | `guard` off cooldown | `guard`, the parry and block |
 | Aim, pressed | `guard` on cooldown | `block` |
 | Aim, held | neither `guard` nor `block` running | `block` |
 | Aim, released | | the guard lowers (`holding` false) |
 | Dodge | sprinting | `slide` |
-| Dodge | otherwise | `evade` toward the stick; with the stick centred, away from his target |
+| Dodge | otherwise | `evade` toward the stick; with the stick centred, the brain sets `move.dir` away from his target for that tick, at speed 0, so the evade goes back |
 | Jump | an obstacle ahead within leap reach | `leap` |
 | Jump | otherwise | `jump` |
-| Special 1 | | `lunge`, at his target |
+| Special 1 | | `lunge`, at its own target (below) |
 | Special 2 | | `rekha` |
 | Divya Drishti | a tap | toggles slow motion, as for Ram |
 | Swap | | the swap, section 3; a world action, not a move |
 
 **His target.** One pure function, `meleeTarget(foes, body, stick, viewYaw, current)`, picks the demon his strikes turn onto and his `target` drives fly at. The candidates are demons that are up and within 6 m, flat. The reference direction is the stick if pushed, else the camera's forward. Each candidate scores its distance in metres plus 1.5 times its angle off the reference in radians. The current target scores 1.0 less while it stays within 6 m. A demon whose attack targets Laxman and goes live within 0.6 s scores 1.5 less. The lowest score wins. With no candidate there is no target, and strikes go along the stick or the facing. The brain sets `Intent.target` to it, and `Intent.aim` to its chest while a guard or block runs, so he strafes facing it. A ring under the target's feet is the HUD's `reticle.target`. There is no lock-on button.
 
-**A finisher is open** when a demon within 2.0 m flat and within 60 degrees of his facing is broken. Broken means its body track runs `stagger` or `grabbed`, or its health is at most 25% of its maximum, and in either case it is not in `knockdown`, `launch` or `getUp`. The Fire label reads "Finish".
+**The lunge's target** is picked by `lungeTarget`, apart from `meleeTarget`. The candidates are demons that are up, 4 to 10.5 m away flat, within 30 degrees of the reference direction. The lunge's reach is 10.6 m, its 9 m drive plus its 1.6 m line. Each scores its distance, less 3 m if it has a ranged attack. The lowest wins. With none, the lunge goes at the melee target, and with no target at all, along the stick or the facing.
+
+**The parried demon.** `HeroBrainCtx` gains `parried: ActorId | null`, the attacker of his last perfect parry while `deflect` runs. During `deflect` the brain sets `Intent.target` to it, so the counter flies at the demon he parried.
+
+**The charge ends on a level, not an edge.** The brain asks for `heavy` or `heavyFull` on every tick that `charge` runs and Fire is up. A charge that started from the buffer after Fire was let go is released on its next tick, instead of holding at `full` for ever.
+
+**A finisher is open** when a demon within 2.0 m flat and within 60 degrees of his facing is broken. Broken means its body track runs `stagger` or `grabbed`, or its health is at most 25% of its maximum, and in either case it is not in `knockdown`, `launch` or `getUp`. The Fire label reads "Finish", and the brain sets `Intent.target` to that demon. Of two broken demons, the nearer wins.
 
 ### The light combo
 
-Four strikes chain on Fire. Each strike moves him with a `steer` lunge of 1.0 to 1.4 m. The lunge goes along the stick if it is pushed, and at his target with the stick centred. Tracking turns him onto the target during the windup at 10 to 12 rad/s, so the stick picks what the owner asked for. Pushing toward the target steps in, sideways circles, and away retreats with the cut. The motion source picks the directional clip (`strike1_f`, `_l`, `_r`, `_b`) from the lunge's direction against his facing.
+Four strikes chain on Fire. Each strike moves him with a `steer` lunge of 1.0 to 1.4 m. The lunge's direction is set on its first tick, along the stick if it is pushed and at his target with the stick centred. Tracking turns him onto the target at 10 to 12 rad/s for the whole strike. Without tracking past the windup, `faceGoal` would turn a lunging move to its direction of travel, and a strike that retreats would cut away from the demon. A scratch probe of `stepAct` on the draft showed it, with the facing goal going from 0 to 3.14 rad at 0.13 s before the fix, and holding 0 after it. So the stick picks what the owner asked for. Pushing toward the target steps in, sideways circles, and away retreats with the cut. The motion source picks the directional clip (`strike1_f`, `_l`, `_r`, `_b`) from the lunge's direction against his facing.
 
 - `strike1` is a stepping forehand, 2.1 m and 120 degrees.
 - `strike2` is a lunging backhand, 2.2 m and 140 degrees.
 - `strike3` is a travelling spin cut, 2.4 m all round, with half poise damage taken while it spins. It staggers, which pushes demons out of the circle. This is the owner's "wide arcs and spins that clear space while advancing".
 - `strike4` is a two-handed rising cut, 2.3 m and 100 degrees, that knocks down. It ends the combo.
 
-The next strike opens a quarter of the way into the recovery, and a press waits for it in the 150 ms buffer. A dodge, a guard and both powers open earlier.
+The next strike opens a quarter of the way into the recovery, and a press waits for it in the 150 ms buffer. The evade, the lunge and the finisher open at the start of the recovery, and the guard and the rekha 30% into it. In each strike's last phase the stick moves him at his locomotion speed, as every lunge-driven move does (`drive` in `moves.ts`).
 
 <!-- gen:rhythm -->
 Four strikes chained at their earliest windows take 1.57 s and deal 84 to one target, 53.5 damage a second.
@@ -109,7 +115,7 @@ Ram's released arrow deals 34 to the torso in a draw and release cycle of about 
 
 Holding Fire through a strike's recovery turns the next beat into `charge`. A press always starts `strike1` on its tick, so the light strike never waits to learn whether the press is a tap. A hold therefore opens with a quick cut and then charges, from any point in the combo.
 
-- `charge` gathers for 0.3 s and builds for 0.5 s, then holds at `full` while Fire is held. He shuffles at 1.0 m/s. From `build` on, he takes half poise damage.
+- `charge` gathers for 0.3 s and builds for 0.5 s, then holds at `full` until Fire is up. He shuffles at 1.0 m/s. From `build` on, he takes half poise damage.
 - Releasing before `full` gives `heavy`, an overhead cleave along a 3.2 m line. It deals 38 and staggers.
 - Releasing at `full` gives `heavyFull`, a leaping cleave that splits the ground along a 4.4 m line. It deals 70 and 150 poise, which breaks a brute's 140 in one blow, and it knocks down. He takes 0.3 poise through its windup and active phases.
 - Dodge or Aim cancels the charge at any time.
@@ -118,8 +124,8 @@ Holding Fire through a strike's recovery turns the next beat into `charge`. A pr
 
 The guard is on Aim. `guard` and `block` are upper-track moves, so he strafes facing his target on any legs behind them, as Ram strafes behind a draw. The brain caps his speed at his walk (1.8 m/s) while either runs.
 
-- **The perfect parry.** `guard` opens with a 0.2 s `parry` phase. A guardable melee hit that meets him in its first 0.18 s, from inside his 140 degree front arc, is parried. The parry costs him nothing. The attacker staggers, and that stagger ignores its armour and its iframes. Laxman goes into `deflect` for 0.34 s, with iframes throughout. `deflect` takes a counter, an evade, the lunge or a finisher on its first tick. This is the owner's "parry into counter with no recovery pause". The controlled brother's parry also starts the parry slow motion (section 6) and fills the meter by 0.15.
-- **The block.** While Aim is held, a hit from inside the arc is blocked. It deals 20% of its damage, and 60% of its poise, through the guard, then pushes him back at 40% of its push. He plays `guardHit` for 0.24 s and keeps guarding through it, so a two-hit slash is blocked twice.
+- **The perfect parry.** `guard` opens with a 0.2 s `parry` phase. A guardable melee hit that meets him in its first 0.18 s, from inside his 140 degree front arc, is parried. The parry costs him nothing. The attacker staggers, through its armour. At main no demon attack has iframes (`foe.ts` gives its attack moves none), so the parry needs no rule for them. If A1 gives a demon's attack iframes, the parry's stagger carries `sure` as the finisher's does. Laxman goes into `deflect` for 0.34 s, with iframes throughout. `deflect` takes a counter, an evade, the lunge or a finisher on its first tick. This is the owner's "parry into counter with no recovery pause". The controlled brother's parry also starts the parry slow motion (section 6) and fills the meter by 0.15.
+- **The block.** While Aim is held, a hit from inside the arc is blocked. It deals 20% of its damage, and 60% of its poise, through the guard, then pushes him back at 40% of its push. He plays `guardHit` for 0.24 s and keeps guarding through it, which covers a second demon's blow. With Aim held, `block` cuts it after 0.144 s and guards from its own first tick, so the guard never drops. A blocked hit adds him to that swing's struck list, as a landed hit does, so a two-hit slash blocked once does not strike him again.
 - **The guard break.** When a blocked hit takes his poise to zero, the guard breaks. He reels in `guardBreak` for 0.75 s with no guard, and his poise refills, as any poise break does.
 - **The counter.** `riposte` is a 2.0 m thrust on a 0.6 m lunge at the parried demon. It deals 55 and knocks down, with iframes through its windup and active phases. It chains into `strike2`, and into a finisher on a broken demon.
 - **No spamming.** `guard` has a 0.35 s cooldown from its end. An Aim press inside the cooldown raises `block`, with no parry window. Tapping Aim fast gives a block, not a string of parries.
@@ -139,11 +145,15 @@ As a closed union, `GuardClass` is `'parry' | 'block' | 'none'`, from `guardClas
 | spear | thrust, lunge, sweep | throw, vaultStrike | |
 | sword | slash, stab, cleave | spin | leap |
 
-A hit from outside the arc, from behind for instance, lands as usual.
+A hit from outside the arc, from behind for instance, lands as usual. For a missile, the direction it came from is its velocity reversed, on the ground plane. A missile falling at less than 20% of its speed across the ground comes from above and lands.
+
+**Two outcomes on one tick.** A parry wins over everything that tick, since `deflect`'s iframes cover it. Otherwise a body reaction, a stagger or worse, wins over a broken guard, and a broken guard over a block. A flinch beside a block is dropped.
+
+**In his last stand.** Hits on an actor in a last stand never land (`land` returns at `resolve.ts:113`). For Laxman, the guard check runs before that return. A parry is the one outcome that can reach him there, and the last-stand loop, which runs after the hits, counts the parry as a rescue on the same tick. On the next tick his vitals say `up`, the last stand no longer holds, and the parry's outcome starts `deflect`.
 
 ### The evade and the dodge attack
 
-Laxman's dodge is a dash, never a roll. `evade` covers 3.4 m in 0.42 s, with iframes for its first 0.27 s and a 0.2 s cooldown. Ram's roll covers 4.2 m in 0.6 s. Laxman's is shorter and sooner, and it chains into another evade halfway through its `settle`. The motion has four directions (`evade_f`, `_b`, `_l`, `_r`).
+Laxman's dodge is a dash, never a roll. `evade` drives 3.4 m in its first 0.27 s, then the stick moves him through its 0.15 s `settle`. It has iframes for those first 0.27 s and a 0.2 s cooldown. Ram's roll covers 4.2 m in 0.6 s. Laxman's is shorter and sooner, and it chains into another evade halfway through its `settle`. It tracks his target at 10 rad/s throughout, so he dashes in any direction while facing the demon, and the motion has four directions (`evade_f`, `_b`, `_l`, `_r`).
 
 Fire from 40% of the dash on gives `evadeStrike`. That is a 200 degree turning cut of 2.4 m, on a further 2.6 m lunge that carries the dash's momentum round the demon's flank. It keeps iframes through half its active phase, which is the owner's "short window of reduced vulnerability". It joins the combo at `strike2`.
 
@@ -152,19 +162,19 @@ Fire from 40% of the dash on gives `evadeStrike`. That is a 200 degree turning c
 - **Slide.** Dodge while sprinting slides 0.7 s on the left hip, decaying at 6 m/s², as Ram's slide does. It needs at least 4.5 m/s to start.
 - **Slide sweep.** Fire during the slide gives `slideSweep`. The sword sweeps 300 degrees round him at ankle height, 2.0 m out, and knocks down. The rising uppercut from the notes waits for a later wave.
 - **Jump.** Ram's jump numbers, with `strike1` open on landing.
-- **Leap.** X2 copies the leap G1 gives Ram, with its numbers, under the tag `laxman.leap` and with his own motion. G1's leap replaces the vault, which is why the draft kit has no `leap` row yet.
+- **Leap.** X2 copies the leap G1 gives Ram, with its numbers, under the tag `laxman.leap` and with his own motion. G1's leap replaces the vault, which is why the draft kit has no `leap` row yet. Its cancels in and out are `jump`'s, so it starts wherever `jump` can, and it takes `evade`, `slide` and `strike1` from its landing. It has no hits, so it joins no entry.
 
 ### The two powers
 
-**Special 1 is the lunge.** He crouches for 0.08 s, tracking his target at 10 rad/s. Then he flies through and past it. The drive covers 9 m over the crouch, the dash and the cut, 0.46 s in all, with iframes for the 0.3 s dash and 0.3 poise throughout. Every demon within 1.6 m ahead of him along the path takes 34 and staggers. Its cooldown is 7 s. It is how a swordsman reaches an archer who holds 10 to 22 m away.
+**Special 1 is the lunge.** He springs at once toward `lungeTarget`, with no crouch. A lunge drive is fastest on its first tick (`drive` in `moves.ts`), so a crouch phase would already carry him 2 m. The drive covers up to 9 m over the dash and the cut, 0.38 s, with iframes for the 0.3 s dash and 0.3 poise throughout. A demon within 1.6 m ahead of him takes 34 and staggers. Actor capsules collide with each other (`physics.ts`, the header), so the lunge stops at the first demon in its way, and his capsule slides off it. It is how a swordsman closes on an archer. It reaches an archer up to 10.5 m away, and one holding 22 m away needs a sprint first. Its cooldown is 7 s.
 
 **Special 2 is the Lakshman Rekha.** He kneels and draws a line on the ground with the sword tip, 0.85 s in all. The line becomes a ring of light 3.5 m in radius and 3 m high, centred where his brother stands at that moment. With no brother up, it rings Laxman instead. The ring stays 8 s and does three things.
 
-1. A demon that crosses it inward, or stands inside it when it forms, takes 10 damage and staggers out at 7 m/s. Each demon is struck at most once in 0.8 s, and it turns its attention to Laxman (section 4).
+1. A hostile whose body is inside the ring, within its radius plus its capsule's radius, takes 10 damage and staggers outward at 7 m/s. That covers a demon that crosses the line and one standing inside when it forms. Each demon is struck at most once in 0.8 s. Each strike is a `Hit` from the rekha's move instance, so the frame's events show it, and the demon turns its attention to Laxman (section 4).
 2. A hostile missile whose path crosses the wall below 3 m burns.
 3. It lets three things through. A demon in an armour window crosses it, which covers the brute's charge. So does a red-flash attack. A lobbed missile entering through the top lands.
 
-The cooldown is 18 s. Ram's AI stays at least 0.8 m inside the ring while it lasts.
+He takes 0.3 poise through the whole draw. The cooldown is 18 s. Ram's AI stays at least 0.8 m inside the ring while it lasts.
 
 **Why these two.** The owner offered sweep, lunge and shield bash, "or a case for something better".
 
@@ -176,28 +186,28 @@ The cooldown is 18 s. Ram's AI stays at least 0.8 m inside the ring while it las
 
 On a broken demon within 2 m, Fire starts the finisher in two moves, so each hit is its own move instance. Resolve lets one instance strike a victim once.
 
-1. `finisher` is 0.45 s. He steps in 0.8 m at the demon and cuts across its weapon arm. That hit is `execute`, so it strikes only his target, through its iframes. It deals no damage, and its reaction is `grab`, which holds the demon in its `grabbed` move for 0.5 to 0.6 s.
+1. `finisher` is 0.45 s. He steps in 0.8 m at the demon and cuts across its weapon arm. That hit is `execute`, so it strikes only his target, through its iframes. Its `Incoming` carries `sure`, so the target's act step takes it inside its iframes too. It deals no damage, and its reaction is `grab`, which holds the demon in its `grabbed` move for 0.5 to 0.6 s.
 2. `finisherCut` is 0.6 s. He spins back with a flat reverse cut at the neck. That hit is also `execute`. It deals 9999, so it kills, and it knocks down.
 
 He has iframes from the first tick until halfway through `finisherCut`'s recovery.
 
 **Disarm or decapitation.** It is both, implied. The disarming cut flings the demon's weapon arm wide, and the killing cut passes the neck at the kill cam's slowest instant. A white-gold streak follows the blade, the demon falls through its `death` move, and its body bursts into ash and embers. Nothing is severed and no blood shows. The rakshasa models' weapons and heads are part of one skinned mesh, so a weapon that flies away or a head that comes off needs new demon art from C1. That is the owner's call, below.
 
-**The kill cam.** On a finisher whose victim is the encounter's last demon, focus enters the kill cam, with the finisher's instance in place of the arrow.
+**The kill cam.** When the controlled Laxman's act reports `started` for `finisher` and his `Intent.target` is the encounter's last demon, the world sends focus a `finishing` event with the finisher's instance in place of the arrow's projectile.
 
 - The world and Laxman run at 0.35 while the camera orbits the pair.
 - The `finisher` lens mode has a 2.6 m arm, no shoulder offset and a 0.62 rad vertical field of view. It pivots on the midpoint of the two chests at 1.2 m.
 - The camera starts 70 degrees off the line between them, on Laxman's sword side, 10 degrees below eye level and looking up. It orbits 35 degrees at a constant real-time rate.
-- When the killing cut lands, the world holds at 0.06 for 0.3 s real time and the orbit pauses.
+- When a lethal hit by the controlled brother lands on the victim, the world holds at 0.06 for 0.3 s real time and the orbit pauses. That hit is `finisherCut`'s, a new instance, since `then` starts one.
 - Afterwards the camera holds 0.8 s and eases back to the follow lens over 0.5 s.
 
 A finisher on any other demon moves no camera. The world drops to 0.1 for 0.12 s real time as the cut lands, a hit-stop.
 
-**The last demon falls to the player.** Every major fight ends on a slow-motion camera that follows the final arrow or sword strike. A hit on the last demon that would kill it leaves it at 1 health and staggers it, unless the hit is the controlled brother's arrow or his `execute` hit. At 1 health it is broken, so a controlled Laxman finishes it with the finisher's kill cam. A controlled Ram's arrow takes the kill cam that exists today. The AI brother never ends a fight.
+**The last demon falls to the player.** Every major fight ends on a slow-motion camera that follows the final arrow or sword strike. A hit on the last demon that would kill it leaves it at 1 health, and its reaction becomes a stagger, unless the hit is the controlled brother's arrow or his `execute` hit. The rule covers every other hit, the AI brother's, the rekha's and the controlled Laxman's own strikes alike. A demon knocked down at 1 health can be finished once it is up again. At 1 health it is broken, so a controlled Laxman finishes it with the finisher's kill cam. A controlled Ram's arrow takes the kill cam that exists today. The AI brother never ends a fight.
 
 ### Divya Drishti and the last stand
 
-**Divya Drishti** is the same toggle and the same meter. While Laxman is controlled, his body runs at 0.6 and the world at 0.3, so his combos, dashes and counters run twice as fast as the demons around him. That is the owner's "rapid multi-hit combos" in slow motion. Every window counts his own actor time, so his parry window doubles in world time without a special rule. Ram's edge stays as it is, a faster draw over a body at the world's speed. Each kit names the track that runs fast, as `Kit.fast`. Ram's is `'upper'` and Laxman's is `'body'`. `OWNER_CALLS.upperFast` switches both off.
+**Divya Drishti** is the same toggle and the same meter. While Laxman is controlled, his body runs at 0.6 and the world at 0.3, so his combos, dashes and counters run twice as fast as the demons around him. That is the owner's "rapid multi-hit combos" in slow motion. Every window counts his own actor time. His 0.18 s parry window lasts 0.3 s of real time, and the demon's swing he must meet is slowed to 0.3, so the parry is far easier to time. Ram's edge stays as it is, a faster draw over a body at the world's speed. Each kit names the track that runs fast, as `Kit.fast`. Ram's is `'upper'` and Laxman's is `'body'`. The controlled brother's upper track runs at the mode's `heroUpper`, and his body at `heroUpper` when `fast` is `'body'`, else at `heroBody`. `OWNER_CALLS.upperFast` switches both edges off.
 
 The meter fills from the controlled brother only:
 
@@ -212,7 +222,7 @@ The meter fills from the controlled brother only:
 
 **His last stand.** When the controlled Laxman's health first reaches zero, he drops to one knee with the sword planted (`lastStand`). The world runs at 0.25 for 3.5 s real time, as for Ram. His upper track stays free, so his guard and block still work, and his guard runs at 0.6. Three things save him.
 
-1. A perfect parry. He rises straight into `deflect`, then the counter, at 35% health.
+1. A perfect parry, by the rule under "In his last stand" above. He rises straight into `deflect`, then the counter, at 35% health.
 2. A kill of the demon that downed him, by either brother. Today only his own hits count, so this is a change.
 3. His own headshot. That is rare with a sword, but the rule is Ram's and stays.
 
@@ -239,7 +249,7 @@ Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from 
 | heavy | body | windup 0.12, active 0.1, recover 0.4 | 0.62 |  |  | line 3.2 x 1 m, 0-2.2 m high; 38 dmg, 70 poise, stagger, push 4 (live 0.12-0.22 s) | lunge 0.6 m (steer) |  |
 | heavyFull | body | windup 0.1, active 0.12, recover 0.46 | 0.68 |  | 0-0.22 x0.3 | line 4.4 x 1.2 m, 0-2.2 m high; 70 dmg, 150 poise, knockdown, push 6 (live 0.1-0.22 s) | lunge 0.6 m (steer) |  |
 | guard | upper | parry 0.2, hold 0, lower 0.1 | 0.3 |  |  | guard 0-0.2, parry 0-0.18 |  | 0.35 |
-| block | upper | raise 0.08, hold 0, lower 0.1 | 0.18 |  |  | guard 0.04-0.08 |  |  |
+| block | upper | raise 0.08, hold 0, lower 0.1 | 0.18 |  |  | guard 0-0.08 |  |  |
 | guardHit | body | jolt 0.24 | 0.24 |  |  | guard 0-0.24 | rooted |  |
 | guardBreak | body | reel 0.3, recover 0.45 | 0.75 |  |  |  | rooted |  |
 | deflect | body | deflect 0.12, open 0.22 | 0.34 | 0-0.34 |  |  | rooted |  |
@@ -249,7 +259,7 @@ Generated from `kit.draft.ts`. Seconds are actor time. Windows are seconds from 
 | slide | body | drop 0.1, slide 0.7, rise 0.2 | 1 |  |  |  | slide, friction 6 |  |
 | slideSweep | body | windup 0.06, active 0.16, recover 0.3 | 0.52 |  |  | arc 2 m, 300°, 0-0.6 m high; 14 dmg, 40 poise, knockdown, push 2 (live 0.06-0.22 s) | slide, friction 10 |  |
 | jump | body | up 0.35, fall 0.4, land 0.1 | 0.85 |  |  |  | jump 4.5 m/s |  |
-| lunge | body | go 0.08, dash 0.3, cut 0.08, recover 0.4 | 0.86 | 0.08-0.38 | 0-0.86 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0.08-0.46 s) | lunge 9 m (target) | 7 |
+| lunge | body | dash 0.3, cut 0.08, recover 0.4 | 0.78 | 0-0.3 | 0-0.78 x0.3 | line 1.6 x 1.2 m, 0.3-1.9 m high; 34 dmg, 70 poise, stagger, push 5 (live 0-0.38 s) | lunge 9 m (target) | 7 |
 | rekha | body | draw 0.45, seal 0.15, recover 0.25 | 0.85 |  | 0-0.85 x0.3 | ward ring 3.5 m round his brother, 3 m high, 8 s; 10 dmg, 60 poise, stagger, push 7 (live 0.45-0.45 s) | rooted | 18 |
 | finisher | body | close 0.15, disarm 0.3 | 0.45 | 0-0.45 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 0 dmg, 0 poise, grab, push 0, execute (live 0.15-0.15 s) | lunge 0.8 m (target) |  |
 | finisherCut | body | cut 0.1, recover 0.5 | 0.6 | 0-0.35 |  | line 2.2 x 0.8 m, 0.5-1.9 m high; 9999 dmg, 999 poise, knockdown, push 3, execute (live 0.05-0.05 s) | rooted |  |
@@ -312,18 +322,20 @@ These are contract changes. X2 makes each one its own `Contract:` commit before 
 - `MoveDef.guard?: Guard`, with `Guard` as in the draft. It holds a window, a full arc, a damage chip, a poise share, and an optional parry window.
 - `Kit.guarded?: { block: M; parry: M; broken: M }` names the moves a guarded hit starts. `Kit.down?: M` names the move vitals force while an actor is down. `Kit.fast?: 'upper' | 'body'` names the track that runs fast in slow motion (section 6).
 - `ActOut.guard: (Guard & { parry: boolean }) | null` is this tick's guard, from the running move on either track, the same way `invulnerable` and `armour` are.
-- `Incoming` gains `guard?: 'block' | 'parry' | 'broken'`. `stepAct` starts `kit.guarded[guard]` as a body move, cutting both tracks. A block or a break also pushes, at the given push. A guarded incoming takes the place of a reaction, so the two never meet on one tick.
+- `ActCtx` gains `guarded: readonly { kind: 'block' | 'parry' | 'broken'; dir: Vec3; push: number }[]`, the outcomes resolve logged for this actor last tick, delivered beside `incoming`. `stepAct` takes them in its step 3 with the incoming reactions, by section 1's order for two outcomes on one tick, and starts `kit.guarded[kind]` as a body move that cuts both tracks. A block or a break also pushes, at the given push. A parry pushes nothing.
+- `Incoming` gains `sure?: true`, set on an `execute` hit's reaction. `stepAct` takes a sure incoming inside the body move's iframes, where today it logs `dodged` and drops it (`moves.ts:303`).
 - The lunge `Drive` gains `dir: 'steer'`. That is the stick if pushed, else toward `ctx.target`, else the facing. It is one more case in `dirFor`.
-- `forcedHold` and `holdsBody` treat `kit.down` as they treat `kit.lastStand`. The move holds while the vitals say `down`, and it goes to its `then` once they say `up`.
+- The `forced` start (`moves.ts:292`), `forcedHold` and `holdsBody` treat `kit.down` as they treat `kit.lastStand`. Vitals in `down` start it, it holds while they say `down`, and it goes to its `then` once they say `up`.
 - `checkKit` checks `guard.window` and `guard.parry` like any window. `check.ts` already does this for the draft.
 
 **`resolve.ts` (P1's).**
 
-- `HitShape` gains `ward`, as in the draft. A ward hit spawns a `Ward` on its window's first tick, as a missile spawns a projectile. `ResolveIn` and `ResolveOut` gain `wards`. Each tick, resolve repels hostiles crossing a ward and burns hostile missiles crossing its wall, by section 1's three rules. A ward ages on the world's dt and ends at its `life`.
+- `HitShape` gains `ward`, as in the draft. A ward hit spawns a `Ward` on its window's first tick, as a missile spawns a projectile. `Ward` is `{ id, owner: ActorId, faction, ref: MoveRef, hit: HitSpec, at: Vec2, radius, height, until: Seconds, struck: ReadonlyMap<ActorId, Seconds> }`, with `struck` the world time each hostile was last struck. `ResolveIn`, `ResolveOut` and `WorldState` gain `wards`, and resolve is its one writer. Each tick, resolve strikes hostiles inside a ward and burns hostile missiles whose step crosses its circle from outside to inside below its height, by section 1's three rules. A ward ends at `until`, its spawn time plus `life` in world time.
+- The new `ward` kind breaks three exhaustive switches over `HitShape`: `reachOf` and `shapeKey` in `foe.ts`, and the switch in `render/encounter.ts` that draws an attack's ground marking. `rootTouch`'s parameter type excludes it as it excludes `blade` and `missile`. Each gets a `ward` case.
 - `HitSpec.execute?: true` makes a hit test only `intent.target`'s hurtboxes and ignore that target's iframes.
 - In `land`, before damage, the guard applies with `guardClassOf(telegraph, hit)`. The attacker's move gives the telegraph, and for a projectile its `ref.move` does. Inside the arc, a parry turns into a synthetic `Hit` from the guard's instance to the attacker. That hit is a stagger with 0 damage, 60 poise and a 2.5 m/s push, and it lands through the attacker's armour and iframes. A blocked hit lands with the chip, and a blocked projectile stops as on a wall. The arc test compares the victim's facing with the direction back toward the source.
 - `Hit` gains `guarded?: 'block' | 'broken'`. `ResolveOut` gains `parries: readonly { by: MoveRef; to: ActorId }[]`, which feeds the meter, the parry slow motion and the last stand's rescue.
-- `ResolveIn` gains `controlled: ActorId`, the brother the player plays.
+- `ResolveIn` gains `controlled: ActorId`, the brother the player plays. `ResolveIn.actors` gains `shielded: boolean`, true for the brother inside his swap iframes. A hit on a shielded actor is dropped with nothing logged. It is not a dodge, so it fills no meter.
 - The last-demon rule (section 1), the AI damage scales (section 4), and the down state and revive (section 5) all live in `land` and the last-stand loop.
 - `finishing` counts only the controlled brother's projectiles. Today any hostile projectile counts, so an AI Ram's arrow would start the kill cam.
 
@@ -331,7 +343,7 @@ These are contract changes. X2 makes each one its own `Contract:` commit before 
 
 - `Brain` gains `{ kind: 'ally'; decide(ctx: AllyBrainCtx): Intent<M> }`. `ActorSpec` gains `ally?: Extract<Brain<M>, { kind: 'ally' }>`, the brain that plays a hero when the player plays his brother.
 - `FoeView` is what the brothers' brains see of each demon. The world builds it once a tick from its own tables, as Ram's aim targets come from `aimTargets` and not from perception. Its fields are `id`, `pos`, `vel`, `facing`, `melee`, `ranged`, `health` (a share of the maximum), `broken`, `last`, and `attack`. `attack` is `{ move, target, liveIn, guard: GuardClass, reach } | null`, where `liveIn` is the world seconds until its next hit goes live.
-- `HeroBrainCtx` gains `foes: readonly FoeView[]`. `AllyBrainCtx extends BrainCtx` with `brother: { id, body, vitals, act, controlled: true }`, `foes`, `wards` and `seed`.
+- `HeroBrainCtx` gains `foes: readonly FoeView[]` and `parried: ActorId | null`. `AllyBrainCtx extends BrainCtx` with `brother: { id, body, vitals, act }` (always the controlled brother), `foes`, `wards`, `parried`, `seed`, and `since`, the real seconds since this brain took over.
 - `Orders` gains `target: ActorId | null`, written by the director (section 4).
 - `VitalState` gains `{ kind: 'down'; at: Seconds; revive: number }`, where `revive` runs from 0 to 1.
 
@@ -346,7 +358,8 @@ These are contract changes. X2 makes each one its own `Contract:` commit before 
 
 - `FocusMode` gains `parry` and `swap`, both `{ until }`, and `hitstop`. The kill cam's `projectile` becomes `by: { projectile: number } | { instance: number }`.
 - `LENS` gains the `finisher` mode and the swap glide.
-- `DirectIn.hero` becomes `heroes: readonly { id; pos: Vec2; controlled: boolean; up: boolean; warded: boolean }[]`, and `DirectIn` gains `struck: readonly { by: ActorId; to: ActorId }[]`, this tick's hits, parries and ward repels. `Lease` gains `target`.
+- `DirectIn.hero` becomes `heroes: readonly { id; pos: Vec2; controlled: boolean; up: boolean; ward: { at: Vec2; radius: number } | null }[]`, with `ward` the rekha around that brother. `DirectIn` gains `struck: readonly { by: ActorId; to: ActorId }[]`, this tick's hits, parries and ward strikes. `Lease` gains `target`, and `settleLeases` caps leases per kind and target.
+- The swap verb is a new row in `COMBAT_BUTTONS`. It reaches `src/sim/input.ts`, `src/shell/layout.ts`, and `src/shell/view.ts`, whose `Record<CombatButton, …>` names and `crouch` label G1 will already have changed.
 
 ## 3. The swap
 
@@ -360,7 +373,7 @@ swap: { verb: 'swap', keys: ['KeyQ', 'Tab'], pad: [2], slot: { corner: 'bottomLe
 
 - **Cooldown.** 2.0 s of real time from the last swap. A press inside it is ignored, and the button shakes.
 - **When it is refused.** The brother is not up. The controlled brother is in his last stand. The kill cam runs. There is only one hero on the stage, and then the button is hidden.
-- **Iframes.** The incoming brother is invulnerable for 0.3 s of world time. `ResolveIn.actors` gains `shielded`, which resolve treats as `act.invulnerable`. The outgoing brother gets none.
+- **Iframes.** The incoming brother is shielded for 0.3 s of world time (section 2's `shielded`). The outgoing brother gets none.
 - **Slow motion.** From real time only, the world runs at 0.5 for 0.3 s real time, with no meter cost, so the player finds the new brother. Divya Drishti, already slower, keeps running and takes the new brother's fast track.
 
 **The camera.** The view's yaw and pitch carry over, so the world does not turn on screen and the stick still means the same compass direction. The spring arm's pivot glides from the old brother to the new one over 0.35 s real time, on a smoothstep. If the brothers are more than 20 m apart, or a ray between their chests hits a static, the pivot cuts instead. The cut is a 0.08 s fade out to white-gold, the cut itself, and a 0.12 s fade in. The lens mode resets to follow, and the incoming brother's brain starts with no view of its own, so the follow camera may recentre.
@@ -390,17 +403,17 @@ The crosshair shows only while Ram is controlled. Laxman shows the ring under hi
 
 ## 4. Both brothers as AI
 
-The brother you are not playing runs his `ally` brain. Both ally brains are pure and read `AllyBrainCtx`. They return an ordinary `Intent`, so his moves, cooldowns and cancel windows are the same ones the player uses. They decide on a 0.25 s beat and repeat their last intent between beats, so they never dither tick by tick. Every chance is `chance(seed, actor, instance, salt)`, a hash to 0 to 1, so a replay is deterministic.
+The brother you are not playing runs his `ally` brain. Both ally brains are pure and read `AllyBrainCtx`. They return an ordinary `Intent`, so his moves, cooldowns and cancel windows are the same ones the player uses. They choose their target and their goal on a 0.25 s beat and keep both between beats, so they never dither tick by tick. Their defence runs every tick, because the parry needs it. Every chance is `chance(seed, actor, instance, salt)`, a hash to 0 to 1, so a replay is deterministic.
 
 **Ram's AI shoots the nearest demon and keeps his distance.**
 
 | Rule | Number |
 | --- | --- |
-| Distance from the nearest demon | holds 9 to 15 m; nearer than 6 m, he rolls away (cooldown allowing) and runs back to the band |
+| Distance from the nearest demon | holds 9 to 15 m. Nearer than 9 m, he backs away at his walk while he shoots. Nearer than 6 m, he rolls away, cooldown allowing, and runs back to the band |
 | Distance from Laxman | at most 16 m; beyond it, he runs back |
 | His target | the nearest demon with a clear ray from his chest to its chest; it scores 4 m nearer if it is attacking Laxman, and 2 m nearer if it was his last target |
 | His shot | `draw`, a 0.3 s hold at full draw, `release`; about 1.1 s a shot |
-| Close in | a demon within 6 m, with no room to retreat 2 m: `quickDraw`; within 2.2 m: `staff` |
+| Close in | a demon within 6 m while a ray 2 m straight back from his chest meets a static: `quickDraw`. A demon within 2.2 m: `staff` |
 | Dodging | an attack aimed at him goes live within 0.3 s, with him inside its reach plus 0.5 m. He rolls across it, with chance 0.7 |
 | In the rekha | he stays at least 0.8 m inside the line until it ends |
 | Never | Divya Drishti, the dive, the swap |
@@ -413,13 +426,14 @@ The brother you are not playing runs his `ally` brain. Both ally brains are pure
 | Intercept | a melee-capable demon within 8 m of Ram has orders that target Ram. He runs to 1.4 m from it on its line to Ram, then fights it. The demon soonest to reach Ram goes first |
 | Otherwise | the demon targeting Laxman within 4 m, else the demon nearest Ram within 10 m |
 | His strikes | `strike1` to `strike3`, then a 0.35 s pause; `strike4` closes every second chain; `heavy` with a 0.3 s charge on a brute in its recovery |
-| Parry | an attack of class `parry` aimed at him goes live within 0.05 to 0.16 s. With chance 0.6 he presses Aim on time for a perfect parry, else 0.25 s early for a block |
+| Parry | checked every tick. An attack of class `parry` aimed at him rolls its chance once, on the tick he first sees it. With chance 0.6 he presses Aim on the first tick its `liveIn` is at most 0.16 s, so it lands inside his 0.18 s parry window. Otherwise he presses at 0.4 s, so the parry window has passed and the hit is blocked. He holds Aim until the attack's last hit window ends, plus 0.1 s |
 | The others | for an attack of class `block` or `none` aimed at him, he evades across it, with chance 0.75 |
 | After a parry | `riposte` at once |
 | Rekha | two or more melee demons within 6 m of Ram, and the rekha ready |
 | Lunge | a ranged demon attacking Ram, 5 to 9 m from him, with no melee demon within 6 m of Ram |
 | Finisher | any broken demon within 2 m but the last |
 | Never | Divya Drishti, the swap |
+| After a swap | for 0.3 s (`since`), he asks for no new move and lets a held guard drop |
 
 **The AI brother is weaker than the player.** An AI Ram deals 0.7 of his damage and an AI Laxman 0.8, so the player stays the one who wins the fight. Either AI brother takes 0.5 of the damage dealt to him, so the player is not reviving him every wave. Both scales are one table, `BROTHERS` in `combat/brothers.ts`, and resolve applies them to the brother who is not `controlled`.
 
@@ -440,21 +454,21 @@ Each brother has his own health. One shared pool would lose what makes Laxman th
 
 | What happens | When | Then |
 | --- | --- | --- |
-| last stand | the controlled brother's health first reaches zero, under `OWNER_CALLS.lastStand` | 3.5 s real time at 0.25; saved at 35% health (section 1), or down when it runs out |
-| down | the AI brother's health reaches zero, or a last stand runs out while the other brother is up | `downed` holds; demons ignore him; control moves to the brother who is up, if it was not his already; the swap is refused |
+| last stand | the controlled brother's health reaches zero and `OWNER_CALLS.lastStand` allows it; `lastStandUsed` is kept per brother | 3.5 s real time at 0.25; saved at 35% health (section 1), or down when it runs out |
+| down | the AI brother's health reaches zero, the controlled brother's does with no last stand allowed, or a last stand runs out, in each case while the other brother is up | `downed` holds; demons ignore him; control moves to the brother who is up, if it was not his already; the swap is refused |
 | revive | the brother who is up stands within 1.6 m of him, with no body move running and at most 2.0 m/s, for 2.5 s of world time | up at 40% health and full poise, through `getUp`; walking away drains the progress at 0.5 a second |
 | revive at a wave | the encounter clears a wave | every downed brother gets up at 40% health |
 | death | health reaches zero, or a last stand runs out, with the other brother already down | 2.5 s later both brothers respawn at the checkpoint at full health, and the encounter rewinds, as it does today |
 
 The HUD shows the controlled brother's health in the main bar and his brother's in a smaller bar under it. A downed brother's bar turns red and shows the revive's progress as an arc. A marker floats over his body, or points to him from the screen's edge.
 
-The respawn places the controlled brother at the checkpoint and his brother 1.4 m to his left and 0.8 m behind him.
+The respawn places the controlled brother at the checkpoint and his brother 1.4 m to his left and 0.8 m behind him. An encounter's `enter` trigger fires for either brother who is up, and a spawn with no yaw faces the nearer brother.
 
 Down and revive keep the epic's own beat. Laxman falls to Indrajit's shakti and Ram stands over him.
 
 ## 6. Time scale with two brothers
 
-Only the controlled brother gets a hero scale. The AI brother always runs at the world's scale, and only the controlled brother's events start a slow mode. `dtOf(id, track)` keys on `controlled` instead of the one hero, and reads the controlled kit's `fast` track.
+Only the controlled brother gets a hero scale. The AI brother always runs at the world's scale, and only the controlled brother's events start a slow mode. `dtOf(id, track)` keys on `controlled` instead of the one hero and applies section 1's `Kit.fast` rule. The table follows from that one rule. In a last stand Laxman's body runs at 0.6, which changes nothing while he kneels, rooted.
 
 | Mode | World | Ram's body | Ram's upper | Laxman's body | Laxman's upper | Starts on | Length (real) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -464,9 +478,11 @@ Only the controlled brother gets a hero scale. The AI brother always runs at the
 | parry | 0.3 | | | 0.6 | 0.6 | the controlled Laxman's perfect parry, from real time | 0.5 s |
 | swap | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | a swap, from real time | 0.3 s |
 | hit-stop | 0.1 | 0.1 | 0.1 | 0.1 | 0.1 | a finisher's cut on any demon but the last | 0.12 s |
-| last stand | 0.25 | 0.25 | 0.6 | 0.25 | 0.6 | the controlled brother's health first at zero | 3.5 s |
+| last stand | 0.25 | 0.25 | 0.6 | 0.6, rooted | 0.6 | the controlled brother's health at zero | 3.5 s |
 | kill cam, arrow | 0.12 | 0.12 | 0.12 | | | the controlled Ram's lethal arrow on the last demon | flight, then 0.6 s |
 | kill cam, finisher | 0.35, holding at 0.06 for 0.3 s at the cut | | | 0.35 | 0.35 | the controlled Laxman's finisher on the last demon | the moves, then 0.8 s |
+
+The finisher's kill cam is a row of its own in `FOCUS`, `killcamMelee: { world: 0.35, heroBody: 0.35, heroUpper: 0.35, hold: { world: 0.06, real: 0.3 }, after: 0.8 }`, beside today's `killcam`.
 
 Ranks follow `time.ts` today. The kill cam is 3, the last stand 2, and Divya Drishti, the dive, the parry, the swap and the hit-stop are all 1. A rank-1 mode starts only from real time, except that Divya Drishti may start over any of them.
 
@@ -514,9 +530,9 @@ Every strafe carries LX_STANCE along its velocity, the way `crouch_<d>` carries 
 | `walk`, `run`, `sprint` | rebaked with his own lean, stride and arms (above), since today they are Ram's |
 | `run_start`, `run_stop`, `turn_l`, `turn_r` | regenerated from the new run and LX_STANCE |
 
-Until the bake lands, all fifteen play as fallbacks. Each move's `fallback` names the nearest clip he has, `procedural`, or another of his moves, so X2's gameplay never waits for motion.
+Until the bake lands, his fifteen clips play as fallbacks. Each move's `fallback` names one of his clips or `procedural`, and `check.ts` refuses anything else, because `source-clips.ts` does not follow a fallback through another move. So X2's gameplay never waits for motion. The look does wait, since a strike played on `slash` has no phase events and plays by share.
 
-**What the bake makes.** The bake makes 45 move clips, listed in `motion-needs.json`. They are four strikes in four directions, the evade in four, the stagger in two, and 25 single clips. It also makes 16 strafes (`strafe_walk_<d>` and `strafe_run_<d>` in eight directions, carrying LX_STANCE), 3 rebaked gaits, and 4 regenerated transitions. That is 68 clips to make, 73 in his final set. `flinch` has no clip. It is procedural by design, so it never takes the sword arm away from a strike.
+**What the bake makes.** The bake makes 45 move clips, listed in `motion-needs.json`. They are four strikes in four directions, the evade in four, the stagger in two, and 23 single clips. It also makes 16 strafes (`strafe_walk_<d>` and `strafe_run_<d>` in eight directions, carrying LX_STANCE), 3 rebaked gaits, and 4 regenerated transitions. That is 68 clips to make, 73 in his final set. `flinch` has no clip. It is procedural by design, so it never takes the sword arm away from a strike.
 
 **How the bake makes them.** It follows DESIGN_MOTION's rule, which is that anything faster than 0.6 s is authored on the film's rig, and MotionBricks makes everything slower.
 
@@ -529,7 +545,14 @@ MotionBricks runs on the CPU (85 ms a generation), so the bake needs no GPU.
 
 ## 8. Build sequence for X2
 
-X2 starts when this design and A1 have landed. Each step ends in its check, and a step starts only when the one before it is green. X2 owns P1's and F1's files for its run, as G1 does, plus the rows below, and runs `node tools/owners.mjs P1,F1,X2 main` before handing back. The coordinator adds the rows to `tools/owners.json`, each before the broader glob that would match first, and merges the `Contract:` commits.
+X2 starts when this design and A1 have landed. G1 and A1 change `squad.ts`, `foe-brain.ts`, `hero-brain.ts` and the controls, so X2 re-reads those files and section 2's line numbers at that main before step 1. Each step ends in its check, and a step starts only when the one before it is green. Every step's gate is `npm run check` and `npx vitest run`, plus its own tests below.
+
+**Ownership.** X2 owns P1's, F1's and M1's files for its run. That extends G1's precedent with M1's, which X2 needs for `bake/motion/attacks.py` and `test/seam.test.ts`. X2 runs `node tools/owners.mjs P1,F1,M1,X2 main` before handing back. The coordinator does four things.
+
+- It adds the rows below to `tools/owners.json`, each before the broader glob that would match first. The two doc rows replace X1's.
+- It merges X2's `Contract:` commits to its own `actor.ts`, and to `index.html` if the HUD needs a new node.
+- It hands `docs/DESIGN_LAXMAN.md` and `docs/laxman/**` to X2.
+- It records that X2 changes `attacks.py`, which every demon's bake reads. X2 reruns `foe_check.py` for all four soldiers and expects their clips byte-identical.
 
 ```json
 {"glob": "src/heroes/laxman*.ts", "owner": "X2"},
@@ -540,52 +563,81 @@ X2 starts when this design and A1 have landed. Each step ends in its check, and 
 {"glob": "bake/motion/rows_laxman.py", "owner": "X2"},
 {"glob": "public/chars/laxman.*", "owner": "X2"},
 {"glob": "assets/chars/laxman.*", "owner": "X2"},
+{"glob": "docs/laxman/**", "owner": "X2"},
+{"glob": "docs/DESIGN_LAXMAN.md", "owner": "X2"},
 {"glob": "test/x2/**", "owner": "X2"},
 {"glob": ".audit/x2.tsv", "owner": "X2"}
 ```
 
-The coordinator also hands `docs/laxman/**` to X2, so X2 can retire the draft into `src/heroes/laxman-combat.ts` and `check.ts` into `test/x2/kit.test.ts`. X2 changes two coordinator files in `Contract:` commits, `actor.ts` and, if the HUD needs a new node, `index.html`. It changes M1's `test/seam.test.ts`, which loads every shipped model with Ram's clip needs, to load `laxman` with Laxman's needs. F1 made that same change for the `rk_*` models.
+**The tables become the spec.** Once step 2 moves the kit into `src/heroes/laxman-combat.ts`, this page's generated tables stop being generated. X2 deletes the `gen:` markers and `check.ts`'s page writer in that step. From then on the cancel table is the spec, and `test/x2/cancels.test.ts` runs every cell against the real kit through `stepAct`, as `test/p1/cancels.test.ts` does for Ram's. When X2 tunes a window, it edits the kit and this page's cell by hand in one commit and records the change under an X2 heading in DESIGN_COMBAT's "Implementation reconciliation".
 
-Every step's gate is `npm run check` and `npx vitest run`, plus the step's own tests below.
-
-1. **The seam.** Add section 2's types and stubs.
-   - Files. `actor.ts`, `moves.ts`, `resolve.ts`, `world.ts`, `time.ts`, `squad.ts`, `lens.ts`, `controls.ts`, `src/sim/stage.ts`, and `StageDef` users. Then migrate `WorldSetup.hero` to `heroes` and `StageDef.hero` to `heroes` in one wave, in `game.ts`, `main.ts` and every stage.
-   - Gate. Every existing test passes unchanged, and the game plays exactly as before with one hero.
-2. **The guard.** Add `ActOut.guard` and `Incoming.guard` to `stepAct`, then `guardClassOf` and the block, parry and break in `land`.
-   - Test, `test/x2/guard.test.ts`. A fixture defender guards against each of the twenty demon attacks at the tick its hit goes live. Each outcome matches section 1's table. A parry staggers the attacker and starts `deflect`. A block deals 20% and starts `guardHit`. An attack of class `none` lands. The same attack pressed 0.25 s early gives a block, not a parry. A hit from 90 degrees outside the arc lands. Three blocked brute slams inside 1.0 s, his poise regen delay, break the guard.
-3. **Laxman's kit.** Move `kit.draft.ts` to `src/heroes/laxman-combat.ts` on the real seam, and add `src/heroes/laxman.ts` (`defineHero({ file: 'laxman', kit })`).
+1. **The seam.** Add section 2's types and stubs, with every new system body a stub that throws `not implemented: X2`. A stub ally brain returns a still intent, so a second hero can stand in the world before step 6.
+   - Files. `actor.ts`, `moves.ts`, `resolve.ts`, `world.ts`, `time.ts`, `squad.ts`, `lens.ts`, `controls.ts`, `src/sim/stage.ts`, `foe.ts` (the `ward` cases), `render/encounter.ts` (the `ward` case), `src/sim/input.ts`, `src/shell/layout.ts`, `src/shell/view.ts`. Migrate `WorldSetup.hero` to `heroes` and `StageDef.hero` to `heroes` in one wave, in `game.ts`, `main.ts`, every stage, `test/hero-fixture.ts`, and the fixtures in `test/p1/` and `test/f1/`.
+   - Gate. Every existing test passes, with only those fixtures migrated, and the game plays exactly as before with one hero.
+2. **Laxman's kit and his file.** Move `kit.draft.ts` to `src/heroes/laxman-combat.ts` on the real seam, and add `src/heroes/laxman.ts` (`defineHero({ file: 'laxman', kit })`). Copy `assets/chars/laxman.glb` and `laxman.json`, his fifteen clips as they are, to `public/chars/`. Change `test/seam.test.ts` to load `laxman` with Laxman's needs instead of Ram's, as F1 did for the `rk_*` models. Without that change the seam test fails on Ram's required `bow_draw`.
    - Tests, `test/x2/kit.test.ts` and `test/x2/cancels.test.ts`. The first is `check.ts`'s checks, ported. The second reads this page's cancel table and runs every cell through `stepAct`.
-4. **His player brain**, `combat/hero-laxman.ts`. Add section 1's input table, `meleeTarget`, the finisher condition, the labels and `reset()`.
-   - Test, `test/x2/brain.test.ts`, one case per input row. A Fire tap asks for `strike1`. Fire held 0.2 s through `strike1`'s recovery asks for `charge`. A release in `full` asks for `heavyFull`. An Aim press inside `guard`'s cooldown asks for `block`. Fire in `deflect` asks for `riposte`. A broken demon at 1.8 m gives "Finish". Dodge with the stick centred evades away from the target.
+3. **The guard.** Add `ActOut.guard`, `ActCtx.guarded` and `Incoming.sure` to `stepAct`, then `guardClassOf`, the block, parry and break, and the last-stand parry in `land`.
+   - Test, `test/x2/guard.test.ts`, on Laxman's real kit from step 2. A defender guards against each of the twenty demon attacks at the tick its hit goes live. Each outcome matches section 1's table. A parry staggers the attacker and starts `deflect`. A block deals 20% and starts `guardHit`. An attack of class `none` lands.
+   - The same attack with Aim pressed 0.25 s early gives a block, not a parry.
+   - The same attack from directly behind him lands.
+   - Three blocked brute slams inside 1.0 s, his poise regen delay, break the guard.
+   - A parry and a stagger from behind on one tick start `deflect`.
+   - A controlled Laxman in his last stand who parries is `up` at 35% on that tick and in `deflect` on the next.
+4. **His player brain**, `combat/hero-laxman.ts`. Add section 1's input table, `meleeTarget`, `lungeTarget`, the finisher condition, `parried`, the labels and `reset()`.
+   - Test, `test/x2/brain.test.ts`, one case per input row. A Fire tap asks for `strike1`. Fire held 0.2 s through `strike1`'s recovery asks for `charge`. Fire up in `full` asks for `heavyFull`, and on the next tick again if it has not started. An Aim press inside `guard`'s cooldown asks for `block`. Fire in `deflect` asks for `riposte`, with the parried demon as target. A broken demon at 1.8 m gives "Finish" and becomes the target. Dodge with the stick centred sets `move.dir` away from the target.
 5. **Two heroes in the world and the swap.**
-   - Change the world at these places at main 8253f7b:
-     - the input reaches only the controlled brain (`world.ts:439`);
-     - `dtOf` keys on `controlled` and the kit's `fast` (`world.ts:446`);
-     - `focusFrom` reads the controlled brother (`world.ts:443`);
-     - `heroDown` fires only for the controlled brother (`world.ts:530`);
-     - `heroKit` applies to every brother (`world.ts:265`);
-     - the lens follows the controlled brother (`world.ts:589`);
-     - physics is precise for every brother (`world.ts:476`);
-     - neither brother is posed coarsely (`world.ts:483`);
-     - mechanics' strikes test every brother (`world.ts:451`);
-     - props are struck by every brother's arcs (`world.ts:555`);
-     - the HUD reads the controlled brother and adds his brother (`world.ts:834`);
-     - mechanic ids start after the highest hero id (`world.ts:215`).
-   - Then add the swap press, its cooldown, refusals, iframes, slow motion and camera glide, and the relabel. Draw both brothers in the renderer as two hero views, and draw every `ayodhya` arrow as a hero arrow.
-   - Test, `test/x2/swap.test.ts`, a headless world on the gym with both brothers. The input moves only the controlled brother. A second swap inside 2.0 s is ignored. The incoming brother takes no damage for 0.3 s. A held Fire starts nothing after a swap, and a held Aim blocks. The lens subject is the new brother on the tick the glide ends. No pose is NaN over 10 swaps.
-6. **The brothers' AI.** Add `FoeView`, `combat/ally-ram.ts`, `combat/ally-laxman.ts` and `BROTHERS` in `combat/brothers.ts`, then the director's targets, per-brother caps and aggro (`squad.ts`), `decideFoe`'s read of `orders.target` (`foe-brain.ts`), and `foe-systems.ts`' `DirectIn.heroes`.
-   - Tests, `test/x2/ally.test.ts` and `test/x2/director.test.ts`. A sword demon that runs at a still Ram meets Laxman between them within 2.5 s, and its target turns to Laxman. Ram's AI holds 9 to 15 m from a demon that walks at him. Over 100 seeded guardable attacks, Laxman's AI parries 0.6, within 0.1 either way. At no tick do more than 2 melee leases target one brother, or more than 2 ranged leases the controlled brother and 1 the other. With one hero, F1's gates pass unchanged.
+   - Change every place `world.ts` keys on the one hero, at main 8253f7b. Section 2's line numbers move with G1 and A1, so X2 finds them again by name.
+     - The input reaches only the controlled brain (`decide`, line 439).
+     - `dtOf` keys on `controlled` and `Kit.fast` (line 446).
+     - `focusFrom` and the hero's focus predictions read the controlled brother (lines 443 and 249 to 258).
+     - `heroDown` and `lastStandUsed` are per brother (lines 530 and 414).
+     - `heroKit` applies to every brother (line 265).
+     - Death, respawn and `heroDied` follow section 5 (lines 275 to 292 and 399 to 405).
+     - The lens follows the controlled brother (line 589).
+     - Physics is precise for every brother (line 476).
+     - Neither brother is posed coarsely (line 488).
+     - Mechanics' strikes test every brother (line 451).
+     - Props are struck by every brother's arcs (line 555).
+     - The hero cues and the probe read the controlled brother (lines 568 and 623).
+     - The HUD reads the controlled brother and adds his brother (line 834).
+     - Mechanic ids start after the highest hero id (line 215).
+   - Then add the swap press, its cooldown, refusals, shield, slow motion and camera glide, and the relabel. Draw both brothers in the renderer as two hero views, and draw every `ayodhya` arrow as a hero arrow.
+   - Test, `test/x2/swap.test.ts`, a headless world on the gym with both brothers. The input moves only the controlled brother. A second swap inside 2.0 s is ignored. The incoming brother takes no damage for 0.3 s, and the meter does not rise from it. A held Fire starts nothing after a swap, and a held Aim blocks. The lens subject is the new brother on the tick the glide ends. No pose is NaN over 10 swaps.
+6. **The brothers' AI.** Add `FoeView`, `combat/ally-ram.ts`, `combat/ally-laxman.ts` and `BROTHERS` in `combat/brothers.ts`. Then add the director's targets, per-brother caps, wards and aggro (`squad.ts`), `decideFoe`'s read of `orders.target` (`foe-brain.ts`), and `DirectIn.heroes` with the encounter's triggers and spawn facing (`foe-systems.ts`, `encounter.ts`).
+   - Tests, `test/x2/ally.test.ts` and `test/x2/director.test.ts`.
+     - A sword demon that runs at a still Ram meets Laxman between them within 2.5 s, and its target turns to Laxman.
+     - Ram's AI holds 9 to 15 m from a demon that walks at him.
+     - Over 100 seeded guardable attacks, Laxman's AI parries 0.6 of them, within 0.1 either way.
+     - At no tick do more than 2 melee leases target one brother, more than 2 ranged leases the controlled brother, or more than 1 ranged lease the other.
+     - With one hero, F1's gates pass unchanged.
 7. **Health, down and death.** Add section 5 in `resolve.ts` and the world's respawn.
-   - Test, `test/x2/health.test.ts`. The AI Laxman at zero goes `down`, and no demon targets him. Ram standing within 1.6 m for 2.5 s revives him at 40%. Ram walking away at 1.0 s leaves the progress draining. Both down respawns both at the checkpoint. A controlled Laxman in his last stand is saved by a perfect parry, and by Ram killing the demon that downed him.
-8. **The powers and the finisher.** Add the lunge, then the ward in `resolve.ts` and its drawing in the renderer, then `execute`, the finisher, the last-demon rule, the `finisher` lens mode and the hit-stop.
-   - Test, `test/x2/powers.test.ts`. The lunge strikes every demon along its 9 m once. The rekha repels a sword demon and lets a charging brute and a volley through. It burns an aimed shot and is around Ram when cast by Laxman. On a stage whose last demon is a sword demon, a scripted controlled Laxman ends it with the finisher, and the frame shows the kill cam with the finisher's instance. An AI Laxman's lethal hit on the last demon leaves it at 1 health.
-9. **His motion.** Bake section 7's set, put `public/chars/laxman.glb` and `laxman.json` in place, and change `test/seam.test.ts` as above.
+   - Test, `test/x2/health.test.ts`.
+     - The AI Laxman at zero goes `down`, and no demon targets him.
+     - Ram standing within 1.6 m for 2.5 s revives him at 40%. Ram walking away at 1.0 s leaves the progress draining.
+     - Both down respawns both at the checkpoint.
+     - A controlled Laxman in his last stand is saved by Ram killing the demon that downed him.
+     - With `OWNER_CALLS.lastStand` off, the controlled brother at zero goes down while his brother is up.
+8. **The powers and the finisher.** Add the lunge and `lungeTarget`'s use, the ward in `resolve.ts` and its drawing in the renderer, `execute` and `sure`, the finisher, the last-demon rule, `killcamMelee`, the `finisher` lens mode and the hit-stop.
+   - Test, `test/x2/powers.test.ts`.
+     - The lunge strikes the first demon on its line and stops at it.
+     - The rekha strikes a sword demon inside it, at most once in 0.8 s, and lets a charging brute and a volley through. It burns an aimed shot. Cast by Laxman, it rings Ram.
+     - On a stage whose last demon is a sword demon, a scripted controlled Laxman ends it with the finisher. The frame shows `killcamMelee` with the finisher's instance, and the hold at the cut.
+     - An AI Laxman's lethal hit on the last demon leaves it at 1 health, staggered.
+9. **His motion.** Generalise `attacks.py`'s `Attack` to a move's own phase list, and check that the four soldiers rebake byte-identical. Then bake section 7's set and replace `public/chars/laxman.glb` and `laxman.json`.
    - Gate, `test/x2/motion.test.ts` on M1's harness. Feet slide at most 2 cm while planted, the pose-jump ratio stays at most 1.5, and no sole sits more than 1 cm under the ground. That holds over his strafes, starts, stops, evades and every strike variant. The posture table's lean figures must hold, measured as DESIGN_MOTION measured Ram's.
 10. **The headless gates**, in `test/x2/gates.test.ts`, on the real world in Node with F1's driver.
-    - **Every move.** On the horde stage, with the player scripted as Laxman for 90 s, every Laxman move with hits starts at least once, and every hit lands at least once, read from the frame's events.
-    - **The protector.** With the player scripted as Ram standing and shooting for 60 s, melee hits on Ram with Laxman's AI beside him are at most 40% of the count without Laxman, on the same seed. Laxman parries at least 40% of the guardable melee attacks aimed at him.
-    - **The swap.** Ten swaps in a 60 s horde run, with no NaN. Every swap is honoured or refused by its rule.
-    - **The cost of the second hero.** A Node bench of `world.tick` with two brothers and eight demons costs at most 15% more than with one hero and eight demons. That is a stand-in for the frame-rate gate, since the owner asked to stop long browser runs this wave.
+    - **The driver.** Change it first. `demonsOf` in `test/f1/driver.ts` counts every actor but the hero as a demon. It becomes every `rakshasa` actor. The driver also gains a swap thumb.
+    - **Every move.** On the horde stage, a scripted player plays Laxman for 90 s, on a 6 s loop.
+      - It taps Fire four times, then holds Fire 1.2 s and lets go.
+      - It presses Aim when the frame shows a guardable attack aimed at him with `liveIn` of at most 0.16 s, then taps Fire.
+      - It presses Dodge then Fire.
+      - It sprints, then presses Dodge then Fire.
+      - It presses Special 1, then Special 2.
+      - It taps Fire whenever "Finish" shows.
+      - Every Laxman move with hits starts at least once, and every hit lands at least once, read from the frame's events.
+    - **The protector.** A scripted player plays Ram, standing and shooting, for 60 s. On the same seed, melee hits on Ram with Laxman's AI beside him are at most 40% of the count without Laxman. Laxman parries at least 40% of the guardable melee attacks aimed at him.
+    - **The swap.** Ten swaps in a 60 s horde run, with no NaN, and every swap honoured or refused by its rule.
+    - **The cost of the second hero.** The probe counts, per tick, animator steps and precise capsule moves. With two brothers and eight demons there is exactly one more of each than with one hero and eight demons. X2 also times `world.tick` both ways, as the median of five interleaved runs, and reports it without gating on it. A wall-clock gate in Node is noise, and the owner asked to stop long browser runs this wave.
 
 ## Budget
 
@@ -595,7 +647,7 @@ These are estimates from the files, and X2 measures them.
 - **GPU memory.** About 12 MB more, for three 1024 px textures.
 - **Triangles.** About 33k more, his 16.3k and his ink hull.
 - **Draw calls.** Two or three more.
-- **Main-thread work a frame.** One more full pose stack and precise capsule, which the cost gate in step 10 bounds.
+- **Main-thread work a frame.** One more full pose stack and precise capsule, which step 10 counts.
 
 ## Alternatives considered
 
@@ -608,14 +660,16 @@ These are estimates from the files, and X2 measures them.
 - **The sweep as Special 2.** The owner listed it. It would be a third circle round him, after the combo's spin and the slide sweep, and the rekha does a job no other tool does.
 - **Demons choosing their own target in `decideFoe`.** Each demon would score both brothers. The director's per-brother caps then could not hold, because two writers would decide who attacks whom.
 - **The AI brothers on perception.** It is fairer in stealth, which the game does not have yet. It costs rays and hides demons the player can see on screen. `FoeView` reads the world.
-- **Two hits in one finisher move.** That needs per-hit `struck` bookkeeping in `moves.ts` and `resolve.ts`. Two moves need nothing new. By my reading of `isStruck` and `withStruck`, not run, the sword demon's two-hit `slash` has the same limit. Its second hit cannot land on a victim its first hit struck. X2 confirms it with a test and raises it with the coordinator, and does not fix it here.
+- **A lunge that passes through demons.** A move-level window in which physics ignores other actors' capsules would let the lunge fly through a line of them. It is a change to `physics.ts` for one power, so the lunge stops at the first demon instead.
+- **Two hits in one finisher move.** That needs per-hit `struck` bookkeeping in `moves.ts` and `resolve.ts`. Two moves need nothing new. By my reading of `isStruck` and `withStruck`, not run, the sword demon's two-hit `slash` has the same limit. Its second hit cannot land on a victim its first hit struck. X2 confirms it with a test and raises it with the coordinator, and does not fix it here. Section 1's block rule reads the same struck list.
 
 ## Risks
 
 - **The parry window is unplayed.** 0.18 s on a phone over Wi-Fi is a guess from games with gamepads. X2 tunes it in the gym, and the doc's number is a starting value.
 - **Fallback clips have no phase events.** `slash`, `backslash` and `spin` carry only `hit`, so until the bake lands the source plays them by share, and a strike's blow may not line up with its active phase.
 - **The finisher's pair is not aligned.** The demon plays its own `grabbed` move, which falls back to `hurt`, wherever it stands. The two bodies are not posed together. It reads as a held demon cut down, not as a choreographed pair.
-- **A1's dodge and Laxman's lunge.** The lunge's answer is a demon's dodge. If A1's demons dodge only arrows, the lunge's answer is its 0.4 s recovery and the 9 m it carries him from Ram.
+- **A1's dodge and Laxman's lunge.** The lunge's answer is a demon's dodge. If A1's demons dodge only arrows, the lunge's answer is its 0.4 s recovery and the distance it carries him from Ram.
+- **The lunge stops at the first body.** Capsules collide, so the lunge reads as a charge into one demon, not a blade through a line of them.
 - **Demons round the rekha.** A demon's brain does not see the rekha, so a melee demon walks into it, is thrown back, and its director reassigns it to Laxman. That should read as "they cannot cross", but it may read as demons bouncing.
 - **Download.** The budget above.
 

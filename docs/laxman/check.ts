@@ -32,7 +32,7 @@ const sidecar = JSON.parse(readFileSync(new URL('../../assets/chars/laxman.json'
 const clips = new Set(Object.keys(sidecar.clips));
 for (const [m, d] of Object.entries(moves)) {
   const fb = d.motion.fallback;
-  if (fb !== 'procedural' && !clips.has(fb) && !(fb in moves)) fail(`${m} falls back to ${fb}, which is neither a clip nor a move`);
+  if (fb !== 'procedural' && !clips.has(fb)) fail(`${m} falls back to ${fb}, which is not one of his clips`);
   if (d.motion.keys.length === 0 && fb !== 'procedural') fail(`${m} has no keys and no procedural fallback`);
   if (d.motion.keys.length > 0) for (const p of d.phases) if (!d.motion.keys.some((k) => k.at[0] === p.name)) fail(`${m} has no key in phase ${p.name}`);
 }

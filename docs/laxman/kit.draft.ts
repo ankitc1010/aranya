@@ -128,7 +128,7 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.10 }, { name: 'active', dur: 0.10 }, { name: 'recover', dur: 0.24 }],
       drive: { kind: 'lunge', distance: 1.0, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 12 },
+      tracking: { window: any, rate: 12 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.1, angle: deg(120), height: [0.4, 1.9] }, live: from('active', 0, ['active', 1]), damage: 18, poise: 24, reaction: 'flinch', push: 1.5 }],
       free: ['recover', 0.6],
       cancels: { strike2: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5) },
@@ -143,7 +143,7 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.10 }, { name: 'active', dur: 0.10 }, { name: 'recover', dur: 0.26 }],
       drive: { kind: 'lunge', distance: 1.4, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 12 },
+      tracking: { window: any, rate: 12 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.2, angle: deg(140), height: [0.4, 1.9] }, live: from('active', 0, ['active', 1]), damage: 20, poise: 26, reaction: 'flinch', push: 2 }],
       free: ['recover', 0.6],
       cancels: { strike3: from('recover', 0.25), charge: from('recover', 0), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), rekha: from('recover', 0.3), finisher: from('recover', 0), jump: from('recover', 0.5) },
@@ -158,7 +158,7 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.12 }, { name: 'active', dur: 0.22 }, { name: 'recover', dur: 0.26 }],
       drive: { kind: 'lunge', distance: 1.2, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 10 },
+      tracking: { window: any, rate: 10 },
       armour: { window: from('active', 0, ['active', 1]), scale: 0.5 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.4, angle: deg(360), height: [0.4, 1.7] }, live: from('active', 0.2, ['active', 1]), damage: 16, poise: 34, reaction: 'stagger', push: 3.5 }],
       free: ['recover', 0.6],
@@ -174,7 +174,7 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.16 }, { name: 'active', dur: 0.10 }, { name: 'recover', dur: 0.38 }],
       drive: { kind: 'lunge', distance: 1.0, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 10 },
+      tracking: { window: any, rate: 10 },
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.3, angle: deg(100), height: [0.2, 2.3] }, live: from('active', 0, ['active', 1]), damage: 30, poise: 60, reaction: 'knockdown', push: 5 }],
       free: ['recover', 0.7],
       cancels: { strike1: from('recover', 0.5), evade: from('recover', 0.2), guard: from('recover', 0.4), block: from('recover', 0.4), lunge: from('recover', 0.2), rekha: from('recover', 0.4), finisher: from('recover', 0) },
@@ -204,11 +204,11 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.12 }, { name: 'active', dur: 0.10 }, { name: 'recover', dur: 0.40 }],
       drive: { kind: 'lunge', distance: 0.6, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 8 },
+      tracking: { window: any, rate: 8 },
       hits: [{ shape: { kind: 'line', length: 3.2, width: 1.0, height: [0, 2.2] }, live: from('active', 0, ['active', 1]), damage: 38, poise: 70, reaction: 'stagger', push: 4 }],
       free: ['recover', 0.7],
       cancels: { evade: from('recover', 0.3), guard: from('recover', 0.5), block: from('recover', 0.5), strike1: from('recover', 0.6), lunge: from('recover', 0.3), finisher: from('recover', 0) },
-      motion: need('heavy', 'two-handed overhead cleave straight down the centre line, one step in', 'strike4', [
+      motion: need('heavy', 'two-handed overhead cleave straight down the centre line, one step in', 'slash', [
         key('windup', 0, 'from the charge pose: blade behind the head'),
         key('active', 0.5, 'the blade vertical in front of the face coming down, rh (0, 12.0, 5.0); lead foot planted 0.6 m ahead'),
         key('recover', 0.3, 'blade tip at the ground 1.5 m ahead, rh (0, 6.0, 5.5); pelvis 7.4, chest pitched 30'),
@@ -219,12 +219,12 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.10 }, { name: 'active', dur: 0.12 }, { name: 'recover', dur: 0.46 }],
       drive: { kind: 'lunge', distance: 0.6, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 8 },
+      tracking: { window: any, rate: 8 },
       armour: { window: from('windup', 0, ['active', 1]), scale: 0.3 },
       hits: [{ shape: { kind: 'line', length: 4.4, width: 1.2, height: [0, 2.2] }, live: from('active', 0, ['active', 1]), damage: 70, poise: 150, reaction: 'knockdown', push: 6 }],
       free: ['recover', 0.75],
       cancels: { evade: from('recover', 0.3), guard: from('recover', 0.5), block: from('recover', 0.5), strike1: from('recover', 0.6), lunge: from('recover', 0.3), finisher: from('recover', 0) },
-      motion: need('heavyFull', 'the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead', 'heavy', [
+      motion: need('heavyFull', 'the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead', 'slash', [
         key('windup', 0.5, 'a small hop forward off both feet, pelvis rising to 9.6, blade behind the head'),
         key('active', 0.5, 'landing on both feet as the blade comes down two-handed, rh (0, 10.0, 5.0)'),
         key('recover', 0.2, 'blade buried at the ground 1.6 m ahead, rh (0, 3.0, 6.0); kneeling on the right knee, pelvis 5.0, hedr (0, -20, 0) looking along the crack'),
@@ -251,9 +251,9 @@ export default defineLxKit({
       track: 'upper',
       phases: [{ name: 'raise', dur: 0.08 }, { name: 'hold', dur: 0 }, { name: 'lower', dur: 0.10 }],
       holds: 'hold',
-      guard: { window: from('raise', 0.5, ['hold', 0]), ...GUARD },
+      guard: { window: from('raise', 0, ['hold', 0]), ...GUARD },
       cancels: {},
-      motion: need('block', 'the guard raised without the parry snap', 'guard', [
+      motion: need('block', 'the guard raised without the parry snap', 'procedural', [
         key('raise', 1, "the guard's hold pose"),
         key('hold', 0, "the guard's hold pose"),
         key('lower', 1, 'back to the LX_STANCE arms'),
@@ -277,7 +277,7 @@ export default defineLxKit({
       drive: { kind: 'rooted' },
       free: ['recover', 0.8],
       cancels: { evade: from('recover', 0.4) },
-      motion: need('guardBreak', 'the guard smashed open: sword arm flung out to the right, two staggering steps back', 'stagger', [
+      motion: need('guardBreak', 'the guard smashed open: sword arm flung out to the right, two staggering steps back', 'hurt', [
         key('reel', 0.4, 'arms flung wide, rh (-6.0, 12.0, -1.0), lh (5.0, 11.0, 0); chest arched back, cher (0, -20, 0); one step back'),
         key('recover', 1, 'second step back, gathering into LX_STANCE'),
       ]),
@@ -289,7 +289,7 @@ export default defineLxKit({
       iframes: any,
       free: ['open', 0.6],
       cancels: { riposte: any, evade: any, lunge: any, finisher: any, strike1: from('open', 0.3) },
-      motion: need('deflect', 'the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter', 'guard', [
+      motion: need('deflect', 'the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter', 'backslash', [
         key('deflect', 0.5, 'blade swept from the guard out to his left, rh (2.5, 12.0, 4.0), the attacker\'s weapon carried away; sparks (art)'),
         key('open', 1, 'sword hand drawn back to the right hip, point forward, rh (-2.0, 9.5, 1.0), ready to thrust; chest yawed 20 degrees right'),
       ]),
@@ -298,12 +298,12 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.06 }, { name: 'active', dur: 0.08 }, { name: 'recover', dur: 0.24 }],
       drive: { kind: 'lunge', distance: 0.6, dir: 'target' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 20 },
+      tracking: { window: any, rate: 20 },
       iframes: from('windup', 0, ['active', 1]),
       hits: [{ shape: { kind: 'line', length: 2.0, width: 0.8, height: [0.6, 1.9] }, live: from('active', 0, ['active', 1]), damage: 55, poise: 90, reaction: 'knockdown', push: 4 }],
       free: ['recover', 0.5],
       cancels: { strike2: from('recover', 0.25), evade: from('recover', 0), guard: from('recover', 0.3), block: from('recover', 0.3), lunge: from('recover', 0), finisher: from('recover', 0) },
-      motion: need('riposte', 'the counter: a straight thrust to the chest on a short lunge, the instant the parry opens', 'strike2', [
+      motion: need('riposte', 'the counter: a straight thrust to the chest on a short lunge, the instant the parry opens', 'slash', [
         key('windup', 1, "deflect's open pose with the front foot lifting"),
         key('active', 0.5, 'arm extended, point at chest height 1.9 m ahead, rh (-0.5, 11.0, 8.0); lunge on the front foot, rear leg straight'),
         key('recover', 1, 'withdraws the blade into LX_STANCE'),
@@ -315,6 +315,7 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'go', dur: 0.05 }, { name: 'dash', dur: 0.22 }, { name: 'settle', dur: 0.15 }],
       drive: { kind: 'lunge', distance: 3.4, dir: 'stick' },
+      tracking: { window: any, rate: 10 },
       iframes: from('go', 0, ['dash', 1]),
       cooldown: 0.2,
       free: ['settle', 0.5],
@@ -329,12 +330,12 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'windup', dur: 0.06 }, { name: 'active', dur: 0.12 }, { name: 'recover', dur: 0.26 }],
       drive: { kind: 'lunge', distance: 2.6, dir: 'steer' },
-      tracking: { window: from('windup', 0, ['windup', 1]), rate: 14 },
+      tracking: { window: any, rate: 14 },
       iframes: from('windup', 0, ['active', 0.5]),
       hits: [{ shape: { kind: 'arc', inner: 0, radius: 2.4, angle: deg(200), height: [0.3, 1.9] }, live: from('active', 0, ['active', 1]), damage: 24, poise: 36, reaction: 'stagger', push: 3 }],
       free: ['recover', 0.6],
       cancels: { strike2: from('recover', 0.25), evade: from('recover', 0.3), guard: from('recover', 0.4), block: from('recover', 0.4), lunge: from('recover', 0), finisher: from('recover', 0) },
-      motion: need('evadeStrike', "out of the dash, a wide turning cut that carries the dash's momentum round the target's flank", 'strike2', [
+      motion: need('evadeStrike', "out of the dash, a wide turning cut that carries the dash's momentum round the target's flank", 'backslash', [
         key('windup', 1, 'still low from the dash, pelvis 6.8; the sword hand swings out behind, rh (-4.0, 8.0, -3.0)'),
         key('active', 0.5, 'the blade sweeping 200 degrees at the waist from his right round to his left, rh (0, 9.0, 6.0); the body pivots 90 degrees on the lead foot'),
         key('recover', 1, 'rising into LX_STANCE facing the target'),
@@ -381,20 +382,19 @@ export default defineLxKit({
     // The two powers.
     lunge: {
       track: 'body', upper: 'claimed',
-      phases: [{ name: 'go', dur: 0.08 }, { name: 'dash', dur: 0.30 }, { name: 'cut', dur: 0.08 }, { name: 'recover', dur: 0.40 }],
+      phases: [{ name: 'dash', dur: 0.30 }, { name: 'cut', dur: 0.08 }, { name: 'recover', dur: 0.40 }],
       drive: { kind: 'lunge', distance: 9, dir: 'target' },
-      tracking: { window: from('go', 0, ['go', 1]), rate: 10 },
       iframes: from('dash', 0, ['dash', 1]),
       armour: { window: any, scale: 0.3 },
       cooldown: 7,
       hits: [{ shape: { kind: 'line', length: 1.6, width: 1.2, height: [0.3, 1.9] }, live: from('dash', 0, ['cut', 1]), damage: 34, poise: 70, reaction: 'stagger', push: 5 }],
       free: ['recover', 0.6],
       cancels: { strike2: from('recover', 0.2), evade: from('recover', 0.2), guard: from('recover', 0.4), block: from('recover', 0.4), finisher: from('recover', 0) },
-      motion: need('lunge', 'a 9 m blur: the body nearly horizontal, sword point leading, through the target and out the other side', 'evade', [
-        key('go', 1, 'crouched spring, pelvis 6.4, pelr (0, 40, 0); sword point forward at the hip, rh (-1.5, 7.5, 3.0)'),
+      motion: need('lunge', 'a 9 m blur: the body nearly horizontal, sword point leading, until he meets the first demon on the line', 'dash', [
+        key('dash', 0, 'the spring off the back foot: pelvis 6.4, pelr (0, 40, 0); sword point forward at the hip, rh (-1.5, 7.5, 3.0)'),
         key('dash', 0.5, 'flat out: chest pitched 55, the sword arm straight ahead at chest height, rh (0, 9.5, 9.0), the trailing leg straight behind'),
         key('cut', 1, 'the blade drawn through to his left as he passes, rh (4.0, 9.0, 3.0)'),
-        key('recover', 1, 'skids to a stop on both feet, turning 180 to face back, into LX_STANCE'),
+        key('recover', 1, 'skids to a stop on both feet into LX_STANCE'),
       ]),
     },
     rekha: {
@@ -406,7 +406,7 @@ export default defineLxKit({
       hits: [{ shape: { kind: 'ward', around: 'brother', radius: 3.5, height: 3.0, life: 8, every: 0.8 }, live: from('seal', 0, ['seal', 0]), damage: 10, poise: 60, reaction: 'stagger', push: 7 }],
       free: ['recover', 0.6],
       cancels: { evade: from('recover', 0.3), guard: from('recover', 0.3), block: from('recover', 0.3) },
-      motion: need('rekha', 'the Lakshman Rekha: kneeling, he draws a line on the ground with the sword tip, then raises the sword and the line flares', 'procedural', [
+      motion: need('rekha', 'the Lakshman Rekha: kneeling, he draws a line on the ground with the sword tip, then raises the sword and the line flares', 'kneel', [
         key('draw', 0, 'drops to the right knee (KNEEL), sword point to the ground at his left, rh (2.5, 1.0, 4.0)'),
         key('draw', 1, 'the point drawn in an arc across the front to his right, rh (-3.0, 1.0, 4.0); head follows the line'),
         key('seal', 1, 'rises to stand, the sword held upright before the face in both hands, rh (0, 12.5, 2.5), lh (0, 11.5, 2.5); eyes closed (face set)'),
@@ -419,12 +419,12 @@ export default defineLxKit({
       track: 'body', upper: 'claimed',
       phases: [{ name: 'close', dur: 0.15 }, { name: 'disarm', dur: 0.30 }],
       drive: { kind: 'lunge', distance: 0.8, dir: 'target' },
-      tracking: { window: from('close', 0, ['disarm', 1]), rate: 20 },
+      tracking: { window: any, rate: 20 },
       iframes: any,
       then: 'finisherCut',
       hits: [{ shape: { kind: 'line', length: 2.2, width: 0.8, height: [0.5, 1.9] }, live: from('disarm', 0, ['disarm', 0]), damage: 0, poise: 0, reaction: 'grab', push: 0, execute: true }],
       cancels: {},
-      motion: need('finisher', "the disarm: a step in and an upward cut across the demon's weapon arm that flings it wide, then a turn away", 'riposte', [
+      motion: need('finisher', "the disarm: a step in and an upward cut across the demon's weapon arm that flings it wide, then a turn away", 'backslash', [
         key('close', 1, 'one long step to 1.2 m from the demon, sword low at the right hip'),
         key('disarm', 0.3, "upward cut across the demon's weapon wrist, rh (1.5, 12.0, 4.5)"),
         key('disarm', 1, 'turned away from the demon, back three-quarters to it, blade reversed along the forearm, rh (2.0, 11.0, 1.0)'),
@@ -438,7 +438,7 @@ export default defineLxKit({
       hits: [{ shape: { kind: 'line', length: 2.2, width: 0.8, height: [0.5, 1.9] }, live: from('cut', 0.5, ['cut', 0.5]), damage: 9999, poise: 999, reaction: 'knockdown', push: 3, execute: true }],
       free: ['recover', 0.7],
       cancels: { evade: from('recover', 0.4), guard: from('recover', 0.6), block: from('recover', 0.6), strike1: from('recover', 0.6) },
-      motion: need('finisherCut', "the killing cut: spinning back, a flat reverse cut at the demon's neck, held past it, then the blade flicked clean", 'strike3', [
+      motion: need('finisherCut', "the killing cut: spinning back, a flat reverse cut at the demon's neck, held past it, then the blade flicked clean", 'spin', [
         key('cut', 0.5, 'spun back to face the demon, arm straight out at neck height on his left, rh (4.5, 13.5, 3.0), blade level'),
         key('recover', 0.4, 'held past the cut, the blade still, the body still: the kill cam\'s hold pose'),
         key('recover', 1, 'the blade flicked down to the right and returned to LX_STANCE'),
@@ -479,7 +479,7 @@ export default defineLxKit({
       phases: [{ name: 'rise', dur: 0.45 }],
       free: ['rise', 0.8],
       cancels: { evade: from('rise', 0.4), guard: from('rise', 0.6), block: from('rise', 0.6) },
-      motion: need('getUp', 'a kip up: from the back, a roll onto the shoulders and a spring to the feet', 'fall', [
+      motion: need('getUp', 'a kip up: from the back, a roll onto the shoulders and a spring to the feet', 'procedural', [
         key('rise', 0.3, 'rolled back onto the shoulders, knees to the chest, pelvis 3.0'),
         key('rise', 1, 'landed on both feet in LX_STANCE'),
       ]),
@@ -489,7 +489,7 @@ export default defineLxKit({
       phases: [{ name: 'held', dur: 1.2 }, { name: 'thrown', dur: 0.4 }],
       then: 'knockdown',
       cancels: {},
-      motion: need('grabbed', 'lifted by the throat and thrown by a brute', 'knockdown', [
+      motion: need('grabbed', 'lifted by the throat and thrown by a brute', 'fall', [
         key('held', 0.5, 'feet 0.4 m off the ground, both hands at the brute\'s wrist, the sword dangling from the right hand'),
         key('thrown', 1, 'K_FALL turned to the throw'),
       ]),
