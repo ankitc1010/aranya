@@ -79,7 +79,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', paren
 
 export function createView(): View {
   const controls = must('#controls');
-  const canvas = must<HTMLCanvasElement>('#game');
+  /** The story swaps in a fresh canvas per chapter, so the view always sizes whichever `#game` is live. */
+  const game = (): HTMLCanvasElement => must<HTMLCanvasElement>('#game');
   const readoutEl = must('#readout');
   const cardEl = must('#card');
   const rotate = must('#rotate');
@@ -159,7 +160,7 @@ export function createView(): View {
       landscape = l.kind === 'landscape';
       rotate.hidden = landscape;
       controls.hidden = !landscape;
-      canvas.hidden = !landscape;
+      game().hidden = !landscape;
       hudEl.hidden = !(landscape && hudShown);
       if (l.kind !== 'landscape') {
         readoutEl.hidden = true;
@@ -171,7 +172,7 @@ export function createView(): View {
         fit(c);
       }
       stickRect = l.controls.stick;
-      box(canvas, l.screen);
+      box(game(), l.screen);
       box(hudEl, l.screen);
       // Between the two thumbs' controls, under the controls layer.
       const u = l.scale;
