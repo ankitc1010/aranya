@@ -13,6 +13,8 @@ import { axisAngle, fromTo, orientJoint, placeJoint, refresh, turnJoint } from '
 export interface FeetTuning {
   /** A lock steps to the clip's foot when the clip's foot strays this far from it (a turn on the spot outran the plant). */
   readonly maxSlack: number;
+  /** A lock also steps when the leg missed it by more than this on the last tick: the body has moved out of its reach. */
+  readonly maxMiss: number;
   /** How long a released foot takes to rejoin the clip's foot. */
   readonly release: Seconds;
   /** How high a foot lifts at the middle of a step back under the clip, and how long the step takes. */
@@ -39,7 +41,7 @@ export interface FeetTuning {
 }
 
 export const FEET: FeetTuning = {
-  maxSlack: 0.25, release: 0.12, stepLift: 0.06, stepTime: 0.3, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, swingClear: 0.6, soft: 0.97,
+  maxSlack: 0.25, maxMiss: 0.01, release: 0.12, stepLift: 0.06, stepTime: 0.3, pelvisHalflife: 0.03, pelvisRise: 0.2, pelvisReach: 0.99, pelvisMax: 0.15, pelvisLead: 0.05, swingClear: 0.6, soft: 0.97,
   maxTilt: 0.52, warpHalflife: 0.1, lockGap: 1,
 };
 
@@ -71,6 +73,8 @@ export interface FootLock {
   readonly shown: Float64Array;
   /** 1 while locked, falling to 0 over `release` after it lets go. */
   blend: number;
+  /** How far the leg fell short of the lock on the last tick, metres, on the ground plane. */
+  miss: number;
   /**
    * How far the foot has settled into its plant: rising to 1 over `release` while the source plants it and it is not
    * stepping, falling over `release` otherwise, so a landing foot stops dropping with the hips smoothly rather than in
@@ -93,7 +97,7 @@ export interface FeetState {
 }
 
 export function createFeet(rig: Rig): FeetState {
-  const lock = (): FootLock => ({ locked: false, stepping: false, at: new Float64Array(2), off: new Float64Array(2), shown: new Float64Array(2), blend: 0, plant: 0 });
+  const lock = (): FootLock => ({ locked: false, stepping: false, at: new Float64Array(2), off: new Float64Array(2), shown: new Float64Array(2), blend: 0, plant: 0, miss: 0 });
   const rest = createPose(rig.names.length);
   forward(rig, rig.rest, rest);
   // A standing character's knees point along his forward, +Z.
@@ -180,8 +184,9 @@ export function applyFeet(
     if (!plants) {
       // A step under way finishes its own course when the clip lifts the foot, rather than drop its lift in a tick.
       lock.locked = false;
-    } else if (was && (!(holds || keep) || Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack)) {
-      // Still planted, but the plant cannot hold here (past slack, or a clip whose feet move on their own): step.
+    } else if (was && (!(holds || keep) || Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack || lock.miss > t.maxMiss)) {
+      // Still planted, but the plant cannot hold here (past slack, out of the leg's reach, or a clip whose feet move on
+      // their own): step.
       lock.locked = false;
       lock.stepping = true;
     } else if (!was && !lock.stepping && holds) {
@@ -286,6 +291,7 @@ export function applyFeet(
     o.at[0] = px + x * c + z * sn;
     o.at[1] = py + y;
     o.at[2] = pz - x * sn + z * c;
+    s[f].miss = s[f].locked ? Math.hypot(x - goal[i * 3]!, z - goal[i * 3 + 2]!) : 0;
     o.planted = hold !== 'air' && contact[f] > 0.5 && !s[f].stepping;
     o.locked = s[f].locked;
     o.stepping = s[f].stepping;
