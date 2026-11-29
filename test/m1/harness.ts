@@ -4,7 +4,7 @@ import type { Character } from '../../src/sim/character';
 import type { Drive, MoveDef } from '../../src/sim/combat/moves';
 import type { InputFrame } from '../../src/sim/input';
 import { DT, springAngle, type Radians, type Vec2, type Vec3 } from '../../src/sim/math';
-import { MOVE, coastDistance, moveVelocity } from '../../src/sim/move';
+import { MOVE, coastDistance, moveVelocity, type MoveTuning } from '../../src/sim/move';
 import type { Ground } from '../../src/sim/physics';
 import { createPose, forward, rotateVec } from '../../src/sim/pose';
 import { createProbe, type Probe, type SlideGroup } from '../../src/sim/probe';
@@ -18,11 +18,27 @@ import kit from '../../src/heroes/ram-combat';
 
 export type MoveId = keyof typeof kit.moves;
 
-export const NEEDS: readonly MotionNeed[] = Object.values(kit.moves).map((m) => m.motion);
+/** A drive as the harness plays it: D1's, and a lunge's `dir` may be any word (Laxman's `steer` plays as the stick, else the facing). */
+type HeroDrive = Exclude<Drive, { kind: 'lunge' }> | (Omit<Extract<Drive, { kind: 'lunge' }>, 'dir'> & { readonly dir: string });
+
+/** What the harness reads of a move. */
+export type HeroMove = Pick<MoveDef<string>, 'phases' | 'then' | 'holds' | 'motion'> & { readonly drive?: HeroDrive };
+
+/** A hero the harness can play: his moves, his locomotion tuning, and (optionally) which probe slide group each move counts in. */
+export interface Hero {
+  readonly moves: Readonly<Record<string, HeroMove>>;
+  readonly tuning: MoveTuning;
+  readonly group?: (id: string) => SlideGroup;
+}
+
+export const RAM: Hero = { moves: kit.moves, tuning: MOVE };
+
+export const needsOf = (hero: Hero): readonly MotionNeed[] => Object.values(hero.moves).map((m) => m.motion);
+export const NEEDS: readonly MotionNeed[] = needsOf(RAM);
 export const flat: Ground = { ground: () => ({ y: 0, normal: [0, 1, 0] }) };
 
-export function body(ch: Character): PoseAnimator {
-  return createAnimator(ch, clipSource(ch, NEEDS));
+export function body(ch: Character, hero: Hero = RAM): PoseAnimator {
+  return createAnimator(ch, clipSource(ch, needsOf(hero)));
 }
 
 /** What the player does on a tick. */
@@ -36,19 +52,19 @@ export interface Cue {
   readonly aim?: Radians;
   readonly pitch?: Radians;
   /** A body move to start on this tick, toward `toward` (world) or the stick, at `entry` speed for a slide. */
-  readonly start?: MoveId;
+  readonly start?: string;
   readonly toward?: Vec2;
   /** Phase lengths scaled to this many seconds in all (a slide warped to its own length). */
   readonly lasts?: number;
-  /** An upper move to start on this tick. */
-  readonly upper?: MoveId;
+  /** An upper move to start on this tick; null ends the running one. */
+  readonly upper?: string | null;
 }
 
 export type Script = (t: number, i: number) => Cue;
 
 interface Running {
-  readonly id: MoveId;
-  readonly def: MoveDef<MoveId>;
+  readonly id: string;
+  readonly def: HeroMove;
   readonly instance: number;
   readonly dir: Vec2;
   readonly scale: number;
@@ -94,7 +110,8 @@ export interface Ran {
  * `cap` limits the capsule's asked speed (aim strafing is capped near 3 m/s in P1's tuning). The feet stand on `ground`,
  * flat by default; the capsule and the sole measure stay on the flat ground at y 0.
  */
-export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: number, opts: { cap?: number; onTick?: (t: Tick) => void; probe?: Probe; ground?: Ground } = {}): Ran {
+export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: number, opts: { cap?: number; onTick?: (t: Tick) => void; probe?: Probe; ground?: Ground; hero?: Hero } = {}): Ran {
+  const hero = opts.hero ?? RAM, T = hero.tuning;
   const probe = opts.probe ?? createProbe();
   let pos: Vec3 = [0, 0, 0];
   let vel: Vec2 = [0, 0], lastVel: Vec3 = [0, 0, 0];
@@ -108,16 +125,17 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
   for (let i = 0; i < ticks; i += 1) {
     const cue = script(i * DT, i);
     const stick = norm(cue.stick);
-    const asked = Math.hypot(stick[0], stick[1]) > 0 ? Math.min(cue.speed ?? MOVE.run, opts.cap ?? Infinity) : 0;
-    const start = (id: MoveId, scale = 1): Running => ({
-      id, def: kit.moves[id] as MoveDef<MoveId>, instance: instance++, scale,
+    const asked = Math.hypot(stick[0], stick[1]) > 0 ? Math.min(cue.speed ?? T.run, opts.cap ?? Infinity) : 0;
+    const start = (id: string, scale = 1): Running => ({
+      id, def: hero.moves[id]!, instance: instance++, scale,
       dir: norm(cue.toward ?? (Math.hypot(stick[0], stick[1]) > 0 ? stick : [Math.sin(facing), Math.cos(facing)])), entry: vel, t: 0,
     });
     if (cue.start) {
-      const def = kit.moves[cue.start] as MoveDef<MoveId>;
+      const def = hero.moves[cue.start]!;
       move = start(cue.start, cue.lasts ? cue.lasts / def.phases.reduce((s, p) => s + p.dur, 0) : 1);
     }
-    if (cue.upper) upper = start(cue.upper);
+    if (cue.upper === null) upper = null;
+    else if (cue.upper) upper = start(cue.upper);
 
     let bodyMotion: BodyMotion | null = null;
     let y = 0;
@@ -129,7 +147,7 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
       }
       if (!mark) move = null;
       else {
-        const v = driveVelocity(move, move.def.drive, vel, stick, asked, facing);
+        const v = driveVelocity(T, move, move.def.drive, vel, stick, asked, facing);
         vel = v;
         y = riseAt(ch, move);
         const air = move.def.drive?.kind === 'lunge' ? move.def.drive.air ?? null : null;
@@ -140,15 +158,15 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
     }
     if (!bodyMotion) {
       // An aiming hero does not pivot on the spot: the stick's own direction stands in for his facing in the law.
-      vel = moveVelocity(MOVE, vel, stick, asked, cue.aim === undefined ? facing : Math.atan2(stick[0], stick[1]));
-      bodyMotion = { kind: 'loco', stance: cue.stance ?? 'stand', intent: { dir: stick, speed: asked }, stopDistance: coastDistance(MOVE, Math.hypot(vel[0], vel[1])) };
+      vel = moveVelocity(T, vel, stick, asked, cue.aim === undefined ? facing : Math.atan2(stick[0], stick[1]));
+      bodyMotion = { kind: 'loco', stance: cue.stance ?? 'stand', intent: { dir: stick, speed: asked }, stopDistance: coastDistance(T, Math.hypot(vel[0], vel[1])) };
     }
     pos = [pos[0] + vel[0] * DT, y, pos[2] + vel[1] * DT];
     const speed = Math.hypot(vel[0], vel[1]);
     if (cue.aim !== undefined) [facing, facingVel] = [cue.aim, 0];
     else if (bodyMotion.kind === 'loco') {
       const heading = speed > 0.3 ? Math.atan2(vel[0], vel[1]) : Math.hypot(stick[0], stick[1]) > 0 ? Math.atan2(stick[0], stick[1]) : facing;
-      const hl = MOVE.turnHalflife.still + (MOVE.turnHalflife.run - MOVE.turnHalflife.still) * Math.min(1, speed / MOVE.run);
+      const hl = T.turnHalflife.still + (T.turnHalflife.run - T.turnHalflife.still) * Math.min(1, speed / T.run);
       [facing, facingVel] = springAngle(facing, facingVel, heading, hl, DT);
     } else facingVel = 0;
 
@@ -177,7 +195,7 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
       if (anim.sample.feet[k].locked) under.locked = Math.max(under.locked, deep);
       else under.free = Math.max(under.free, deep);
     }
-    const doing: SlideGroup = bodyMotion.kind === 'loco' ? 'loco' : REACTIONS.has(move!.id) ? 'hurt' : 'dash';
+    const doing: SlideGroup = bodyMotion.kind === 'loco' ? 'loco' : hero.group ? hero.group(move!.id) : REACTIONS.has(move!.id) ? 'hurt' : 'dash';
     const input = { tick: i, stick, look: 0, held: 0, pressed: 0, released: 0 } as unknown as InputFrame;
     const action = bodyMotion.kind === 'move' ? `${bodyMotion.tag}#${bodyMotion.instance}` : 'loco';
     probe.record({ input, wish: stick, action, doing, asked: 0, buffered: false, free: bodyMotion.kind === 'loco', vel: v3, lastVel, anim: anim.sample });
@@ -187,13 +205,13 @@ export function run(ch: Character, anim: PoseAnimator, script: Script, seconds: 
   return { probe, moveDistance, underCm: under };
 }
 
-const REACTIONS: ReadonlySet<MoveId> = new Set(['hurt', 'stagger', 'knockdown', 'getUp', 'grabbed', 'lastStand', 'death']);
+const REACTIONS: ReadonlySet<string> = new Set(['hurt', 'stagger', 'knockdown', 'getUp', 'grabbed', 'lastStand', 'death']);
 
 /** D1's drive laws (combat/moves.ts Drive): the ground velocity a move imposes this tick. */
-function driveVelocity(r: Running, d: Drive | undefined, vel: Vec2, stick: Vec2, asked: number, facing: Radians): Vec2 {
-  if (!d) return moveVelocity(MOVE, vel, stick, Math.min(asked, MOVE.run), facing);
+function driveVelocity(T: MoveTuning, r: Running, d: HeroDrive | undefined, vel: Vec2, stick: Vec2, asked: number, facing: Radians): Vec2 {
+  if (!d) return moveVelocity(T, vel, stick, Math.min(asked, T.run), facing);
   switch (d.kind) {
-    case 'stick': return moveVelocity(MOVE, vel, stick, Math.min(asked, d.maxSpeed), Math.atan2(stick[0], stick[1]));
+    case 'stick': return moveVelocity(T, vel, stick, Math.min(asked, d.maxSpeed), Math.atan2(stick[0], stick[1]));
     case 'lunge': {
       const T = total(r), v = (d.distance / T) * 2 * Math.max(0, 1 - r.t / T);
       return [r.dir[0] * v, r.dir[1] * v];
@@ -210,7 +228,7 @@ function driveVelocity(r: Running, d: Drive | undefined, vel: Vec2, stick: Vec2,
 
 /** A jump or vault's capsule carries the height the bake lifted out of the hips (Clip.rise), at the move's share of its clip. */
 function riseAt(ch: Character, r: Running): number {
-  const clip = ch.clips[r.def.motion.tag.slice(4).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)];
+  const clip = ch.clips[r.def.motion.tag.slice(r.def.motion.tag.indexOf('.') + 1).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)];
   if (!clip?.rise) return 0;
   return clip.rise[Math.min(clip.frames - 1, Math.floor((r.t / total(r)) * clip.frames))]!;
 }
