@@ -31,13 +31,13 @@ const clip = (name: string): Clip => {
 /** Strafes the capsule at `speed` toward `d` with his facing held forward: a lead-in second, then `secs` measured. */
 function strafe(d: (t: number) => number, speed: number, secs: number, stance: Stance = 'stand', lead = 1) {
   const anim = body(ch), probe = createProbe();
-  let start = { max: 0, contacts: 0 };
+  let start = { max: 0, p95: 0, contacts: 0, held: 0 };
   run(ch, anim, (t) => ({ stick: dirAt(rad(d(t))), speed, aim: 0, stance }), lead + secs, {
     cap: speed, probe,
     onTick: ({ i }) => {
       if (i !== Math.round(lead / DT) - 1) return;
       const m = probe.read().footSlideCm.loco;
-      start = { max: m.max, contacts: m.contacts };
+      start = { max: m.max, p95: m.p95, contacts: m.contacts, held: m.held };
       probe.reset();
     },
   });
@@ -46,9 +46,11 @@ function strafe(d: (t: number) => number, speed: number, secs: number, stance: S
 
 describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contacts)', () => {
   const rows: string[] = [];
-  const groups: Record<string, number[]> = {};
+  const groups: Record<string, { max: number[]; p95: number[] }> = {};
   const add = (group: string, max: number, p95: number, contacts: number, held: number, what: string) => {
-    (groups[group] ??= []).push(max);
+    const g = (groups[group] ??= { max: [], p95: [] });
+    g.max.push(max);
+    g.p95.push(p95);
     rows.push(`${group.padEnd(22)} ${what.padEnd(16)} max ${cm(max)} p95 ${cm(p95)} cm over ${contacts} contacts (${held} held)`);
   };
 
@@ -60,7 +62,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
         const { steady, start } = strafe(() => DIRS[d], speed, 2, gait === 'crouch' ? 'crouch' : 'stand');
         const m = steady.footSlideCm.loco;
         add(`${gait} 8 dirs`, m.max, m.p95, m.contacts, m.held, `${d} ${speed.toFixed(2)} m/s`);
-        add(`${gait} start from idle`, start.max, start.max, start.contacts, 0, `${d} ${speed.toFixed(2)} m/s`);
+        add(`${gait} start from idle`, start.max, start.p95, start.contacts, start.held, `${d} ${speed.toFixed(2)} m/s`);
         expect.soft([gait, d, m.contacts > 2, m.max <= 2]).toEqual([gait, d, true, true]);
       }
     },
@@ -96,7 +98,7 @@ describe('gate: planted foot slide, at most 2 cm (probe foot slide, loco contact
   });
 
   it('prints the table', () => {
-    for (const [g, xs] of Object.entries(groups)) log(`${g}: max ${cm(Math.max(...xs))} cm, p95 of the direction maxima ${cm(quantile(xs, 0.95))} cm`);
+    for (const [g, x] of Object.entries(groups)) log(`${g}: max ${cm(Math.max(...x.max))} cm, largest run p95 ${cm(Math.max(...x.p95))} cm`);
     log(`\n${rows.join('\n')}`);
   });
 });
