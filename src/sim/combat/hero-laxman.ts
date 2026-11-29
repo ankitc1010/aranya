@@ -185,7 +185,11 @@ export function createLaxmanBrain(): LaxmanBrain {
       else if (bodyMove === 'charge' && !fireDown) {
         // phaseAt reads 'full' at the instant the build ends, and the hold keeps the clock there.
         want = phaseAt(laxmanKit.moves.charge.phases, ctx.act.body!.t)?.[0] === 'full' ? 'heavyFull' : 'heavy';
-      } else if (fireTicks !== null && fireTicks >= CHARGE_TICKS && STRIKES.includes(bodyMove as (typeof STRIKES)[number])) want = 'charge';
+      } else if (fireTicks !== null && fireTicks >= CHARGE_TICKS && STRIKES.includes(bodyMove as (typeof STRIKES)[number])) {
+        // A hold charges from any point in the combo: through a strike that cannot charge, it asks for the next one first.
+        const strike = STRIKES.indexOf(bodyMove as (typeof STRIKES)[number]);
+        want = 'charge' in laxmanKit.moves[bodyMove as (typeof STRIKES)[number]].cancels ? 'charge' : STRIKES[(strike + 1) % STRIKES.length]!;
+      }
       else if (aimHeld && !guarding) want = 'block';
 
       const goes = lunging ? lungeTarget(ctx.foes, ctx.body, dir, yaw, melee) : null;

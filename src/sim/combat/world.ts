@@ -105,6 +105,8 @@ export interface ActorFrame {
   readonly health: number;
   /** Whom its intent is after: a demon's brother, a brother's demon. */
   readonly target?: ActorId | null;
+  /** A demon's running attack's next hit, as the brothers' brains saw it this tick: what a parry cue reads. */
+  readonly attack?: FoeView['attack'];
 }
 
 export interface WorldFrame {
@@ -165,6 +167,8 @@ export interface World {
   readonly probe: Probe;
   /** Load-time warnings: a missing optional clip, an unmet motion need. */
   readonly warnings: readonly SeamWarning[];
+  /** Last tick's work: animator steps and precise capsule moves, what a second hero adds. */
+  readonly work: { readonly animators: number; readonly precise: number };
 }
 
 export interface WorldSetup {
@@ -455,16 +459,19 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
   });
   const frames = { prev: frame(), cur: frame() };
 
+  const work = { animators: 0, precise: 0 };
   const world: World = {
     frames,
     probe,
     warnings,
+    work,
     configure(s) {
       settings = s;
     },
     tick(input) {
       const tick = n++;
       const realDt = DT;
+      let animators = 0, precise = 0;
       const events: WorldEvent[] = [];
       // 0-2 encounter, perceive, direct: demon code, only with an encounter (F1's stepFoes). Before them, a hero dead
       // for RESPAWN comes back at the checkpoint, or the spawn, and the encounter rewinds to it.
@@ -581,6 +588,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       for (const [id] of prior.roster) {
         const b = prior.bodies.get(id)!, out = acts.get(id)!, dt = dtOf(id, 'body');
         const c = physics.moveActor(id, [out.want[0] * dt, out.want[1] * dt, out.want[2] * dt], brothers.has(id));
+        if (brothers.has(id)) precise += 1;
         const vel: Vec3 = [(c.pos[0] - b.pos[0]) / dt, (c.pos[1] - b.pos[1]) / dt, (c.pos[2] - b.pos[2]) / dt];
         const [facing, facingVel] = out.facing.goal === null ? spinDown(b.facing, b.facingVel, out.facing.halflife, dt) : springAngle(b.facing, b.facingVel, out.facing.goal, out.facing.halflife, dt);
         bodies.set(id, { pos: c.pos, vel, facing, facingVel, grounded: c.grounded });
@@ -607,6 +615,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
           aim: out.state.upper !== null ? intent.aim : null,
         };
         a.anim.step(drive, physics, dt);
+        animators += 1;
         const t = a.lastModel;
         a.lastModel = a.model;
         a.model = t;
@@ -742,7 +751,10 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       frames.cur = out;
       out.tick = tick;
       out.hero = hero.id;
-      out.actors = [...state.roster.keys()].map((id) => ({ ...actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)), target: intents.get(id)?.target ?? null }));
+      const attackOf = new Map(foes.map((v) => [v.id, v.attack] as const));
+      out.actors = [...state.roster.keys()].map((id) => ({ ...actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)), target: intents.get(id)?.target ?? null, attack: attackOf.get(id) ?? null }));
+      work.animators = animators;
+      work.precise = precise;
       out.projectiles = r.projectiles.map((p) => ({ id: p.id, owner: p.owner, faction: p.faction, kind: p.spec.kind, pos: p.pos, vel: p.vel }));
       out.wards = r.wards.map((w) => {
         const life = w.hit.shape.kind === 'ward' ? w.hit.shape.life : 0;
