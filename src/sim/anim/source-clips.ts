@@ -26,6 +26,8 @@ import { fromTo, subtree, turnJoint } from './quat';
  *          critically damped spring so a step in aim never leaps. The legs' share of the spine and chest would bend
  *          the aim, so while it is held the joint both arms hang from turns by the least rotation that lays the
  *          line from the string hand to the bow hand where the sweep alone puts it.
+ *   feet   a world lock may hold a foot of a clip that pins feet, and of the stance's idle while he moves or the
+ *          stick asks him to: the foot he stands on as he sets off or turns back stays where it stood.
  *
  * A new key on every discontinuity (a loco state, a stance, a move or upper instance, or a clip weight moving more
  * than KEY_STEP in one tick) hands the inertializer the change.
@@ -123,6 +125,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   let halflife: Seconds = Infinity;
   let lastDt: Seconds = 1 / 60;
   const scratch = createPose(J), up = createPose(J), shownModel = createPose(J), aimModel = createPose(J), turn = new Float32Array(4);
+  const idles = new Set(Object.values(spaces).map((s) => s.idle));
   const { hand_R: string, hand_L: bow, upperarm_L: arm } = rig.roles;
   const aim = string !== undefined && bow !== undefined && arm !== undefined ? { string, bow, root: rig.parent[arm] as Joint } : null;
 
@@ -302,12 +305,13 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       pose(out, 0, dt);
       const speed = Math.hypot(req.root.vel[0], req.root.vel[2]);
       lastSpeed = speed;
+      const moving = req.body.kind === 'loco' && (speed > 0.05 || req.body.intent.speed > 0);
       let l = 0, r = 0, locks = 0, w = 0, best = plays[0]!, natural = 0;
       for (let i = 0; i < n; i += 1) {
         const p = plays[i]!;
         if (planted(p.clip, 'l', p.t)) l += p.w;
         if (planted(p.clip, 'r', p.t)) r += p.w;
-        if (p.clip.locksFeet && (req.body.kind === 'loco' || Math.abs(groundSpeed(p) - speed) < t.lockGap)) locks += p.w;
+        if ((p.clip.locksFeet || (moving && idles.has(p.clip))) && (req.body.kind === 'loco' || Math.abs(groundSpeed(p) - speed) < t.lockGap)) locks += p.w;
         w += p.w;
         if (p.w > best.w) best = p;
         if (p.w >= 0.05) natural = Math.max(natural, p.clip.maxStepDeg * p.rate);
