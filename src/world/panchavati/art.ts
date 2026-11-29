@@ -130,9 +130,13 @@ function bamboo<G>(k: ArtKit<G>): G {
     const stalk = k.cylinder(0.055, 0.075, h, 6, [0, 0, 0], ringed);
     const at: RGB = [Math.sin(a) * 0.3, 0, Math.cos(a) * 0.3];
     parts.push(k.place(stalk, [Math.cos(a) * lean, 0, -Math.sin(a) * lean], at));
-    const top: RGB = [at[0] + Math.sin(a) * h * lean, h * 0.97, at[2] + Math.cos(a) * h * lean];
-    parts.push(k.blob(0.55, 1, [1.4, 0.45, 1.4], 0.3, 90 + i, top, (_x, y) => mix(leaf, leafTop, (y - top[1] + 0.3) * 2)));
-    parts.push(k.blob(0.4, 0, [1.3, 0.4, 1.3], 0.3, 110 + i, [top[0] * 0.8, top[1] * 0.75, top[2] * 0.8], () => leaf));
+    // Leaf sprays down the upper third of the culm: long narrow drooping clusters fanned round it.
+    for (let j = 0; j < 4; j += 1) {
+      const u = 0.62 + j * 0.12, spin = a + j * 2.1 + r();
+      const on: RGB = [at[0] + Math.sin(a) * h * lean * u, h * u, at[2] + Math.cos(a) * h * lean * u];
+      const spray = k.blob(0.5, 0, [1.5, 0.22, 0.45], 0.25, 90 + i * 4 + j, [0.6, 0, 0], (x) => mix(leaf, leafTop, 0.3 + x * 0.4));
+      parts.push(k.place(spray, [0, spin, -0.35], on));
+    }
   }
   return k.merge(parts);
 }
