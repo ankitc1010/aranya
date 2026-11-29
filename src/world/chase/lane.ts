@@ -53,13 +53,13 @@ export function chaseHeight(x: number, z: number): number {
   const half = floorHalf(z);
   const cx = along(z)[0];
   const inValley = bump(RIVER.north - 4, RIVER.north - 1, RIVER.south + 1, RIVER.south + 4, z);
-  const gully = 5.5 * smooth(half, half + 2.6, dist) * (1 - inValley * (1 - smooth(RIVER.valley - 2, RIVER.valley + 1, Math.abs(x - cx))));
+  const gully = 7.5 * smooth(half, half + 2.2, dist) * (1 - inValley * (1 - smooth(RIVER.valley - 2, RIVER.valley + 1, Math.abs(x - cx))));
   const rim = FOREST(x, z) * smooth(half + 2, half + 9, dist);
   const river = RIVER.bed * riverDepth(x, z);
   // The lane climbs to the ridge, whose far side falls sheer to the plain the Pushpaka escapes over.
   const ridge = RIDGE.top * smooth(RIDGE.foot, RIDGE.crest, z) - (RIDGE.top + 13) * smooth(RIDGE.edge + 0.5, RIDGE.edge + 6, z);
-  const ridgeSides = 4 * smooth(RIDGE.foot, RIDGE.crest, z) * smooth(16, 21, Math.abs(x - cx)) * (1 - smooth(RIDGE.edge, RIDGE.edge + 3, z));
-  const edge = 10 * smooth(HALF_WORLD - 7, HALF_WORLD - 1, Math.max(Math.abs(x), -z));
+  const ridgeSides = 8 * smooth(RIDGE.foot, RIDGE.crest, z) * smooth(16, 19, Math.abs(x - cx)) * (1 - smooth(RIDGE.edge, RIDGE.edge + 3, z));
+  const edge = 14 * smooth(HALF_WORLD - 6, HALF_WORLD - 3, Math.max(Math.abs(x), -z));
   return gully + rim + river + ridge + ridgeSides + edge;
 }
 

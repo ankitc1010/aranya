@@ -87,6 +87,20 @@ export function chaseDressing(): Prop[] {
   return out;
 }
 
+/**
+ * A wall of great rocks around a square clearing, `inset` metres in from the world's edge: colliders a leap cannot
+ * clear and a slope cannot outflank, so nobody walks off the world.
+ */
+export function rockRing(size: number, inset: number, seed: number): Prop[] {
+  const rng = seeded(seed);
+  const h = size / 2 - inset;
+  const out: Prop[] = [];
+  for (let t = -h; t < h; t += 3.4) {
+    for (const [x, z] of [[t, -h], [h, t], [-t, h], [-h, -t]] as const) out.push({ kind: 'rock', at: [x + (rng() - 0.5) * 0.6, z + (rng() - 0.5) * 0.6], yaw: rng() * 6.28, scale: 2.5 + rng() * 0.6 });
+  }
+  return out;
+}
+
 /** The dressing as a mechanic with no behaviour: its props are fixed, and it is the one way to place them by hand. */
 export const dressing = defineMechanic((props: readonly Prop[]) => ({ props, start: () => ({ tick: () => undefined }) }));
 
@@ -120,4 +134,4 @@ export const CHASE_BLOCKS: readonly Box[] = [
  * The ridge's edge, walled with great rocks too tall to leap: props, not blocks, because blocks are drawn at the
  * height they are given while the world puts their colliders on the ground, and the ridge stands 6 m up.
  */
-export const RIDGE_ROCKS: readonly Prop[] = [-10.5, -7.6, -4.7, -1.8, 1.1, 4, 6.9, 9.8, 12.7].map((e, i) => ({ kind: 'rock', at: along(RIDGE.edge - 0.4 + (i % 2) * 0.6, e), yaw: i * 1.9, scale: 2.1 + (i % 3) * 0.25 }));
+export const RIDGE_ROCKS: readonly Prop[] = [-16, -13.1, -10.2, -7.3, -4.4, -1.5, 1.4, 4.3, 7.2, 10.1, 13, 15.9].map((e, i) => ({ kind: 'rock', at: along(RIDGE.edge - 0.4 + (i % 2) * 0.6, e), yaw: i * 1.9, scale: 2.1 + (i % 3) * 0.25 }));

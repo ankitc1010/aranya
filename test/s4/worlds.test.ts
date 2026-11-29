@@ -66,4 +66,22 @@ describe('S4 worlds in the real sim', () => {
     expect(falling).toBeGreaterThan(drops.length * 0.5);
     WEATHER.rain = 0;
   }, 60_000);
+
+  for (const [name, stage, from, half] of [
+    ['Jatayu', clearing, [0, 30] as const, 45],
+    ['the vow', hut, [0, 24] as const, 35],
+    ['the chase, from the river valley', chase, [CHASE_MARKS.ford[0] + 26, CHASE_MARKS.ford[1]] as const, 110],
+  ] as const) {
+    it(`${name}: running at the edge of the world, he stays inside it`, async () => {
+      const p = await play(at(stage, from, name.startsWith('the chase') ? Math.PI / 2 : 0));
+      p.stick([0, 1], 'held');
+      let far = 0;
+      p.run(60 * 12, (i) => {
+        if (i % 90 === 0) p.tap('jump');
+        far = Math.max(far, Math.abs(p.hero().pos[0]), Math.abs(p.hero().pos[2]));
+      });
+      expect(far, 'never past the rim').toBeLessThan(half - 2);
+    }, 90_000);
+  }
 });
+

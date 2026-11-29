@@ -2,7 +2,7 @@ import type { Vec2 } from '../../sim/math';
 import { defineStage, hills, seeded, type PropKind } from '../../sim/stage';
 import ram from '../../heroes/ram';
 import laxman from '../../heroes/laxman';
-import { dressing } from '../chase/dress';
+import { dressing, rockRing } from '../chase/dress';
 import { rain } from './rain';
 import { probe } from '../chase/probe';
 
@@ -67,11 +67,11 @@ export default defineStage({
   seed: 71,
   ground: {
     size: SIZE,
-    height: (x, z) => LAND(x, z) * smooth(9, 20, Math.hypot(x, z - 2)) + 8 * smooth(SIZE / 2 - 6, SIZE / 2 - 1, Math.max(Math.abs(x), Math.abs(z))),
+    height: (x, z) => LAND(x, z) * smooth(9, 20, Math.hypot(x, z - 2)) + 14 * smooth(SIZE / 2 - 6, SIZE / 2 - 3, Math.max(Math.abs(x), Math.abs(z))),
     pathWidth: 1.4,
   },
   path: [VOW_MARKS.door, VOW_MARKS.stand, VOW_MARKS.path, VOW_MARKS.south, VOW_MARKS.farPath],
   spawn: { at: VOW_MARKS.stand, yaw: Math.PI },
   scatter: [],
-  mechanics: [dressing(vowDressing()), rain({ centre: VOW_MARKS.stand, radius: 18, count: 420 }), probe([VOW_MARKS.path, VOW_MARKS.stand])],
+  mechanics: [dressing([...vowDressing(), ...rockRing(SIZE, 7, 7171)]), rain({ centre: VOW_MARKS.stand, radius: 18, count: 420 }), probe([VOW_MARKS.path, VOW_MARKS.stand])],
 });

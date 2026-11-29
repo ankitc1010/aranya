@@ -118,9 +118,14 @@ async function still(name) {
 }
 const journal = async () => (await page.js('JSON.stringify(window.__story?.journal ?? [])').then(JSON.parse).catch(() => []));
 
-// Which key turns him which way, relative to his facing (yaw toward +x is positive).
-const STEER_LEFT = process.env.S4_FLIP ? 'KeyD' : 'KeyA';
-const STEER_RIGHT = process.env.S4_FLIP ? 'KeyA' : 'KeyD';
+// The eight stick directions the keys make, as yaw offsets from the camera's forward (toward +x is positive, so A,
+// screen left, is +90 degrees).
+const COMBOS = [
+  { keys: ['KeyW'], offset: 0 }, { keys: ['KeyW', 'KeyA'], offset: Math.PI / 4 }, { keys: ['KeyA'], offset: Math.PI / 2 },
+  { keys: ['KeyS', 'KeyA'], offset: (3 * Math.PI) / 4 }, { keys: ['KeyS'], offset: Math.PI }, { keys: ['KeyS', 'KeyD'], offset: -(3 * Math.PI) / 4 },
+  { keys: ['KeyD'], offset: -Math.PI / 2 }, { keys: ['KeyW', 'KeyD'], offset: -Math.PI / 4 },
+];
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const TITLES = { chase: 'The chase', jatayu: 'Jatayu', vow: 'The vow' };
 const stills = arg.stills ? arg.stills.split(',').map((s) => { const [n, t] = s.split('@'); return { name: n, at: Number(t) }; }) : [];
 let failed = false;
@@ -133,6 +138,7 @@ for (const chapter of chapters) {
   const t0 = Date.now();
   const end = t0 + Number(arg.seconds) * 1000;
   let n = 0, finished = false, falls = 0, moved = 0, last = [0, 0], leapt = false;
+  let cam = NaN, combo = null;
   const left = [...stills];
   while (Date.now() < end) {
     await sleep(250);
@@ -141,7 +147,9 @@ for (const chapter of chapters) {
     while (left.length && left[0].at <= secs) await still(`${chapter}-${arg.lead}-${left.shift().name}`);
     const j = await journal();
     // Done when the flow has moved on: another chapter's beat, or a screen.
-    const after = j.slice(j.findIndex((x) => x.kind === 'splash') + 1);
+    // From this chapter's first beat on: the passed film before the vow is a screen too.
+    const first = j.findIndex((x) => x.kind === 'beat' && x.detail.startsWith(`${TITLES[chapter]} /`));
+    const after = first < 0 ? [] : j.slice(first + 1);
     if (after.some((x) => (x.kind === 'beat' && !x.detail.startsWith(`${TITLES[chapter]} /`)) || x.kind === 'screen')) { finished = true; break; }
     const fell = after.filter((x) => x.kind === 'fell').length;
     if (fell > falls) { falls = fell; console.log(`  fell (${falls})`); }
@@ -154,6 +162,7 @@ for (const chapter of chapters) {
     const p = await page.js('JSON.stringify(window.__s4probe)').then(JSON.parse).catch(() => ({}));
     if (!p.pos || !p.route) { await hold([]); continue; }
     const [x, , z] = p.pos;
+    if (Number.isNaN(cam)) cam = p.facing;
     let near = 0;
     p.route.forEach((r, i) => { if (Math.hypot(r[0] - x, r[1] - z) < Math.hypot(p.route[near][0] - x, p.route[near][1] - z)) near = i; });
     let target = p.route[Math.min(near + 1, p.route.length - 1)];
@@ -168,10 +177,21 @@ for (const chapter of chapters) {
     const reach = arg.lead === 'laxman' ? 2.2 : 9;
     if (foe) target = [foe[0], foe[2]];
     const close = foe ? Math.hypot(foe[0] - x, foe[2] - z) < reach : false;
+    // The stick is the camera's: learn where it looks from how he moves under the keys held, then hold the keys
+    // that point nearest where he should go. Yaw is toward +x positive, so screen right is -90 degrees.
     const want = Math.atan2(target[0] - x, target[1] - z);
-    const err = Math.atan2(Math.sin(want - p.facing), Math.cos(want - p.facing));
-    const steer = err > 0.35 ? [STEER_LEFT] : err < -0.35 ? [STEER_RIGHT] : [];
-    await hold([...(Math.abs(err) < 1.6 && !close ? ['KeyW'] : []), ...steer, ...(close ? [] : ['ShiftLeft'])]);
+    const speed = Math.hypot(p.vel?.[0] ?? 0, p.vel?.[2] ?? 0);
+    if (combo !== null && speed > 1.5) {
+      const seen = Math.atan2(p.vel[0], p.vel[2]) - combo.offset;
+      cam += Math.atan2(Math.sin(seen - cam), Math.cos(seen - cam)) * 0.5;
+    }
+    combo = COMBOS.reduce((best, c) => (Math.abs(wrap(cam + c.offset - want)) < Math.abs(wrap(cam + best.offset - want)) ? c : best));
+    await hold(close ? [] : [...combo.keys, 'ShiftLeft']);
+    if (close) {
+      // Face him: a short push toward him turns the body.
+      const face = COMBOS.reduce((best, c) => (Math.abs(wrap(cam + c.offset - want)) < Math.abs(wrap(cam + best.offset - want)) ? c : best));
+      if (Math.abs(wrap(p.facing - want)) > 0.5) { await hold(face.keys); await sleep(90); await hold([]); }
+    }
     if (close) await tapKey('KeyL');
     if (n % 40 === 0) console.log(`  at ${x.toFixed(1)}, ${z.toFixed(1)}${foe ? `, ${foes.length} demons, nearest ${Math.hypot(foe[0] - x, foe[2] - z).toFixed(1)} m` : ''}`);
     moved = Math.hypot(x - last[0], z - last[1]) > 0.3 ? 0 : moved + 1;
