@@ -44,10 +44,11 @@ void main(){
   p -= normalize(uVel) * tail * uSize * uStreak;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = uSize * 900.0 / -mv.z;
+  // Clamped, and faded out close to the lens: a mote a hand from the eye would be a blot, not a speck.
+  gl_PointSize = min(uSize * 900.0 / -mv.z, 7.0);
   vPulse = seed.w;
   vec3 d = abs(p - uEye) / (uBox * 0.5);
-  vFade = 1.0 - smoothstep(0.7, 1.0, max(d.x, max(d.y, d.z)));
+  vFade = (1.0 - smoothstep(0.7, 1.0, max(d.x, max(d.y, d.z)))) * smoothstep(1.0, 3.0, -mv.z);
 }`;
 
 const FRAG = `
