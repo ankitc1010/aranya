@@ -178,8 +178,8 @@ export function applyFeet(
     const holds = plants && contact.locks > 0.5;
     const was = lock.locked;
     if (!plants) {
+      // A step under way finishes its own course when the clip lifts the foot, rather than drop its lift in a tick.
       lock.locked = false;
-      lock.stepping = false;
     } else if (was && (!(holds || keep) || Math.hypot(wx - lock.at[0]!, wz - lock.at[1]!) > t.maxSlack)) {
       // Still planted, but the plant cannot hold here (past slack, or a clip whose feet move on their own): step.
       lock.locked = false;
