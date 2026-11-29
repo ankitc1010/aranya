@@ -1,0 +1,567 @@
+{
+ "id": "rk_sword",
+ "film": {
+  "figure": "chars.rakshasa.HORN with hold=2 shield=1",
+  "bindPose": "cast.fitted_bind(rhand='grip')"
+ },
+ "metresPerFilmUnit": 0.11290322580645161,
+ "heightM": 1.8733,
+ "floorM": -0.0071,
+ "skeleton": {
+  "bones": [
+   "root",
+   "hips",
+   "spine",
+   "chest",
+   "neck",
+   "head",
+   "upperarm_L",
+   "forearm_L",
+   "hand_L",
+   "thumb1_L",
+   "thumb2_L",
+   "thumb3_L",
+   "index1_L",
+   "index2_L",
+   "index3_L",
+   "middle1_L",
+   "middle2_L",
+   "middle3_L",
+   "ring1_L",
+   "ring2_L",
+   "ring3_L",
+   "little1_L",
+   "little2_L",
+   "little3_L",
+   "thigh_L",
+   "shin_L",
+   "foot_L",
+   "upperarm_R",
+   "forearm_R",
+   "hand_R",
+   "thumb1_R",
+   "thumb2_R",
+   "thumb3_R",
+   "index1_R",
+   "index2_R",
+   "index3_R",
+   "middle1_R",
+   "middle2_R",
+   "middle3_R",
+   "ring1_R",
+   "ring2_R",
+   "ring3_R",
+   "little1_R",
+   "little2_R",
+   "little3_R",
+   "thigh_R",
+   "shin_R",
+   "foot_R"
+  ],
+  "parents": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   3,
+   6,
+   7,
+   8,
+   9,
+   10,
+   8,
+   12,
+   13,
+   8,
+   15,
+   16,
+   8,
+   18,
+   19,
+   8,
+   21,
+   22,
+   1,
+   24,
+   25,
+   3,
+   27,
+   28,
+   29,
+   30,
+   31,
+   29,
+   33,
+   34,
+   29,
+   36,
+   37,
+   29,
+   39,
+   40,
+   29,
+   42,
+   43,
+   1,
+   45,
+   46
+  ],
+  "roles": {
+   "root": "root",
+   "hips": "hips",
+   "spine": "spine",
+   "chest": "chest",
+   "neck": "neck",
+   "head": "head",
+   "upperarm_L": "upperarm_L",
+   "forearm_L": "forearm_L",
+   "hand_L": "hand_L",
+   "thigh_L": "thigh_L",
+   "shin_L": "shin_L",
+   "foot_L": "foot_L",
+   "upperarm_R": "upperarm_R",
+   "forearm_R": "forearm_R",
+   "hand_R": "hand_R",
+   "thigh_R": "thigh_R",
+   "shin_R": "shin_R",
+   "foot_R": "foot_R"
+  }
+ },
+ "clips": {
+  "idle": {
+   "seconds": 2.0,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.rakshasa.K_GUARD with the archive's breath, slowed from 1 s to 2 s",
+   "frames": 121,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       2.0
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       2.0
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": 0.0,
+   "maxPlantedSlideCm": 0.0
+  },
+  "run": {
+   "seconds": 0.5,
+   "loop": true,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.rakshasa.K_RUN: the charge, weapon arm high; feet planted",
+   "frames": 31,
+   "face": "neutral",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0333,
+       0.2167
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.2833,
+       0.4667
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 2.8412,
+   "stride": 1.4206,
+   "maxPlantedSlideCm": 0.38
+  },
+  "attack": {
+   "seconds": 0.5,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "chars.ravana.R_SWORD with the ankles on the figure's floor (the archive's CHOP); feet planted",
+   "frames": 31,
+   "face": "neutral",
+   "events": {
+    "hit": 0.3
+   },
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0333,
+       0.5
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0167,
+       0.5
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.0,
+   "rootSpeedCurve": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "hurt": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "authored",
+   "note": "the archive's hurt (K_GUARD toward K_FALL by .35) retimed with weight as Ram's: a .1 s snap past it (.55), a hold, a .35 s recovery; feet planted",
+   "frames": 37,
+   "face": "hurt",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": true,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.0,
+       0.05
+      ],
+      [
+       0.3167,
+       0.6
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0,
+       0.6
+      ]
+     ]
+    }
+   },
+   "rootSpeed": 0.0,
+   "stride": null,
+   "maxPlantedSlideCm": 0.52,
+   "rootSpeedCurve": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "fall": {
+   "seconds": 0.6,
+   "loop": false,
+   "fps": 60,
+   "source": "film",
+   "note": "K_GUARD's hurt, K_FALL, K_DOWN: the archive's fall",
+   "frames": 37,
+   "face": "hurt",
+   "events": {},
+   "translatedBones": [
+    "hips",
+    "chest",
+    "head"
+   ],
+   "planted": false,
+   "feet": {
+    "L": {
+     "intervals": [
+      [
+       0.55,
+       0.5667
+      ]
+     ]
+    },
+    "R": {
+     "intervals": [
+      [
+       0.0667,
+       0.2
+      ],
+      [
+       0.3,
+       0.3167
+      ],
+      [
+       0.5667,
+       0.5833
+      ]
+     ]
+    }
+   },
+   "rootSpeed": -0.9337,
+   "stride": null,
+   "maxPlantedSlideCm": 0.97
+  }
+ },
+ "material": {
+  "base": "texture \"base\": rgb film base colour (sRGB), alpha film ambient occlusion",
+  "shade": "texture \"shade\": rgb film shadow colour (sRGB), alpha film class/8: read it with texelFetch, classes do not blend",
+  "color0": "COLOR_0: r film ink weight (outline strength), g face decal mask",
+  "classes": {
+   "1": "matte (skin, cloth, stone)",
+   "2": "gold leaf",
+   "3": "gem",
+   "4": "emissive",
+   "5": "hair or fur",
+   "6": "flat painted",
+   "7": "dark steel",
+   "8": "silk or wet"
+  }
+ },
+ "face": {
+  "texture": "face",
+  "grid": [
+   4,
+   4
+  ],
+  "cellPx": 256,
+  "cells": {
+   "neutral": 0,
+   "blink": 1,
+   "determined": 2,
+   "fierce": 3,
+   "hurt": 4,
+   "sad": 5,
+   "smile": 6,
+   "shout": 7,
+   "surprise": 8,
+   "grief": 9
+  },
+  "box": [
+   -1.1,
+   -1.25,
+   1.1,
+   0.95
+  ],
+  "jawMorph": "jaw",
+  "mouth": {
+   "neutral": 0.0,
+   "blink": 0.0,
+   "determined": 0.0,
+   "fierce": 0.0,
+   "hurt": 0.0,
+   "sad": 0.0,
+   "smile": 0.0,
+   "shout": 0.6,
+   "surprise": 0.25,
+   "grief": 0.0
+  },
+  "uv": "TEXCOORD_1: 0..1 across the decal box, v down; outside it, no decal",
+  "blend": "base = mix(base, decal.rgb, decal.a * mask); shadow = mix(shadow, decal.rgb * shadowTint, decal.a * mask); flat painted (class 6) where decal.a * mask > flatAbove",
+  "shadowTint": [
+   0.48,
+   0.42,
+   0.55
+  ],
+  "flatAbove": 0.93
+ },
+ "palette": {
+  "1": {
+   "base": "#8e3430",
+   "shadow": "#3c1420",
+   "cls": 1
+  },
+  "2": {
+   "base": "#1a0d0c",
+   "shadow": "#070506",
+   "cls": 5
+  },
+  "3": {
+   "base": "#c99a5a",
+   "shadow": "#60381c",
+   "cls": 2
+  },
+  "4": {
+   "base": "#b3222a",
+   "shadow": "#4a0818",
+   "cls": 3
+  },
+  "5": {
+   "base": "#4a4c58",
+   "shadow": "#22242e",
+   "cls": 7
+  },
+  "6": {
+   "base": "#eadfc2",
+   "shadow": "#8f7a68",
+   "cls": 1
+  },
+  "7": {
+   "base": "#2c2a3a",
+   "shadow": "#121020",
+   "cls": 1
+  },
+  "8": {
+   "base": "#c8862a",
+   "shadow": "#6a3412",
+   "cls": 1
+  },
+  "9": {
+   "base": "#4a2c1a",
+   "shadow": "#1f120c",
+   "cls": 1
+  },
+  "10": {
+   "base": "#a4adbb",
+   "shadow": "#444c5a",
+   "cls": 7
+  },
+  "11": {
+   "base": "#5a3620",
+   "shadow": "#26140c",
+   "cls": 1
+  },
+  "12": {
+   "base": "#6a1a1a",
+   "shadow": "#2a0a10",
+   "cls": 1
+  },
+  "13": {
+   "base": "#f2e6c8",
+   "shadow": "#8a6a50",
+   "cls": 1
+  }
+ },
+ "budget": {
+  "triangles": 11000,
+  "vertices": 9212,
+  "bones": 48,
+  "textures": {
+   "base": [
+    512,
+    512
+   ],
+   "shade": [
+    512,
+    512
+   ],
+   "face": [
+    1024,
+    1024
+   ]
+  },
+  "atlasCoverage": 0.382,
+  "glbBytes": 795628,
+  "unpackedBytes": 1652364,
+  "compression": "EXT_meshopt_compression + KHR_mesh_quantization (gltfpack); decode with three/addons/libs/meshopt_decoder.module.js (MIT)",
+  "mcTriangles": 800972,
+  "grid": [
+   485,
+   578,
+   255
+  ],
+  "surfaceErrorUnits": {
+   "mean": 0.00491,
+   "p95": 0.02855
+  }
+ }
+}
