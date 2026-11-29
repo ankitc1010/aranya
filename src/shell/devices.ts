@@ -1,7 +1,7 @@
 import { readFloatingStick, type FloatingStick, type StickReading } from '../sim/combat/controls';
 import type { Vec2 } from '../sim/math';
 import { STICK, buttonOfKey, buttonOfPad, stickOfAxes, stickOfKeys, type Button, type Latch } from '../sim/input';
-import { inGame, owner, type Layout } from './layout';
+import { owner, type Layout } from './layout';
 
 /**
  * The DOM halves of input. Each reader only turns events into Latch calls: what a key means lives in
@@ -53,7 +53,7 @@ const LOOKS: readonly Button[] = ['fire', 'aim'];
  *   button  latch.press('touch', b) and a 10 ms pulse. Fire and Aim also drag the look from the same pointer.
  *   look    Every move is latch.drag in viewport heights.
  * Two fingers on one button count as two holds, so lifting one does not release it; the stick takes one finger.
- * A mouse that starts on the game view belongs to attachMouse instead.
+ * A mouse press on a button's hit rect presses it here; a mouse press anywhere else belongs to attachMouse.
  */
 export function attachTouch(layer: HTMLElement, latch: Latch, layout: () => Layout, haptics: Haptics): Touch {
   const grips = new Map<number, Grip>();
@@ -99,10 +99,9 @@ export function attachTouch(layer: HTMLElement, latch: Latch, layout: () => Layo
   const down = (e: PointerEvent) => {
     const l = layout();
     if (l.kind !== 'landscape' || grips.has(e.pointerId)) return;
-    if (e.pointerType === 'mouse' && inGame(l, e.clientX, e.clientY)) return;
     const at: Vec2 = [e.clientX, e.clientY];
     const o = owner(l, at[0], at[1]);
-    if (o === null) return;
+    if (o === null || (e.pointerType === 'mouse' && o.kind !== 'button')) return;
     if (o.kind === 'stick') {
       if (stickOwner !== null) return;
       const radius = l.controls.stick.w / 2;
@@ -164,7 +163,7 @@ const MOUSE_BUTTONS = [
 ] as const;
 
 /**
- * The mouse on the game view: the left button is Mouse0 (fire), the right is Mouse2 (aim), and moving with a button
+ * The mouse anywhere but on a button: the left button is Mouse0 (fire), the right is Mouse2 (aim), and moving with a button
  * held drags the look. The context menu is blocked by attachTouch on the same layer.
  */
 export function attachMouse(layer: HTMLElement, latch: Latch, layout: () => Layout): () => void {
@@ -187,7 +186,8 @@ export function attachMouse(layer: HTMLElement, latch: Latch, layout: () => Layo
     }
   };
   const down = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse' || owned !== null || !inGame(layout(), e.clientX, e.clientY)) return;
+    const l = layout();
+    if (e.pointerType !== 'mouse' || owned !== null || l.kind !== 'landscape' || owner(l, e.clientX, e.clientY)?.kind === 'button') return;
     owned = e.pointerId;
     last = [e.clientX, e.clientY];
     sync(e.buttons);

@@ -1,6 +1,5 @@
 :root {
   --bg: #0b0d12;
-  --column: #171a22;
   --column-edge: #272c38;
   --ink: #dfe4ee;
   --muted: #8b93a6;
@@ -10,7 +9,6 @@
   --b: #d89b3c;
   --x: #3f7fc4;
   --y: #4aa36b;
-  --on: #fff;
 }
 
 * {
@@ -39,21 +37,6 @@ body {
   overflow: hidden;
 }
 
-.column {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: linear-gradient(180deg, #1c2029, var(--column) 40%, #14171e);
-}
-#col-l {
-  left: 0;
-  border-right: 2px solid var(--column-edge);
-}
-#col-r {
-  right: 0;
-  border-left: 2px solid var(--column-edge);
-}
-
 #game {
   position: absolute;
   background: #000;
@@ -61,6 +44,7 @@ body {
 }
 
 #controls {
+  --rest: 0.45;
   position: absolute;
   inset: 0;
   touch-action: none;
@@ -71,37 +55,50 @@ body {
   display: grid;
   place-items: center;
   pointer-events: none;
-  color: var(--ink);
+  isolation: isolate;
+  color: #fffffff2;
   font-weight: 800;
   letter-spacing: 0.04em;
-  text-shadow: 0 1px 0 #00000080;
+  text-shadow: 0 0 2px #000, 0 0 5px #000000d9, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
   transition: transform 40ms, background-color 40ms, box-shadow 40ms;
 }
 
 .btn {
   --c: var(--key);
+  --face: var(--rest);
   --ready: 1;
   --meter: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 78%, #fff), var(--c) 62%);
-  box-shadow: inset 0 -3px 0 #00000040, 0 3px 0 #00000080;
+  background: color-mix(in srgb, var(--c) calc(var(--face) * 100%), transparent);
+  /* The dark hairline outside the white rim keeps the rim readable over a bright sky. */
+  box-shadow: 0 0 0 1px #000000a6;
+}
+/* The rim: white all round, and the cooldown wedge below darkens the share not yet ready, so the ring is the ready sweep. */
+.btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: #fffffff2;
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 2.5px));
 }
 .btn::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: -1;
   border-radius: 50%;
-  background: conic-gradient(transparent calc(var(--ready) * 360deg), #000000a6 0);
+  background: conic-gradient(transparent calc(var(--ready) * 360deg), #000000b3 0);
   /* Ready, the sweep's dark stop still sits at 0 degrees and its anti-aliased edge draws a hairline: hide it. */
   opacity: min(1, calc((1 - var(--ready)) * 1000));
 }
 .btn.on {
-  background: color-mix(in srgb, var(--c) 62%, #000);
-  box-shadow: inset 0 3px 6px #000000b3;
-  transform: translateY(2px) scale(0.95);
-  color: var(--on);
+  --face: min(0.95, var(--rest) + 0.4);
+  transform: scale(0.94);
 }
-.btn[data-idle='true'] { opacity: 0.4; }
+.btn[data-idle='true'] { opacity: 0.7; }
 .btn[data-c='fire'] { --c: var(--a); }
 .btn[data-c='aim'] { --c: var(--x); }
 .btn[data-c='dodge'] { --c: var(--b); }
@@ -109,35 +106,36 @@ body {
 .btn[data-c='crouch'] { --c: #6a5aa8; }
 .btn[data-c='pause'] {
   border-radius: 999px;
+  border: 2px solid #fffffff2;
   --c: var(--key);
 }
+.btn[data-c='pause']::before,
 .btn[data-c='pause']::after { display: none; }
 
 .btn[data-c='focus'] {
   --c: #2a2440;
   overflow: visible;
+  border: 2px solid #fffffff2;
 }
 .btn[data-c='focus']::before {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  border-radius: 50%;
-  background: conic-gradient(#ffd36a calc(var(--meter) * 360deg), #ffffff1f 0);
+  inset: -7px;
+  background: conic-gradient(#ffd36a calc(var(--meter) * 360deg), #0000008c 0);
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
   mask: radial-gradient(closest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
 }
 .btn[data-c='focus'].glow {
-  box-shadow: 0 0 18px 4px #ffd36acc, inset 0 -3px 0 #00000040;
+  box-shadow: 0 0 0 1px #000000a6, 0 0 18px 4px #ffd36acc;
   color: #ffe9b0;
 }
 
 .stick {
   border-radius: 50%;
-  border: 2px solid #ffffff59;
-  background: radial-gradient(circle, #ffffff10 0 55%, #ffffff08 56%);
-  opacity: 0.9;
+  border: 2px solid color-mix(in srgb, #fff calc((var(--rest) + 0.25) * 100%), transparent);
+  background: #00000026;
+  box-shadow: 0 0 0 1px #0000008c, inset 0 0 0 1px #0000004d;
+  opacity: 0.95;
 }
-.stick.idle { opacity: 0.28; }
+.stick.idle { opacity: 0.6; }
 .stick .nub {
   position: absolute;
   left: 50%;
@@ -146,8 +144,8 @@ body {
   height: 38%;
   margin: -19% 0 0 -19%;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffffb3, #ffffff40);
-  box-shadow: 0 2px 0 #00000066;
+  background: #ffffffd9;
+  box-shadow: 0 0 0 1px #0000008c;
 }
 .stick .chev {
   position: absolute;
@@ -163,7 +161,7 @@ body {
 }
 .stick:not([data-sprint='off']) .chev { opacity: 1; }
 .stick[data-sprint='locked'] { border-color: #ffd36a; }
-.stick[data-sprint='locked'].idle { opacity: 0.8; }
+.stick[data-sprint='locked'].idle { opacity: 0.85; }
 
 #hud {
   position: absolute;
@@ -172,15 +170,10 @@ body {
 }
 #hud .bar {
   position: absolute;
-  left: 12px;
-  width: 34%;
-  height: 8px;
-  border-radius: 4px;
   background: #00000099;
+  box-shadow: 0 0 0 1px #ffffff59;
   overflow: hidden;
 }
-#hud .health { top: 12px; }
-#hud .meter { top: 26px; height: 5px; }
 #hud .bar i {
   display: block;
   height: 100%;
@@ -196,7 +189,7 @@ body {
 }
 #hud .stand {
   position: absolute;
-  top: 14%;
+  top: 30%;
   left: 0;
   right: 0;
   text-align: center;
@@ -291,7 +284,7 @@ body {
   position: absolute;
   padding: 12px 14px;
   overflow: hidden;
-  font: 600 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 600 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: #c8d0e0;
   background: #070a10;
   pointer-events: none;
@@ -356,4 +349,6 @@ body {
   pointer-events: none;
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

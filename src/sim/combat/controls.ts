@@ -1,24 +1,27 @@
 import type { Vec2 } from '../math';
 
 /**
- * `slot` places the control in its column in the 60/40 layout as a share of the column inside its safe-area inset (x
- * from the game view's edge outward, y from the top), so a notch never covers a control, with a size class; the layout rule turns it into rects of at least 44 px. The left-handed
- * mirror swaps the columns and flips x, and nothing else changes.
+ * `slot` places the control over the full-screen view: a corner of the safe area, the centre's distance in from that
+ * corner's side edge (x) and top or bottom edge (y), and a size class. Distances are CSS px on a 390 px tall phone;
+ * the layout rule scales them and grows each hit rect to at least 44 px. The left-handed mirror swaps left and right
+ * and changes nothing else.
  */
 export const COMBAT_BUTTONS = {
-  fire: { verb: 'fire', keys: ['KeyL', 'Mouse0'], pad: [7], slot: { col: 'right', x: 0.62, y: 0.8, size: 'large' } },
-  aim: { verb: 'aim', keys: ['KeyO', 'Mouse2'], pad: [6], slot: { col: 'right', x: 0.66, y: 0.5, size: 'large' } },
-  dodge: { verb: 'dodge', keys: ['KeyK', 'Space'], pad: [1], slot: { col: 'right', x: 0.2, y: 0.88, size: 'medium' } },
-  jump: { verb: 'jump', keys: ['KeyI'], pad: [0], slot: { col: 'right', x: 0.78, y: 0.24, size: 'small' } },
-  special1: { verb: 'special1', keys: ['KeyU'], pad: [4], slot: { col: 'right', x: 0.18, y: 0.64, size: 'small' } },
-  special2: { verb: 'special2', keys: ['KeyJ'], pad: [5], slot: { col: 'right', x: 0.18, y: 0.46, size: 'small' } },
-  focus: { verb: 'focus', keys: ['KeyF'], pad: [3], slot: { col: 'right', x: 0.26, y: 0.22, size: 'medium' } },
-  crouch: { verb: 'crouch', keys: ['KeyC', 'ControlLeft'], pad: [2, 11], slot: { col: 'left', x: 0.15, y: 0.9, size: 'small' } },
-  pause: { verb: 'pause', keys: ['Enter', 'Escape'], pad: [9], slot: { col: 'left', x: 0.5, y: 0.07, size: 'pill' } },
+  fire: { verb: 'fire', keys: ['KeyL', 'Mouse0'], pad: [7], slot: { corner: 'bottomRight', x: 100, y: 96, size: 'large' } },
+  aim: { verb: 'aim', keys: ['KeyO', 'Mouse2'], pad: [6], slot: { corner: 'bottomRight', x: 72, y: 206, size: 'large' } },
+  dodge: { verb: 'dodge', keys: ['KeyK', 'Space'], pad: [1], slot: { corner: 'bottomRight', x: 190, y: 52, size: 'medium' } },
+  jump: { verb: 'jump', keys: ['KeyI'], pad: [0], slot: { corner: 'topRight', x: 52, y: 74, size: 'small' } },
+  special1: { verb: 'special1', keys: ['KeyU'], pad: [4], slot: { corner: 'bottomRight', x: 186, y: 146, size: 'small' } },
+  special2: { verb: 'special2', keys: ['KeyJ'], pad: [5], slot: { corner: 'bottomRight', x: 166, y: 222, size: 'small' } },
+  focus: { verb: 'focus', keys: ['KeyF'], pad: [3], slot: { corner: 'topRight', x: 150, y: 62, size: 'medium' } },
+  crouch: { verb: 'crouch', keys: ['KeyC', 'ControlLeft'], pad: [2, 11], slot: { corner: 'bottomLeft', x: 270, y: 52, size: 'small' } },
+  pause: { verb: 'pause', keys: ['Enter', 'Escape'], pad: [9], slot: { corner: 'topLeft', x: 50, y: 30, size: 'pill' } },
 } as const satisfies Record<string, { readonly verb: string; readonly keys: readonly string[]; readonly pad: readonly number[]; readonly slot: ControlSlot }>;
 
 export interface ControlSlot {
-  readonly col: 'left' | 'right';
+  /** The safe area's corner the control is measured from. The left-handed mirror swaps left and right. */
+  readonly corner: 'bottomRight' | 'topRight' | 'bottomLeft' | 'topLeft';
+  /** The centre's distance in from the corner's side edge, and from its top or bottom edge: CSS px on a 390 px tall phone, before the layout's scale. */
   readonly x: number;
   readonly y: number;
   readonly size: 'small' | 'medium' | 'large' | 'pill';
@@ -27,7 +30,7 @@ export interface ControlSlot {
 export type CombatButton = keyof typeof COMBAT_BUTTONS;
 export type CombatVerb = (typeof COMBAT_BUTTONS)[CombatButton]['verb'];
 
-/** Diameters in CSS px at 844x390 before the layout's scale; never under 44. */
+/** Diameters in CSS px on a 390 px tall phone before the layout's scale; the pill is this tall and 84 wide. */
 export const SLOT_SIZE = { small: 46, medium: 56, large: 72, pill: 44 } as const satisfies Record<ControlSlot['size'], number>;
 
 /** The look input of one tick: the drag summed over the tick and a pad stick rate. */

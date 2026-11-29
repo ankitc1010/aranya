@@ -26,6 +26,7 @@ function mountControls(onLayout: (l: Layout) => void, onSettings: (s: Settings) 
   const latch = createLatch();
   const haptics: Haptics = createHaptics();
   let settings = loadSettings();
+  view.opacity(settings.opacity);
   let current: Layout = layout(viewport(), { leftHanded: settings.leftHanded });
   const relayout = () => {
     current = layout(viewport(), { leftHanded: settings.leftHanded });
@@ -44,6 +45,7 @@ function mountControls(onLayout: (l: Layout) => void, onSettings: (s: Settings) 
   const apply = (s: Settings) => {
     settings = s;
     saveSettings(s);
+    view.opacity(s.opacity);
     relayout();
     onSettings(s);
   };
@@ -137,7 +139,7 @@ async function bootGame(): Promise<void> {
   };
 
   onLayout = (l) => {
-    if (l.kind === 'landscape') renderer.resize(l.game.w, l.game.h);
+    if (l.kind === 'landscape') renderer.resize(l.screen.w, l.screen.h);
   };
   onLayout(page.layout());
 
