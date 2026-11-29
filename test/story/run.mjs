@@ -133,6 +133,16 @@ if (!arg.only || arg.only === 'example') {
   const dbg = await page.js('window.__story.session?.debug()');
   console.log('after the scene', JSON.stringify({ beat: dbg?.beat, state: dbg?.state, foes: dbg?.foes, hero: dbg?.hero }));
   if (!dbg || dbg.foes.length < 2) fail('the beat did not spawn its two demons');
+  // The chapter's fresh canvas fills the screen, and follows a relayout.
+  const box = () => page.js(`(() => { const r = document.querySelector('#game').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
+  const before = await box();
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 360, deviceScaleFactor: 2, mobile: false });
+  await sleep(600);
+  const after = await box();
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+  await sleep(600);
+  console.log('canvas', JSON.stringify(before), '->', JSON.stringify(after));
+  if (before[0] !== W || before[1] !== H || after[0] !== 780 || after[1] !== 360) fail(`the canvas is ${before} then ${after}, not the screen`);
   // The light changes mid-chapter: the renderer is rebuilt under a fade.
   await page.js(`window.__story.session.poke('dusk')`);
   await sleep(2500);
