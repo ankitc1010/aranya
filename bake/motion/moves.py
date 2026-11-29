@@ -154,7 +154,10 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     film's rig, travelling at that speed (its last four 30 Hz frames are MotionBricks' context), or (pose function, 0) for a context
     only.  steps: MotionBricks generations, each (film Pose target, (x, z) metres beyond where the lead ends, in the clip's own
     frame, seconds or None to let the model choose).
-    The clip travels along its root path; the bake gets it as a speed curve along one direction (Motion.dir).  lift: the hips'
+    The clip travels along its root path, which ends where the hips end.  A planted clip gives the bake that path as a speed curve
+    along one direction (Motion.dir), and the feet are planted on it; an unplanted one (a fall, a slide, a dive) leaves the bake to
+    measure its speed from the touching feet, as the film's own falls are, because a body sliding on the ground has no ground running
+    back under it.  lift: the hips'
     rise above the first frame is taken out of the body and written as the sidecar's rootRiseCurve (metres per 60 Hz frame), for a
     move whose capsule carries the height (a jump, a vault): the body then tucks and reaches about a hip that stays level.
     travel: degrees from the facing that the lead travels in.  trim: seconds of the lead dropped from the clip (a run or a sprint
@@ -178,7 +181,8 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     d = H[-1, [0, 2]] - H[0, [0, 2]]; ang = math.degrees(math.atan2(d[0], d[1])) if np.hypot(*d) > .05 else 0.
     u = np.array([math.sin(math.radians(ang)), math.cos(math.radians(ang))])
     s = (H[:, [0, 2]] - H[0, [0, 2]]) @ u; w = max(1, round(smooth / DT)); sp = np.pad(s, w, mode='edge')
-    s = np.array([sp[i:i + 2 * w + 1].mean() for i in range(len(s))]); s = np.maximum.accumulate(s - s[0])   # travel never runs backward
+    s = np.array([sp[i:i + 2 * w + 1].mean() for i in range(len(s))]); s -= s[0]
+    s += (float(np.hypot(*d)) - s[-1]) * np.linspace(0., 1., len(s))     # the root ends where the hips end, so the clip's hips end where they start
     roots = [(H[0, 0] + u[0] * si, H[0, 2] + u[1] * si, f) for si in s]
     poses = film_frames(body, R, H, roots, hands)
     poses = [at(i * DT) for i in range(k0, lead_n)] + poses[max(0, lead_n - k0):]     # the authored lead stays the film's own pose
@@ -186,7 +190,7 @@ def oneshot(name, body, lead, steps, face=0., hands=('grip', 'relax'), note='', 
     mark = lambda e: (ends[0] if e == 'lead' else ends[e[1] + 1]) - k0 if not isinstance(e, (int, float)) else e * mb.FPS - k0
     ev = {k: max(0., min(n - 1, mark(e))) / (n - 1) for k, e in (events or {}).items()}     # fractions of the clip, as cast.Motion.events are
     m = Motion(name, interp(poses, False), (n - 1) * DT, plant=plant, source='motionbricks', dir=round(ang - f, 3), events=ev,
-               speed=lambda t: float(np.interp(t * (n - 1), np.arange(n), v)), note=note, **kw)
+               speed=(lambda t: float(np.interp(t * (n - 1), np.arange(n), v))) if plant else None, note=note, **kw)
     if lift:
         T = (n - 1) * DT; t60 = np.arange(int(round(T * 60)) + 1) / 60.
         m.link = {**m.link, 'rootRiseCurve': [round(float(x), 4) for x in np.interp(t60, np.arange(n) * DT, rise * body.leg)]}
