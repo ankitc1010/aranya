@@ -1,9 +1,12 @@
 import type { Seconds } from '../math';
 import type { MoveTuning } from '../move';
 import type { MotionNeed } from '../anim/motion';
-import type { BrainCtx, HurtboxDef, Intent, Senses, VitalsDef } from './actor';
-import type { Drive, HitSpec, Kit, Phase, Reaction, Window } from './moves';
+import type { ClipNeed } from '../character';
+import type { HurtboxDef, Senses, VitalsDef } from './actor';
+import type { Drive, HitShape, HitSpec, Kit, MoveDef, Phase, Reaction, Window } from './moves';
 import type { Role, TokenKind } from './squad';
+
+export { decideFoe } from './foe-brain';
 
 /**
  * A demon category is one file in src/foes/ that default-exports `defineCategory({...})`.
@@ -16,9 +19,9 @@ import type { Role, TokenKind } from './squad';
  * The counter that beats an attack.
  *   dodgeThrough  roll through it: the roll's iframes cover its live window
  *   dodgeOut      leave its area: it lingers past any iframes (a ring, a sweep)
- *   interrupt     hit the user during the windup: low poise while winding up, it staggers
+ *   interrupt     hit the user during the windup: it takes extra poise damage there, so a hit staggers it
  *   cover         break line of sight: a ranged attack that cover stops
- *   headshot      a weak spot opens during the windup
+ *   headshot      the windup is long and still, and only a headshot breaks its poise in time
  *   sidestep      strafe off its line: fast and straight, it cannot turn once live
  *   jump          a low sweep a jump or vault clears
  *   close         get inside its reach: a long weapon's dead zone
@@ -27,8 +30,28 @@ export type Counter = 'dodgeThrough' | 'dodgeOut' | 'interrupt' | 'cover' | 'hea
 
 export type TelegraphCue = 'glint' | 'roar' | 'groundRing' | 'windBack' | 'redFlash' | 'chant' | 'stamp' | 'crouch';
 
+export const ATTACK_PHASES = ['windup', 'active', 'recover'] as const;
+export type AttackPhase = (typeof ATTACK_PHASES)[number];
+
 /** Absent `live`: the whole `active` phase. */
 export type AttackHit = Omit<HitSpec, 'live'> & { readonly live?: Window };
+
+/**
+ * One pose M1 authors an attack from: where it falls in the attack's phases, and the pose in the film rig's own terms. The
+ * words name the film's Pose controls in film units (0.113 m; the floor is y .75, standing hips y 7.75; x is the figure's
+ * left, z its front): `pel` and `pelr` the pelvis place and yaw/pitch/roll, `cher` and `hedr` the chest and head turns,
+ * `lh`/`rh` the wrists, `lf`/`rf` the ankles, and the film's own poses (K_GUARD, K_STAB, K_RUN, K_FALL, K_DOWN, R_SWORD,
+ * lau.poses.archer) as starting points.
+ */
+export interface KeyPose {
+  readonly at: readonly [phase: AttackPhase, u: number];
+  readonly pose: string;
+}
+
+/** An attack's motion need, with its key poses: at least one in each phase. */
+export interface FoeMotion extends MotionNeed {
+  readonly keys: readonly [KeyPose, ...KeyPose[]];
+}
 
 export interface AttackDef {
   readonly id: string;
@@ -41,21 +64,22 @@ export interface AttackDef {
   readonly hits: readonly [AttackHit, ...AttackHit[]];
   readonly counter: Counter;
   readonly cooldown: Seconds;
-  /** The director token it needs. Absent: none (a roar, a stamp that only staggers). */
+  /** The director token it needs. Absent: none (a stamp that only staggers, an archer's kick to make room). */
   readonly token?: TokenKind;
   readonly drive?: Drive;
   /** Default body. An upper-track attack runs over locomotion, as an archer that shoots while it strafes. */
   readonly track?: 'body' | 'upper';
   /** Turn rate toward the target through the windup, rad/s. Zero once active. */
   readonly tracking: number;
-  /** Poise damage scale while winding up: below 1 resists interrupts, above 1 invites them (`interrupt` counters). */
-  readonly windupPoise?: number;
-  readonly armour?: { readonly window: Window; readonly scale: number };
+  /** Poise damage taken is scaled by `scale` inside `window`: below 1 is armour (a charge), above 1 invites the interrupt. */
+  readonly poise?: { readonly window: Window; readonly scale: number };
   /** Utility: the base desire, and the roles that raise it. */
   readonly weight: number;
   readonly favours?: readonly Role[];
-  readonly motion: MotionNeed;
+  readonly motion: FoeMotion;
 }
+
+export const FOE_CLIPS = { attack: { need: 'required' }, fall: { need: 'required' } } as const satisfies Readonly<Record<string, ClipNeed>>;
 
 type Five<T> = readonly [T, T, T, T, T, ...T[]];
 
@@ -85,24 +109,158 @@ export type CategoryError =
   | { readonly kind: 'sharedTelegraph'; readonly category: string; readonly attacks: readonly [string, string] }
   | { readonly kind: 'sharedShape'; readonly category: string; readonly attacks: readonly [string, string] }
   | { readonly kind: 'sharedCounter'; readonly category: string; readonly attacks: readonly [string, string] }
+  /** Two attacks with one id, or an attack named like a reaction or death move. */
   | { readonly kind: 'duplicateId'; readonly category: string; readonly attack: string }
-  | { readonly kind: 'unknownBone'; readonly category: string; readonly bone: string };
+  | { readonly kind: 'unknownBone'; readonly category: string; readonly bone: string }
+  | { readonly kind: 'leadPastWindup'; readonly category: string; readonly attack: string }
+  | { readonly kind: 'outOfReach'; readonly category: string; readonly attack: string; readonly range: number; readonly reach: number }
+  | { readonly kind: 'unkeyedPhase'; readonly category: string; readonly attack: string; readonly phase: AttackPhase }
+  | { readonly kind: 'roleNeedsRanged'; readonly category: string; readonly role: Role };
 
-export function checkCategory(def: CategoryDef<string>): readonly CategoryError[] {
-  throw new Error('not implemented: F1');
-}
+export const REACTION_MOVE = { flinch: 'flinch', stagger: 'stagger', knockdown: 'knockdown', launch: 'launch', grab: 'grabbed' } as const satisfies Record<Reaction, string>;
+export const DEATH_MOVE = 'death';
+const RESERVED: ReadonlySet<string> = new Set([...Object.values(REACTION_MOVE), DEATH_MOVE]);
 
-/** A category's Kit: each attack becomes a body move with windup, active and recover phases; cancels into its reactions. */
-export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
-  throw new Error('not implemented: F1');
-}
+const SAME_REACH = 0.25;
+const WINDUP_CLOSING_SLACK = 0.3;
+const BLADE_ARM_REACH = 0.9;
 
 /**
- * The decision model: utility over the category's options, every tick, pure. Options are each attack (when in range,
- * off cooldown, and holding its token if it needs one), plus `approach`, `strafe`, `takeCover`, `flank`, `retreat`.
- * Each scores base weight times considerations (distance against the band, line of sight, role, health, the hero's
- * stance and cover), with a small bonus for the option chosen last tick.
+ * "Shape" is a hit's kind and what a player reads from it (a hollow centre, ankle height, centred on the user, carried by a
+ * lunge, a missile's aim and spread, whether it pierces cover); "reach" is how far it threatens, drive included. Pass the
+ * model's bone roles to check every bone the category names against its rig.
  */
-export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
-  throw new Error('not implemented: F1');
+export function checkCategory(def: CategoryDef<string>, roles?: ReadonlySet<string>): readonly CategoryError[] {
+  const out: CategoryError[] = [];
+  const category = def.id;
+  const seen = new Set<string>();
+  for (const a of def.attacks) {
+    if (seen.has(a.id) || RESERVED.has(a.id)) out.push({ kind: 'duplicateId', category, attack: a.id });
+    seen.add(a.id);
+    if (a.telegraph.lead > a.windup) out.push({ kind: 'leadPastWindup', category, attack: a.id });
+    const reach = reachOf(a);
+    if (a.range[1] > reach + WINDUP_CLOSING_SLACK) out.push({ kind: 'outOfReach', category, attack: a.id, range: a.range[1], reach });
+    for (const phase of ATTACK_PHASES) {
+      if (!a.motion.keys.some((k) => k.at[0] === phase)) out.push({ kind: 'unkeyedPhase', category, attack: a.id, phase });
+    }
+  }
+  def.attacks.forEach((a, i) => {
+    for (const b of def.attacks.slice(i + 1)) {
+      const pair = [a.id, b.id] as const;
+      if (a.telegraph.cue === b.telegraph.cue) out.push({ kind: 'sharedTelegraph', category, attacks: pair });
+      if (a.counter === b.counter) out.push({ kind: 'sharedCounter', category, attacks: pair });
+      if (sameShape(a, b)) out.push({ kind: 'sharedShape', category, attacks: pair });
+    }
+  });
+  if (!capabilities(def).ranged) {
+    for (const role of def.roles) if (role === 'suppress' || role === 'hold') out.push({ kind: 'roleNeedsRanged', category, role });
+  }
+  if (roles) {
+    const bones = new Set<string>(def.hurtboxes.map((h) => h.bone));
+    for (const a of def.attacks) for (const h of a.hits) if (h.shape.kind === 'blade' || h.shape.kind === 'missile') bones.add(h.shape.bone);
+    for (const bone of bones) if (!roles.has(bone)) out.push({ kind: 'unknownBone', category, bone });
+  }
+  return out;
+}
+
+export function capabilities(def: CategoryDef<string>): { readonly melee: boolean; readonly ranged: boolean } {
+  return { melee: def.attacks.some((a) => a.token === 'melee'), ranged: def.attacks.some((a) => a.token === 'ranged') };
+}
+
+/** How far an attack threatens from where it starts, metres. */
+export function reachOf(a: AttackDef): number {
+  const lunge = a.drive?.kind === 'lunge' ? a.drive.distance : 0;
+  return Math.max(...a.hits.map((h) => lunge + shapeReach(h.shape)));
+}
+
+function shapeReach(s: HitShape): number {
+  switch (s.kind) {
+    case 'line': return s.length;
+    case 'arc': return s.radius;
+    case 'ring': return s.ahead + s.outer;
+    case 'blade': return BLADE_ARM_REACH + Math.hypot(...s.to) + s.radius;
+    case 'missile': return s.projectile.speed * s.projectile.life;
+  }
+}
+
+function shapeKey(a: AttackDef, h: AttackHit): string {
+  const s = h.shape;
+  const driven = a.drive?.kind === 'lunge' ? 'driven' : 'static';
+  switch (s.kind) {
+    case 'line': return `line ${driven}`;
+    case 'arc': return `arc ${s.angle < 1.6 ? 'narrow' : s.angle < 3.5 ? 'wide' : 'round'} ${s.height[1] <= 0.8 ? 'low' : 'high'} ${s.inner > 0 ? 'hollow' : 'solid'}`;
+    case 'ring': return `ring ${s.ahead < 0.5 ? 'centred' : 'ahead'} ${s.inner > 0 ? 'hollow' : 'solid'} ${driven}`;
+    case 'blade': return `blade ${s.bone} ${driven}`;
+    case 'missile': return `missile ${s.aim} ${(s.count ?? 1) > 1 ? 'spread' : 'single'} ${h.throughCover ? 'piercing' : 'blocked'}`;
+  }
+}
+
+function sameShape(a: AttackDef, b: AttackDef): boolean {
+  if (shapeKey(a, a.hits[0]) !== shapeKey(b, b.hits[0])) return false;
+  const ra = reachOf(a), rb = reachOf(b);
+  return Math.abs(ra - rb) < SAME_REACH * Math.max(ra, rb);
+}
+
+const WINDUP: Window = [['windup', 0], ['windup', 1]];
+const ACTIVE: Window = [['active', 0], ['active', 1]];
+const FREE_FROM = 0.6;
+
+const BODY_REACTIONS = ['stagger', 'knockdown', 'launch', 'grab'] as const satisfies readonly Reaction[];
+
+function attackMove(a: AttackDef): MoveDef<string> {
+  const track = a.track ?? 'body';
+  const cuts = track === 'upper' ? [REACTION_MOVE.flinch, ...BODY_REACTIONS.map((r) => REACTION_MOVE[r])] : BODY_REACTIONS.map((r) => REACTION_MOVE[r]);
+  return {
+    track,
+    phases: [{ name: 'windup', dur: a.windup }, { name: 'active', dur: a.active }, { name: 'recover', dur: a.recover }],
+    ...(track === 'body' ? { upper: 'claimed' as const, drive: a.drive ?? { kind: 'rooted' as const } } : {}),
+    cancels: Object.fromEntries([...cuts, DEATH_MOVE].map((m) => [m, 'any' as const])),
+    free: ['recover', FREE_FROM],
+    hits: a.hits.map((h) => ({ ...h, live: h.live ?? ACTIVE })),
+    telegraph: a.telegraph,
+    ...(a.tracking > 0 ? { tracking: { window: WINDUP, rate: a.tracking } } : {}),
+    ...(a.poise ? { armour: a.poise } : {}),
+    cooldown: a.cooldown,
+    ...(a.token ? { token: a.token } : {}),
+    motion: a.motion,
+  };
+}
+
+function reactionMove(r: Reaction, def: CategoryDef<string>['reactions'][Reaction]): MoveDef<string> {
+  const body = r !== 'flinch';
+  return {
+    track: body ? 'body' : 'upper',
+    phases: def.phases,
+    ...(body ? { upper: 'claimed' as const, drive: { kind: 'rooted' as const } } : {}),
+    cancels: { [DEATH_MOVE]: 'any', ...(body ? {} : Object.fromEntries(BODY_REACTIONS.map((b) => [REACTION_MOVE[b], 'any' as const]))) },
+    motion: def.motion,
+  };
+}
+
+function deathMove(def: CategoryDef<string>['death']): MoveDef<string> {
+  const last = def.phases[def.phases.length - 1]!;
+  return { track: 'body', phases: def.phases, upper: 'claimed', cancels: {}, holds: last.name, drive: { kind: 'rooted' }, motion: def.motion };
+}
+
+const KITS = new WeakMap<CategoryDef<string>, Kit<string>>();
+
+export function kitOf<Id extends string>(def: CategoryDef<Id>): Kit<string> {
+  const cached = KITS.get(def);
+  if (cached) return cached;
+  const moves: Record<string, MoveDef<string>> = {};
+  for (const a of def.attacks) moves[a.id] = attackMove(a);
+  for (const r of Object.keys(REACTION_MOVE) as Reaction[]) moves[REACTION_MOVE[r]] = reactionMove(r, def.reactions[r]);
+  moves[DEATH_MOVE] = deathMove(def.death);
+  const kit: Kit<string> = {
+    moves,
+    vitals: def.vitals,
+    hurtboxes: def.hurtboxes,
+    senses: def.senses,
+    locomotion: def.locomotion,
+    fromLocomotion: Object.fromEntries(def.attacks.map((a) => [a.id, 'any' as const])),
+    reactions: REACTION_MOVE,
+    death: DEATH_MOVE,
+  };
+  KITS.set(def, kit);
+  return kit;
 }

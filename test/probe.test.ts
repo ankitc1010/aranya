@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 
-import { createProbe, type TickRecord } from '../src/sim/probe';
-import { initHero, type Action, type HeroEvent } from '../src/sim/hero';
+import { createProbe, type SlideGroup, type TickRecord } from '../src/sim/probe';
 import type { Vec2, Vec3 } from '../src/sim/math';
 import { input, type Pad } from './hero-fixture';
 
@@ -21,25 +20,26 @@ interface Rec {
 /** The lean limit these records carry, degrees. */
 const LIMIT = 18;
 
-const MOVE: Action = { kind: 'move', sprint: false };
+/** What the hero does in a record: moving freely, or a move of a group, numbered so a new one is a change. */
+type Action = { readonly kind: 'move' } | { readonly kind: Exclude<SlideGroup, 'loco'>; readonly id: number };
+type HeroEvent = 'buffered';
+
+const MOVE: Action = { kind: 'move' };
 
 function record(tick: number, r: Rec = {}): TickRecord {
   const foot = (f: [number, boolean, boolean?] | undefined) => {
     const at: Vec3 = [f?.[0] ?? 0, 0, 0];
     return { at, source: at, planted: f?.[1] ?? false, locked: f?.[1] ?? false, stepping: f?.[2] ?? false };
   };
+  const a = r.action ?? MOVE;
   return {
     input: input(tick, r.pad),
     wish: r.wish ?? [0, 0],
-    hero: {
-      state: { ...initHero(0, 0), action: r.action ?? MOVE },
-      want: [0, 0, 0],
-      intent: { dir: r.wish ?? [0, 0], speed: 0 },
-      act: null,
-      hit: null,
-      invulnerable: false,
-      events: r.events ?? [],
-    },
+    action: a.kind === 'move' ? '|' : `${a.kind}:${a.id}|`,
+    doing: a.kind === 'move' ? 'loco' : a.kind,
+    asked: (r.pad?.pressed ?? []).filter((b) => b === 'a' || b === 'b').length,
+    buffered: (r.events ?? []).includes('buffered'),
+    free: a.kind === 'move',
     vel: r.vel ?? [0, 0, 0],
     lastVel: r.lastVel ?? [0, 0, 0],
     anim: {
@@ -84,7 +84,7 @@ describe('input to motion', () => {
 
   it('a stick swing past 45 degrees is an input and a smaller one is not; neither counts while he dashes', () => {
     const at = (deg: number): Vec2 => [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180)];
-    const dash: Action = { kind: 'dash', t: 0, dir: [0, 1], exit: 0, id: 3 };
+    const dash: Action = { kind: 'dash', id: 3 };
     const m = feed(45, (t) => {
       if (t < 3) return { pad: { stick: at(0) }, wish: at(0), vel: [0, 0, 1] };
       if (t < 6) return { pad: { stick: at(30) }, wish: at(30) };
@@ -104,9 +104,9 @@ describe('input to motion', () => {
   });
 
   it('a press counts 0 when the action changes on its tick, a buffered press is left out, and a lost one counts 30', () => {
-    const dash = (id: number): Action => ({ kind: 'dash', t: 0, dir: [0, 1], exit: 0, id });
+    const dash = (id: number): Action => ({ kind: 'dash', id });
     const m = feed(60, (t) => {
-      if (t === 1) return { pad: { pressed: ['b'] }, action: dash(1), events: ['dash'] };
+      if (t === 1) return { pad: { pressed: ['b'] }, action: dash(1) };
       if (t === 5) return { pad: { pressed: ['b'] }, action: dash(1), events: ['buffered'] };
       if (t > 1 && t < 5) return { action: dash(1) };
       if (t === 10) return { pad: { pressed: ['a'] } };
@@ -131,8 +131,8 @@ describe('foot slide', () => {
   });
 
   it('reports a contact that touches a dash under the dash, and one that touches a hit under the hit, never dropping one', () => {
-    const dash: Action = { kind: 'dash', t: 0, dir: [0, 1], exit: 0, id: 1 };
-    const hurt: Action = { kind: 'hurt', t: 0, from: [0, 0], id: 2 };
+    const dash: Action = { kind: 'dash', id: 1 };
+    const hurt: Action = { kind: 'hurt', id: 2 };
     const m = feed(30, (t) => {
       if (t < 4) return { feet: { l: [0.01 * t, true] } };
       if (t < 6) return { feet: { l: [0.2 * t, true] }, action: dash };

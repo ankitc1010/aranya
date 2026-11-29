@@ -24,7 +24,7 @@ export default defineKit({
     roll: {
       track: 'body', upper: 'claimed',
       phases: [{ name: 'go', dur: 0.1 }, { name: 'roll', dur: 0.32 }, { name: 'rise', dur: 0.18 }],
-      iframes: [['go', 0.3], ['roll', 1]],
+      iframes: [['go', 0], ['roll', 1]],
       drive: { kind: 'lunge', distance: 4.2, dir: 'stick' },
       cooldown: 0.12,
       free: ['rise', 0.5],
@@ -130,7 +130,7 @@ export default defineKit({
       holds: 'hold',
       drive: { kind: 'rooted' },
       then: 'getUp',
-      cancels: {},
+      cancels: { draw: any, release: any, quickDraw: any },
       motion: need('lastStand', 'on the ground on one elbow, torso up, bow raised: the upper track aims from here', 'knockdown'),
     },
     death: {
