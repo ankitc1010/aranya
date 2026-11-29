@@ -107,6 +107,8 @@ export interface Kit<M extends string = string> {
   readonly hurtboxes: readonly HurtboxDef[];
   readonly senses: Senses;
   readonly locomotion: Partial<MoveTuning>;
+  /** The moves that may start from locomotion, and when. A move absent here never starts from locomotion: a release needs a draw. */
+  readonly fromLocomotion: { readonly [K in NoInfer<M>]?: 'any' | 'sprinting' };
   /** Which move each reaction plays. */
   readonly reactions: { readonly [R in Reaction]: NoInfer<M> };
   readonly death: NoInfer<M>;
@@ -212,6 +214,15 @@ export function inWindow(phases: readonly Phase[], w: Window, t: Seconds): boole
 
 /** Input presses wait this long, real time, for the move they ask for to become legal. */
 export const BUFFER: Seconds = 0.15;
+
+export type KitError =
+  | { readonly kind: 'unknownPhase'; readonly move: string; readonly phase: string }
+  | { readonly kind: 'badDuration'; readonly move: string; readonly phase: string };
+
+/** A window, `holds` or `free` naming a phase the move lacks; a negative duration, or a zero one outside `holds`. */
+export function checkKit(kit: Kit<string>, file: string): readonly KitError[] {
+  throw new Error('not implemented: P1');
+}
 
 export function defineKit<M extends string>(kit: Kit<M>): Kit<M> {
   return kit;

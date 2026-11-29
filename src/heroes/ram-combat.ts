@@ -19,6 +19,7 @@ export default defineKit({
   reactions: { flinch: 'hurt', stagger: 'stagger', knockdown: 'knockdown', launch: 'knockdown', grab: 'grabbed' },
   death: 'death',
   lastStand: 'lastStand',
+  fromLocomotion: { roll: 'any', dive: 'any', slide: 'sprinting', vault: 'any', jump: 'any', coverEnter: 'any', draw: 'any', quickDraw: 'any', staff: 'any' },
   moves: {
     roll: {
       track: 'body', upper: 'claimed',
