@@ -88,7 +88,7 @@ export default play({
           yield* sita.walkTo('sitaAshoka', { face: 'ashoka' });
           s.camera.overShoulder(sita, 'edge', { side: -1, seconds: 1.6 });
           yield* deer.walkTo('edge', { face: 'yard' });
-          s.camera.closeUp(deer, { side: 25, distance: 3.2, seconds: 0.6 });
+          s.camera.dolly({ eye: [-29.6, 1.25, -26.3], at: [-27, 1.05, -24] }, 0.8);
           yield* deer.act('alert');
           s.sound('gold');
           s.fx('gold', deer, { size: 0.8, seconds: 2 });
