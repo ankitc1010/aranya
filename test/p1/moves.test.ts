@@ -17,6 +17,8 @@ interface Tick {
   readonly incoming?: readonly Incoming[];
   readonly vitals?: Vitals;
   readonly grounded?: boolean;
+  /** Upward speed physics adds this tick on top of what was asked, as the controller does climbing an edge. */
+  readonly shove?: number;
 }
 
 /** Steps the act system with a bare integrator standing in for physics: the capsule goes where `want` asks. */
@@ -39,7 +41,7 @@ function actor(start: Partial<Body> = {}, scale = 1) {
       const out = stepAct(s, ctx);
       const dt = DT * scale;
       const grounded = x.grounded ?? true;
-      const vel: Vec3 = [out.want[0], grounded ? 0 : out.want[1], out.want[2]];
+      const vel: Vec3 = [out.want[0], grounded ? 0 : out.want[1] + (x.shove ?? 0), out.want[2]];
       body = { ...body, pos: [body.pos[0] + vel[0] * dt, body.pos[1] + vel[1] * dt, body.pos[2] + vel[2] * dt], vel, grounded };
       s = out.state;
       tick += 1;
@@ -246,7 +248,7 @@ describe('moves (P1)', () => {
   });
 
   /** Flies a leap or jump started at `speed` along +z with the stick released, grounded again once the capsule is back at the start height. */
-  function fly(want: Move, speed: number) {
+  function fly(want: Move, speed: number, shoveAt = -1) {
     const a = actor({ vel: [0, 0, speed] });
     a.step({ want, stick: [0, 1], speed, sprint: speed > 6, grounded: false });
     const along: number[] = [];
@@ -254,7 +256,7 @@ describe('moves (P1)', () => {
     while (a.state.body?.move === want && i < 120) {
       const phase = phaseAt(ram.moves[want].phases, a.state.body.t)?.[0];
       if (phase === 'up' || phase === 'fall') along.push(a.body.vel[2]);
-      a.step({ grounded: a.body.pos[1] <= 0 && i > 3 });
+      a.step({ grounded: a.body.pos[1] <= 0 && i > 3, shove: i === shoveAt ? 2.6 : 0 });
       top = Math.max(top, a.body.pos[1]);
       i += 1;
     }
@@ -268,6 +270,13 @@ describe('moves (P1)', () => {
     expect(top).toBeGreaterThan(1.5);
     expect(top).toBeLessThan(1.7);
     expect(a.body.pos[2]).toBeGreaterThan(4.5);
+  });
+
+  it('a leap shoved upward for a tick, as clearing an edge does, still peaks where its own arc does', () => {
+    const plain = fly('leap', 5.6).top;
+    const shoved = fly('leap', 5.6, 3).top;
+    expect(shoved - plain).toBeGreaterThan(0);
+    expect(shoved - plain).toBeLessThan(0.05);
   });
 
   it('a leap from a walk carries 5.6 m/s', () => {

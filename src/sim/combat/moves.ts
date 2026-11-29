@@ -529,8 +529,9 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
     case 'jump': {
       const up = d.phases[0].dur;
       const g = k.up / up;
-      const fresh = sp !== null && sp[2];
-      const y = fresh ? k.up : ctx.body.grounded && r.t > up ? 0 : ctx.body.vel[1] - g * dt;
+      // The rise follows the move's own clock, not the capsule's measured speed: the controller climbing an edge it
+      // was pushed into adds upward speed, and feeding that back would carry it to the apex.
+      const y = ctx.body.grounded && r.t > up ? 0 : k.up - g * r.t;
       if (k.carry !== undefined && r.t < startOf(d.phases, d.phases[d.phases.length - 1]!.name) - EPS) {
         const speed = Math.max(r.speed ?? 0, k.carry);
         return flat([r.dir[0] * speed, r.dir[1] * speed], y);
