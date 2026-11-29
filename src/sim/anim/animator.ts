@@ -3,7 +3,7 @@ import type { Character, Clip, Joint, Rig } from '../character';
 import type { Ground } from '../physics';
 import { copyPose, createPose, forward, maxJointAngle, type Pose } from '../pose';
 import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning, type Hold } from './feet';
-import { BLEND_HALFLIFE, createInertializer } from './inertialize';
+import { BLEND_HALFLIFE, NATURAL_FLOOR_DEG, createInertializer } from './inertialize';
 import { LEAN, applyLean, createLean, leanJoints, type LeanSample, type LeanTuning } from './lean';
 import { LOOK, applyLook, createLook, lookJoints, type LookTuning } from './look';
 import { LOCO, contactOf, createMix, dominantOf, evalLoco, gaits, landFrom, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
@@ -77,8 +77,9 @@ export interface AnimSample {
   readonly jumpJoint: string;
   /**
    * The playing clips' own largest per-tick body-joint change (Clip.maxStepDeg times the playback rate and the stride
-   * warp): what a jump is judged against. While a blend still shows more than CARRIED_DEG of the source it left, that
-   * source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
+   * warp; behind the seam, the source's naturalDeg): what a jump is judged against. While a blend still
+   * shows more than CARRIED_DEG of the source it left, or still moves the body by more than NATURAL_FLOOR_DEG a tick,
+   * that source's own motion counts too, since the screen is still finishing it. Only the one source left counts, never
    * an older one a chain of changes carried. While a foot steps back under its clip (FootSample.stepping) and settles
    * into its plant after, the leg moves as in a walking step, so the walk clip's own motion counts. Never below
    * NATURAL_FLOOR_DEG.
@@ -148,11 +149,6 @@ function checkOwnership(rig: Rig): void {
 const CYCLE: Loco = { kind: 'cycle' };
 
 /**
- * A still pose has no natural motion to judge a jump by, and float32 angles carry about 0.04 degrees of noise, so
- * every jump is judged against at least this much: 15 degrees a second, slower than anything reads as a pop.
- */
-const NATURAL_FLOOR_DEG = 0.25;
-/**
  * The shortest halflife that blends away an offset of `offsetDeg` without a leap: a critically damped offset's speed
  * changes by y² · x · dt² on its first tick, and that is held to SETTLE_SHARE of the motion the clips allow
  * (`naturalDeg` a tick). A small offset blends at the kind's own halflife; a large one into a slow clip takes longer.
@@ -219,7 +215,7 @@ export function createAnimator(ch: Character, a?: AnimTuning | BodySource, b?: A
   let lastSpeed = 0;
   let first = true;
   // The natural motion of last tick's clips, and of the source a blend is carrying out.
-  let playing = 0, carried = 0;
+  let playing = 0, carried = 0, lastOffset = 0;
   let key = '';
 
   /** Layers 1 and 2 by the slice's rules: an act clip at the action's clock, else locomotion. */
@@ -315,7 +311,9 @@ export function createAnimator(ch: Character, a?: AnimTuning | BodySource, b?: A
 
     sample.jumpDeg = first ? 0 : maxJointAngle(pose, last, rig.body, worst);
     sample.jumpJoint = first || worst.joint < 0 ? '' : rig.names[worst.joint]!;
-    if (inert.offsetDeg < CARRIED_DEG) carried = 0;
+    // The screen finishes the source it left while the blend still shows it, or still moves the body visibly a tick.
+    if (inert.offsetDeg < CARRIED_DEG && lastOffset - inert.offsetDeg < NATURAL_FLOOR_DEG) carried = 0;
+    lastOffset = inert.offsetDeg;
     playing = layer.natural;
     const step = feet.l.stepping || feet.r.stepping || feet.l.plant < 1 || feet.r.plant < 1 ? ch.clips.walk.maxStepDeg : 0;
     sample.naturalDeg = Math.max(playing, carried, step, NATURAL_FLOOR_DEG);

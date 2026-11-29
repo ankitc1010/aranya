@@ -107,6 +107,7 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
   const ids = new Map<Clip, number>();
   for (const s of Object.values(spaces)) for (const c of [s.idle, ...s.spokes.flatMap((k) => k.tiers.map((x) => x.clip))]) if (!ids.has(c)) ids.set(c, ids.size);
   for (const c of [film.start, film.stop?.clip, film.stop?.mirror, film.turnL, film.turnR]) if (c && !ids.has(c)) ids.set(c, ids.size);
+  const clipOf = [...ids.keys()];
   let weights = new Float32Array(ids.size), lastWeights = new Float32Array(ids.size);
 
   const plays: Play[] = Array.from({ length: 5 }, () => ({ clip: film.run, t: 0, w: 0, rate: 0 }));
@@ -299,14 +300,20 @@ export const clipSource = ((ch: Character, needs: readonly MotionNeed[]): BodySo
       n = 0;
       const name = body(req, dt);
       const upperKey = upperTick(req, dt);
-      let jump = 0;
-      for (let i = 0; i < weights.length; i += 1) jump = Math.max(jump, Math.abs(weights[i]! - lastWeights[i]!));
+      // A clip whose weight moves counts at its own speed: the body moves between the clips' poses as they do, not
+      // at the slowed clock that stride matching gives a clip near a standstill.
+      let jump = 0, sweep = 0;
+      for (let i = 0; i < weights.length; i += 1) {
+        const d = Math.abs(weights[i]! - lastWeights[i]!);
+        jump = Math.max(jump, d);
+        if (d > 1e-4) sweep = Math.max(sweep, clipOf[i]!.maxStepDeg);
+      }
       if (jump > t.keyStep) bump(req.body.kind === 'loco' ? loco.kind : 'act');
       pose(out, 0, dt);
       const speed = Math.hypot(req.root.vel[0], req.root.vel[2]);
       lastSpeed = speed;
       const moving = req.body.kind === 'loco' && (speed > 0.05 || req.body.intent.speed > 0);
-      let l = 0, r = 0, locks = 0, w = 0, best = plays[0]!, natural = 0;
+      let l = 0, r = 0, locks = 0, w = 0, best = plays[0]!, natural = sweep;
       for (let i = 0; i < n; i += 1) {
         const p = plays[i]!;
         if (planted(p.clip, 'l', p.t)) l += p.w;
