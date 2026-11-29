@@ -309,6 +309,8 @@ async function drive(L, gpu) {
   await aimDown();
   const dr = await until((x) => x.upper === 'draw' && x.speed > 4, 1200, 20);
   check('Aim while running draws at speed', !!dr, dr ?? (await state()), `speed ${fx(dr?.speed ?? 0)}`);
+  // The draw takes 0.47 s to come to full; the still shows the drawn bow over the running legs.
+  await sleep(500);
   await shot('draw-run');
   await stickOff();
   await sleep(600);
@@ -452,8 +454,16 @@ async function drive(L, gpu) {
     await aimDown();
     const bearing = () => state().then((x) => Math.atan2(t.pos[0] - x.pos[0], t.pos[2] - x.pos[2]));
     await turnTo(await bearing(), true, 3 * RAD);
-    await sleep(600);
-    log(`aim at target ${t.id}: yaw error ${fx(wrap((await bearing()) - (await state()).yaw) / RAD, 1)} deg`);
+    // A player fires when the reticle marks the target: at 12 m a degree off is the torso's radius, and assist only
+    // bends a moving drag, so the last degrees are fine drags until the reticle names it.
+    for (let i = 0; i < 12; i += 1) {
+      const x = await state();
+      if (x.hud.reticle.target === t.id) break;
+      await drag(clamp(-wrap((await bearing()) - x.yaw) / (70 * RAD), -0.05, 0.05), 40);
+      await sleep(120);
+    }
+    await sleep(400);
+    log(`aim at target ${t.id}: yaw error ${fx(wrap((await bearing()) - (await state()).yaw) / RAD, 1)} deg, reticle on ${(await state()).hud.reticle.target}`);
     let used = 0;
     for (; used < 12; used += 1) {
       await tap('fire');
@@ -490,9 +500,23 @@ async function drive(L, gpu) {
     check('last stand sets focus.mode', ls.focus.mode === 'lastStand', ls, `mode ${ls.focus.mode}`);
     await shot('last-stand');
     let kc = null;
-    for (let i = 0; i < 8 && !kc; i += 1) {
+    // Down on one elbow he fires along the view, at a hostile within HIP_CONE of it: a player turns the view onto the
+    // swatter first, wherever the swats left him. His yaw follows the look at once (the camera's lags on its spring),
+    // and the window is 3.5 s, so one full drag and at most one correction.
+    for (let i = 0; i < 3; i += 1) {
+      const x = await state();
+      const sp = x.others.find((o) => o.id === 6);
+      const err = wrap(Math.atan2(sp.pos[0] - x.pos[0], sp.pos[2] - x.pos[2]) - x.yaw);
+      log(`last stand: facing off the swatter by ${fx(err / RAD, 1)} deg, view ${fx(x.view.yaw)}, swatter health ${sp.health}, window ${fx(x.hud.lastStand ?? 0)} s`);
+      if (Math.abs(err) < 4 * RAD) break;
+      await drag(clamp(-err / HIP_RAD_PER_H, -0.45, 0.45), 40);
+    }
+    // The window is 3.5 s and the swatter takes three arrows: a thumb taps as fast as the bow comes round, and the
+    // act system buffers a press made early.
+    for (let i = 0; i < 12 && !kc; i += 1) {
       await tap('fire');
-      kc = await until((x) => x.focus.mode === 'killcam', 900, 15);
+      kc = await until((x) => x.focus.mode === 'killcam', 350, 15);
+      if (!kc) { const x = await state(); log(`  last-stand arrow ${i}: ${x.action}/${x.upper} swatter health ${x.others.find((o) => o.id === 6).health} lastStand ${x.hud.lastStand}`); }
     }
     check('the last hostile\'s death rides the kill cam', !!kc, kc ?? (await state()));
     if (kc) await shot('kill-cam');
