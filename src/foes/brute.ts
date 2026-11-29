@@ -99,10 +99,10 @@ export default defineCategory({
   ],
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.18 }], motion: need('flinch', 'upper body only: chest and head snap a few degrees away from the blow and spring back') },
-    stagger: { phases: [{ name: 'hit', dur: 0.25 }, { name: 'recover', dur: 0.5 }], motion: need('stagger', 'directional stagger: a heavy step back from the blow toward K_FALL by a third, then back to K_GUARD', 'flinch') },
-    knockdown: { phases: [{ name: 'fall', dur: 0.6 }, { name: 'ground', dur: 1 }, { name: 'rise', dur: 0.8 }], motion: need('knockdown', 'falls heavily away from the blow through K_FALL onto his back (K_DOWN), lies there, and rises') },
-    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 1 }, { name: 'rise', dur: 0.8 }], motion: need('launch', 'thrown back off his feet, airborne in K_FALL, lands in K_DOWN, rises', 'knockdown') },
-    grab: { phases: [{ name: 'held', dur: 0.6 }], motion: need('grabbed', 'seized: braces, then shoves free with both arms', 'stagger') },
+    stagger: { phases: [{ name: 'hit', dur: 0.25 }, { name: 'recover', dur: 0.5 }], motion: need('stagger', 'directional stagger: a heavy step back from the blow toward K_FALL by a third, then back to K_GUARD', 'hurt') },
+    knockdown: { phases: [{ name: 'fall', dur: 0.6 }, { name: 'ground', dur: 1 }, { name: 'rise', dur: 0.8 }], motion: need('knockdown', 'falls heavily away from the blow through K_FALL onto his back (K_DOWN), lies there, and rises', 'fall') },
+    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 1 }, { name: 'rise', dur: 0.8 }], motion: need('launch', 'thrown back off his feet, airborne in K_FALL, lands in K_DOWN, rises', 'fall') },
+    grab: { phases: [{ name: 'held', dur: 0.6 }], motion: need('grabbed', 'seized: braces, then shoves free with both arms', 'hurt') },
   },
-  death: { phases: [{ name: 'fall', dur: 1.4 }, { name: 'dead', dur: 0 }], motion: need('death', 'drops to the knees and falls forward onto his face', 'knockdown') },
+  death: { phases: [{ name: 'fall', dur: 1.4 }, { name: 'dead', dur: 0 }], motion: need('death', 'drops to the knees and falls forward onto his face', 'fall') },
 });

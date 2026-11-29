@@ -98,10 +98,10 @@ export default defineCategory({
   ],
   reactions: {
     flinch: { phases: [{ name: 'hit', dur: 0.16 }], motion: need('flinch', 'upper body only: chest and head snap away from the blow; the bow arm jerks') },
-    stagger: { phases: [{ name: 'hit', dur: 0.22 }, { name: 'recover', dur: 0.4 }], motion: need('stagger', 'directional stagger, a quick step back toward K_FALL by a third', 'flinch') },
-    knockdown: { phases: [{ name: 'fall', dur: 0.5 }, { name: 'ground', dur: 0.8 }, { name: 'rise', dur: 0.6 }], motion: need('knockdown', 'falls away from the blow through K_FALL into K_DOWN and scrambles up') },
-    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 0.8 }, { name: 'rise', dur: 0.6 }], motion: need('launch', 'thrown off his feet in K_FALL, lands in K_DOWN, scrambles up', 'knockdown') },
-    grab: { phases: [{ name: 'held', dur: 0.5 }], motion: need('grabbed', 'seized: twists free', 'stagger') },
+    stagger: { phases: [{ name: 'hit', dur: 0.22 }, { name: 'recover', dur: 0.4 }], motion: need('stagger', 'directional stagger, a quick step back toward K_FALL by a third', 'hurt') },
+    knockdown: { phases: [{ name: 'fall', dur: 0.5 }, { name: 'ground', dur: 0.8 }, { name: 'rise', dur: 0.6 }], motion: need('knockdown', 'falls away from the blow through K_FALL into K_DOWN and scrambles up', 'fall') },
+    launch: { phases: [{ name: 'air', dur: 0.5 }, { name: 'ground', dur: 0.8 }, { name: 'rise', dur: 0.6 }], motion: need('launch', 'thrown off his feet in K_FALL, lands in K_DOWN, scrambles up', 'fall') },
+    grab: { phases: [{ name: 'held', dur: 0.5 }], motion: need('grabbed', 'seized: twists free', 'hurt') },
   },
-  death: { phases: [{ name: 'fall', dur: 1.2 }, { name: 'dead', dur: 0 }], motion: need('death', 'clutches the chest, the bow drops, falls back into K_DOWN', 'knockdown') },
+  death: { phases: [{ name: 'fall', dur: 1.2 }, { name: 'dead', dur: 0 }], motion: need('death', 'clutches the chest, the bow drops, falls back into K_DOWN', 'fall') },
 });
