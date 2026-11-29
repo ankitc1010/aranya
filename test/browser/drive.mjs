@@ -330,8 +330,12 @@ async function drive(L, gpu) {
     check('Fire on a broken demon reads Finish and finishes it', !!fin, fin ?? (await state()));
     await sleep(2500);
 
-    await tap('swap');
-    const back = await until((x) => x.hud.label.hero === 'ram', 1500);
+    // A finisher on the last demon holds its kill cam, which refuses a swap: a player presses again once it ends.
+    let back = null;
+    for (let tries = 0; tries < 5 && !back; tries += 1) {
+      await tap('swap');
+      back = await until((x) => x.hud.label.hero === 'ram', 1200);
+    }
     check('Swap back hands the player Ram', !!back, back ?? (await state()));
     if (arg.only === 'laxman') {
       log(`laxman pass: ${checks.filter((c) => c.ok).length} of ${checks.length} checks`);
