@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded, type PropKind } from '../sim/stage';
+import { panchavatiArt, type ArtKit } from '../world/panchavati/art';
 
 type RGB = readonly [number, number, number];
 
@@ -140,6 +141,26 @@ export interface PropArt {
   readonly tints: readonly RGB[];
 }
 
+function box(size: RGB, at: RGB, colour: (x: number, y: number, z: number) => RGB): THREE.BufferGeometry {
+  const raw = new THREE.BoxGeometry(size[0], size[1], size[2]);
+  raw.deleteAttribute('uv');
+  raw.translate(at[0], at[1], at[2]);
+  return paint(raw.toNonIndexed(), colour);
+}
+
+/** The geometry kit a stage's own art recipes build with (src/world/<place>/art.ts). */
+const KIT: ArtKit<THREE.BufferGeometry> = {
+  blob,
+  cylinder,
+  box,
+  place: (g, turn, to) => g.rotateX(turn[0]).rotateY(turn[1]).rotateZ(turn[2]).translate(to[0], to[1], to[2]),
+  merge: (parts) => mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)).map((p) => {
+    if (!p.getAttribute('normal')) p.computeVertexNormals();
+    return p;
+  }))!,
+  linear,
+};
+
 /** Every prop kind's art, built in code. A new PropKind fails the build here until it has some. */
 export function buildPropArt(): Record<PropKind, PropArt> {
   const greens: RGB[] = [[1, 1, 1], [1.15, 1.05, 0.75], [1.55, 1.02, 0.4], [1.9, 0.85, 0.35], [0.85, 1.0, 0.9]];
@@ -149,5 +170,6 @@ export function buildPropArt(): Record<PropKind, PropArt> {
     bush: { geometry: bush(), ink: true, far: 45, tints: greens },
     grass: { geometry: grassTuft(7), ink: false, far: 28, tints: [[1, 1, 1], [1.1, 1.0, 0.7], [0.9, 1.05, 0.9]] },
     post: { geometry: post(), ink: true, far: 90, tints: [[1, 1, 1]] },
+    ...panchavatiArt(KIT),
   } satisfies Record<PropKind, PropArt>;
 }

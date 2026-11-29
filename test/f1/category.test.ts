@@ -19,8 +19,8 @@ function bruteWith(edit: (a: AttackDef, i: number) => AttackDef): CategoryDef<st
 const kinds = (def: CategoryDef<string>) => checkCategory(def).map((e) => e.kind);
 
 describe('every category in src/foes', () => {
-  it('there are the four the milestone names, each on its film model', () => {
-    expect(CATEGORIES.map((c) => [c.id, c.model]).sort()).toEqual([['archer', 'rk_archer'], ['brute', 'rk_brute'], ['spear', 'rk_spear'], ['sword', 'rk_sword']]);
+  it('there are the six the game names, each on its film model', () => {
+    expect(CATEGORIES.map((c) => [c.id, c.model]).sort()).toEqual([['archer', 'rk_archer'], ['brute', 'rk_brute'], ['maricha', 'maricha'], ['shade', 'shade'], ['spear', 'rk_spear'], ['sword', 'rk_sword']]);
   });
 
   it.each(CATEGORIES.map((c) => [c.id, c] as const))('%s has five or more attacks, pairwise distinct in telegraph, shape and reach, and counter, on bones its rig has', (_, c) => {
