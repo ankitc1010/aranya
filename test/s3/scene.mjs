@@ -1,4 +1,4 @@
-// Stills of a chapter as it plays, at 844x390. Taps past the splash, then shoots at each given second of play and
+// Stills of a chapter as it plays, at 844x390. Taps past the splash, then shoots at each given second after the beat starts and
 // prints the story journal and any console problems.
 // Usage: node test/s3/scene.mjs <port> <chapter> <lead> <beat> <outDir> <tag> <second,second,...> [js run before each shot]
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -27,6 +27,11 @@ try {
       for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
       break;
     }
+    await sleep(200);
+  }
+  // Seconds count from the beat's start, not the page's: loading takes a varying while.
+  for (let i = 0; i < 150; i += 1) {
+    if (await page.js(`(window.__story?.journal ?? []).some((j) => j.kind === 'beat')`).catch(() => false)) break;
     await sleep(200);
   }
   const t0 = Date.now();
