@@ -72,7 +72,7 @@ export interface MoveDef<M extends string> {
   readonly then?: NoInfer<M>;
   /** From here on the stick takes the body back to locomotion. Absent: only at the end. */
   readonly free?: Mark;
-  /** This phase lasts while the brain holds (a full draw) or until something cuts it (cover, a last stand). */
+  /** This phase lasts while the brain holds (a full draw) or until something cuts it (a last stand). */
   readonly holds?: PhaseName;
   /** Invulnerable inside this window: the dodge's iframes. */
   readonly iframes?: Window;
