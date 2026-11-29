@@ -94,8 +94,9 @@ function fly(first: ResolveIn, ticks = 240) {
 
 describe('resolve (P1)', () => {
   it('scales damage by zone and poise by armour, and escalates a reaction when poise breaks', () => {
-    expect(damageOf(release, 'head', 1).damage).toBeCloseTo(34 * 2.5);
+    expect(damageOf(release, 'head', 1)).toEqual({ damage: 34 * 2.5, poise: 30 * 2.5 });
     expect(damageOf(release, 'torso', 0.2)).toEqual({ damage: 34, poise: 30 * 0.2 });
+    expect(damageOf(release, 'limb', 1).poise).toBeCloseTo(30 * 0.7);
     expect(reactionOf(staff, 10)).toBe('stagger');
     expect(reactionOf(staff, 0)).toBe('knockdown');
     expect(reactionOf({ ...staff, reaction: 'flinch' }, -1)).toBe('stagger');
@@ -155,6 +156,15 @@ describe('resolve (P1)', () => {
     expect(gone.vitals.get(RAM)!.state.kind).toBe('dead');
     const demon = resolve(world({ ram: { act: { ...swing(), live: [{ ...swing().live[0]!, hit: club }] } }, foe: { body: body([0, 0, 1.2]) } }));
     expect(demon.vitals.get(FOE)!.state.kind).toBe('dead');
+  });
+
+  it('a body arrow does not break a pin shot’s windup poise when a headshot does', () => {
+    // An archer drawing a pin shot: 50 poise, no armour in the windup. Ram's arrow takes 30 poise from the body, 75 from the head.
+    const archer = (aim: Vec3) => fly(world({ ram: loose(aim), foe: { body: body([0, 0, 12]), vitals: { ...up(), poise: 50 } } })).hits[0]!;
+    const torso = archer([0, 1.4, 12]);
+    expect([torso.zone, torso.reaction]).toEqual(['torso', 'flinch']);
+    const head = archer([0, 1.72 + 0.27, 12]);
+    expect([head.zone, head.reaction]).toEqual(['head', 'stagger']);
   });
 
   it('poise breaks into a stagger, refills, and regenerates after its delay', () => {

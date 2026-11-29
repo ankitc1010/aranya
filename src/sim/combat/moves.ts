@@ -208,8 +208,10 @@ export interface ActCtx<M extends string> {
  *   holds    A body move's `holds` phase lasts until something cuts it; an upper move's lasts while the brain holds.
  *            The last stand's lasts while the vitals say so.
  *   free     Past `free`, a pushed stick ends the body move.
- *   forced   Vitals start `death` and `lastStand`, cutting both tracks; incoming reactions cut both tracks unless
- *            the body move's iframes cover this tick, and never cut a forced move.
+ *   forced   Vitals start `death` and `lastStand`, cutting both tracks. An incoming reaction whose move is a body
+ *            move cuts both tracks and pushes; one whose move is an upper move (a demon's flinch) runs on the upper
+ *            track and cuts only the upper move, so only a stagger or worse, a poise break, stops a body attack.
+ *            Neither lands inside the body move's iframes, and neither cuts a forced move.
  *   live     A hit is live on the ticks whose stretch of move time, (t - dt, t] or [0, 0] on its first tick, meets
  *            its window, so a window that is one instant still fires exactly once at any time scale.
  */
@@ -305,12 +307,18 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
       const len = Math.hypot(worst.dir[0], worst.dir[2]);
       const dir: Vec2 = len > 1e-6 ? [worst.dir[0] / len, worst.dir[2] / len] : [-facingDir[0], -facingDir[1]];
       const m = kit.reactions[worst.reaction];
-      if (body !== null) cut(body, m);
-      if (upper !== null) cut(upper, m);
-      upper = null;
-      body = start(m, dir);
-      span.body = [0, 0, true];
-      push = [dir[0] * worst.push, dir[1] * worst.push];
+      if (def(m).track === 'upper') {
+        if (upper !== null) cut(upper, m);
+        upper = start(m, dir);
+        span.upper = [0, 0, true];
+      } else {
+        if (body !== null) cut(body, m);
+        if (upper !== null) cut(upper, m);
+        upper = null;
+        body = start(m, dir);
+        span.body = [0, 0, true];
+        push = [dir[0] * worst.push, dir[1] * worst.push];
+      }
     }
   }
 

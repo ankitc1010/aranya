@@ -218,9 +218,9 @@ const RECOVER = 0.35;
 /** Zones by how much a hit on them is worth: two overlapping hurtboxes give the better. */
 const ZONE_ORDER: readonly HurtZone[] = ['head', 'weak', 'torso', 'limb'];
 
-/** Damage after the zone and armour. Armour scales only the poise a hit takes. */
+/** Damage after the zone and armour. The zone scales both damage and poise, so a headshot breaks poise 2.5 times as fast; armour scales only poise. */
 export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readonly damage: number; readonly poise: number } {
-  return { damage: hit.damage * ZONE_DAMAGE[zone], poise: hit.poise * armour };
+  return { damage: hit.damage * ZONE_DAMAGE[zone], poise: hit.poise * ZONE_DAMAGE[zone] * armour };
 }
 
 const ESCALATE = { flinch: 'stagger', stagger: 'knockdown', knockdown: 'knockdown', launch: 'launch', grab: 'grab' } as const satisfies Record<Reaction, Reaction>;

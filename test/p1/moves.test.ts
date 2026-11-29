@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import ram from '../../src/heroes/ram-combat';
-import { initAct, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
+import { defineKit, initAct, stepAct, type ActCtx, type ActOut, type ActState, type Incoming } from '../../src/sim/combat/moves';
 import type { Body, Intent, Vitals } from '../../src/sim/combat/actor';
 import type { Vec2, Vec3 } from '../../src/sim/math';
 
@@ -168,6 +168,43 @@ describe('moves (P1)', () => {
     const dodged = r.step({ incoming: [{ reaction: 'knockdown', dir: [1, 0, 0], push: 3 }] });
     expect(dodged.state.body?.move).toBe('roll');
     expect(dodged.events.some((e) => e.kind === 'dodged')).toBe(true);
+  });
+
+  it('a flinch during a brute charge windup does not cancel the charge; a stagger does', () => {
+    const need = (m: string) => ({ tag: `brute.${m}`, describe: m, fallback: 'procedural' });
+    const brute = defineKit({
+      vitals: ram.vitals, hurtboxes: ram.hurtboxes, senses: ram.senses, locomotion: {}, death: 'death',
+      reactions: { flinch: 'flinch', stagger: 'stagger', knockdown: 'stagger', launch: 'stagger', grab: 'stagger' },
+      fromLocomotion: { charge: 'any' },
+      moves: {
+        charge: {
+          track: 'body', upper: 'claimed', phases: [{ name: 'windup', dur: 0.7 }, { name: 'active', dur: 0.8 }, { name: 'recover', dur: 0.6 }],
+          armour: { window: 'any', scale: 0.2 }, drive: { kind: 'lunge', distance: 10, dir: 'facing' }, cancels: {}, motion: need('charge'),
+        },
+        flinch: { track: 'upper', phases: [{ name: 'shake', dur: 0.2 }], cancels: {}, motion: need('flinch') },
+        stagger: { track: 'body', upper: 'claimed', phases: [{ name: 'hit', dur: 0.5 }], cancels: {}, motion: need('stagger') },
+        death: { track: 'body', upper: 'claimed', phases: [{ name: 'fall', dur: 1 }, { name: 'dead', dur: 0 }], holds: 'dead', cancels: {}, motion: need('death') },
+      },
+    });
+    const run = (reaction: 'flinch' | 'stagger' | null) => {
+      let s: ActState<string> = initAct<string>();
+      const step = (want: string | null, incoming: readonly Incoming[] = []) => {
+        const out = stepAct(s, {
+          kit: brute, intent: { move: { dir: [0, 0], speed: 0, stance: 'stand' }, aim: null, want, holding: false, target: null }, incoming, vitals: UP,
+          body: { pos: [0, 0, 0], vel: [0, 0, 0], facing: 0, facingVel: 0, grounded: true, cover: null }, dt: { body: DT, upper: DT }, time: 1, tick: 60, target: null, landed: [],
+        });
+        s = out.state;
+        return out;
+      };
+      step('charge');
+      for (let i = 0; i < 20; i += 1) step(null);
+      return step(null, reaction === null ? [] : [{ reaction, dir: [0, 0, 1], push: 1.5 }]);
+    };
+    const shaken = run('flinch');
+    expect(shaken.state.body?.move).toBe('charge');
+    expect(shaken.state.upper?.move).toBe('flinch');
+    expect(shaken.want).toEqual(run(null).want);
+    expect(run('stagger').state.body?.move).toBe('stagger');
   });
 
   it('the strongest reaction of a tick wins, and poise-broken knockdowns get up on their own', () => {
