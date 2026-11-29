@@ -23,6 +23,7 @@ const CROWNS: Readonly<Record<string, readonly { readonly at: Vec3; readonly r: 
   tree: TREE_CROWN,
   ashoka: TREE_CROWN,
   burning: TREE_CROWN,
+  charred: [{ at: [0.6, 4.4, 0.3], r: 0.8 }],
   // Broad leaves over a short stem, and a bush's mass: only a low camera meets the bush.
   plantain: [{ at: [0, 2.1, 0], r: 1.1 }],
   bush: [{ at: [0, 0.4, 0], r: 0.6 }],
@@ -146,6 +147,11 @@ export function clear(occ: readonly Occluder[], eye: Vec3, points: readonly Vec3
   return blocked(occ, eye, points) === 0;
 }
 
+/** Whether a crown hangs close over the eye, where it fills the top of the frame. */
+export function underCrown(occ: readonly Occluder[], eye: Vec3): boolean {
+  return occ.some((o) => o.kind === 'sphere' && o.c[1] > eye[1] && o.c[1] - o.r < eye[1] + 2.5 && Math.hypot(o.c[0] - eye[0], o.c[2] - eye[2]) < o.r + 0.6);
+}
+
 /** Whether the eye itself is inside a trunk, a crown, a hut or a block. */
 export function inside(occ: readonly Occluder[], eye: Vec3): boolean {
   return occ.some((o) => segmentHits(o, eye, eye));
@@ -191,7 +197,7 @@ export function unblock(occ: readonly Occluder[], v: View, subjects: readonly Ve
   for (const a of ADJUSTS) {
     const eye = adjust(v, a).eye;
     const low = eye[1] < ground(eye[0], eye[2]) + 0.6;
-    const s = (inside(occ, eye) || low ? 100 : 0) + blocked(occ, eye, subjects);
+    const s = (inside(occ, eye) || low ? 100 : 0) + blocked(occ, eye, subjects) + (underCrown(occ, eye) ? 1 : 0);
     if (s === 0) return a;
     if (s < score) [best, score] = [a, s];
   }
