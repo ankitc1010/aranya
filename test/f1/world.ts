@@ -16,7 +16,7 @@ import { busyHero, coverFacing, createThumb, groundOf, heroOf } from './driver';
 
 /**
  * Stills of the real world: the engine, the real models and the real renderer, stepped tick by tick. `?shot=<category>.
- * <attack>.<telegraph|active>` plays a pair of that category against the gates' busy hero until the attack starts, then
+ * <attack>.<telegraph|active>` plays one demon of that category against the gates' busy hero until the attack starts, then
  * draws every tick to that moment of it; `?shot=flank` plays the flank gate's squad until the flank and 1.5 s more. The
  * camera is set for the still: over the hero's shoulder onto the attacker, or high behind his cover for the flank. Sets
  * `window.__shot` when drawn.
@@ -39,7 +39,7 @@ async function main() {
   const [cid, move, phase] = shot.split('.');
   const squad = flank
     ? [{ category: brute, at: [-3, 15] as Vec2 }, { category: sword, at: [3, 16] as Vec2 }, { category: archer, at: [-5, 22] as Vec2 }, { category: spear, at: [5, 20] as Vec2 }]
-    : [{ category: CATS[cid!]!, at: [-3, 12] as Vec2 }, { category: CATS[cid!]!, at: [4, 14] as Vec2 }];
+    : [{ category: CATS[cid!]!, at: [1, 12] as Vec2 }];
   const stage: StageDef = { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
   const ram = await character('rama', panchavati.hero.clips);
   const demons = new Map<string, { glb: ArrayBuffer; character: Character }>();
@@ -84,13 +84,14 @@ async function main() {
   let eye: Vec3, target: Vec3;
   if (flank) {
     const c: Vec2 = [post.at[0], post.at[2]];
-    eye = [c[0] - 5, 9, c[1] - 9];
-    target = [c[0] + 1, 0.5, c[1] + 4];
+    eye = [c[0] - 3.5, 6.5, c[1] - 6.5];
+    target = [c[0] - 0.5, 0.6, c[1] + 1.5];
   } else {
     const len = Math.max(dist(h, d), 0.5), ux = (d[0] - h[0]) / len, uz = (d[1] - h[1]) / len;
-    const back = Math.max(3.2, len * 0.35);
-    eye = [h[0] - ux * back - uz * 1.2, hero.pos[1] + 2.3 + len * 0.06, h[1] - uz * back + ux * 1.2];
-    target = [(h[0] + d[0] * 2) / 3, foe.pos[1] + 1, (h[1] + d[1] * 2) / 3];
+    const back = 2.6 + len * 0.3, side = 2.4 + len * 0.15;
+    eye = [h[0] - ux * back - uz * side, hero.pos[1] + 2 + len * 0.08, h[1] - uz * back + ux * side];
+    const k = len > 6 ? 0.6 : 0.5;
+    target = [h[0] + (d[0] - h[0]) * k, foe.pos[1] + 0.9, h[1] + (d[1] - h[1]) * k];
   }
   const camera = { eye, target, fovY: 0.95 };
   const framed = { prev: { ...game.frames.prev, camera }, cur: { ...f, camera } };
