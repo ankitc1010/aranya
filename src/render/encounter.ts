@@ -10,7 +10,7 @@ import { DT, type Vec3 } from '../sim/math';
 import { createPose, type Pose } from '../sim/pose';
 import { seeded } from '../sim/stage';
 import { filmLook } from './film';
-import { loadHero, type HeroView } from './hero';
+import { loadHero, poseBones, type HeroView } from './hero';
 import { lerpPose, lerpVec3, lerpYaw } from './interp';
 import { linear } from './props';
 import { inkHull, toonMaterial, type FilmLight } from './toon';
@@ -407,12 +407,7 @@ export async function createEncounterView(scene: Scene, chars: ReadonlyMap<strin
         }
         const p = prev.actors.find((x) => x.id === a.id) ?? a;
         lerpPose(p.pose, a.pose, alpha, d.pose);
-        for (let j = 0; j < d.bones.length; j += 1) {
-          const b = d.bones[j]!;
-          b.quaternion.set(d.pose.rot[j * 4]!, d.pose.rot[j * 4 + 1]!, d.pose.rot[j * 4 + 2]!, d.pose.rot[j * 4 + 3]!);
-          b.position.set(d.pose.pos[j * 3]!, d.pose.pos[j * 3 + 1]!, d.pose.pos[j * 3 + 2]!);
-          b.scale.set(d.pose.scl[j * 3]!, d.pose.scl[j * 3 + 1]!, d.pose.scl[j * 3 + 2]!);
-        }
+        poseBones(d.bones, d.pose);
         lerpVec3(p.pos, a.pos, alpha, feet);
         const yaw = lerpYaw(p.yaw, a.yaw, alpha);
         d.root.position.set(feet[0], feet[1], feet[2]);
