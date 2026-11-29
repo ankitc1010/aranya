@@ -293,7 +293,6 @@ export default play({
       name: 'the line',
       start: { hero: 'line0', face: 'line1', cast: { sita: { at: 'door', face: 'yard' } } },
       *run(s) {
-        const { sita } = s.cast;
         s.music('maya', { fade: 2 });
         const points = ['line1', 'line2', 'line3', 'line4', 'line5', 'line6', 'line7', 'line0'] as const;
         for (const p of points) {
@@ -301,6 +300,14 @@ export default play({
           s.fx('embers', p, { size: 1, seconds: 30 });
           s.sound('spark');
         }
+      },
+    },
+
+    {
+      name: 'the rekha',
+      start: { hero: 'line0', face: 'hut', cast: { sita: { at: 'door', face: 'yard' } } },
+      *run(s) {
+        const { sita } = s.cast;
         yield* s.scene(function* () {
           // He kneels and sets the sword's point to the ground; the line he walked takes fire all the way round.
           s.camera.closeUp(s.hero, { side: 40, distance: 2.4, seconds: 0.6 });

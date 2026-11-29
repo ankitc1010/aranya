@@ -16,6 +16,8 @@ import { ring } from '../world/panchavati/staging';
  * and meets Laxman on the trail.
  */
 const GLADE_RING = ring(MARKS.glade, 7, 3, 0.5);
+/** Where Maricha fell, for his cry in the next beat; a fresh start there puts him in the clearing. */
+let fell: Vec2 | null = null;
 const MIRAGE = ring(MARKS.glade, 9.5, 5, 0.1);
 
 export default play({
@@ -325,21 +327,44 @@ export default play({
           yield* boss.defeated();
         }
         s.objective(null);
-        const fell: Vec2 = [boss.pos()[0], boss.pos()[2]];
+        fell = [boss.pos()[0], boss.pos()[2]];
+        // The body lies until the encounter clears it; his last cry is the next beat's, where he fell.
+        s.fx('gold', boss.pos(), { size: 2.5, seconds: 2 });
+        yield* s.wait(4.4);
+      },
+    },
 
+    {
+      name: 'his cry',
+      start: { hero: 'ramStep', face: 'deerClearing' },
+      *run(s) {
+        const { maricha: demon } = s.cast;
+        const at: Vec2 = fell ?? [41, 38.2];
         yield* s.scene(function* () {
-          // He goes down, and with the last of his breath he cries out in Ram's voice, for the hut to hear.
+          // He drags himself up where he fell, and with the last of his breath cries out in Ram's voice, for the hut to hear.
           s.music(null);
-          demon.place(fell, s.hero);
+          demon.place(at, s.hero);
           demon.show(true);
-          s.camera.closeUp(demon, { side: 15, distance: 2.8 });
+          s.hero.face(demon);
+          s.hero.lookAt(demon);
+          s.camera.cut({ eye: [at[0] - 5.5, 0.6, at[1] - 4], at: [at[0], 1.4, at[1]], fov: 44 });
+          s.fx('gold', demon, { size: 1.2, seconds: 3 });
+          s.sound('breath');
           yield* demon.act('cry', { loop: true });
-          yield* s.wait(0.6);
-          s.camera.dolly({ eye: [fell[0] - 8, 6, fell[1] - 9], at: demon }, 3, { ease: 'out' });
+          yield* s.wait(1.2);
+          s.camera.closeUp(demon, { side: 10, distance: 1.6, seconds: 1.5, ease: 'out' });
+          yield* s.camera.settled();
           yield* s.say('maricha.cry', 'Ha Sita! Ha Lakshmana!', { voice: 'rama' });
-          s.camera.closeUp(demon, { side: -25, distance: 3 });
+          // The cry goes out over the trees, toward the hut.
+          s.sound('bird_cry');
+          s.fx('feathers', [at[0] - 6, 6, at[1] - 6], { size: 2, seconds: 3 });
+          s.camera.wide('clearing', { heading: 225, distance: 26, height: 16 });
+          s.camera.dolly({ eye: [20, 24, 18], at: [-38, 2, -36] }, 4.5, { ease: 'inOut' });
+          yield* s.wait(3.2);
+          s.camera.closeUp(demon, { side: -30, distance: 2.6 });
           yield* demon.act('fall', { hold: true });
           s.sound('wind');
+          s.fx('gold', demon, { size: 2.2, seconds: 3 });
           yield* s.wait(1.5);
           s.camera.closeUp(s.hero, { side: 30, seconds: 1 });
           yield* s.say('rama.concern', 'Maricha. And he cried out with my voice.');
@@ -348,9 +373,11 @@ export default play({
           s.hero.lookAt('hut');
           s.camera.overShoulder(s.hero, 'bamboo', { side: -1, seconds: 1.5 });
           yield* s.say('rama.grief', 'Laxman will hear it. Sita will hear it.');
+          s.camera.closeUp(s.hero, { side: -20, distance: 1.2, seconds: 2 });
           yield* s.say('rama.grief', 'She will send him to me. And then she is alone.');
           yield* s.wait(0.6);
         });
+        s.hero.lookAt(null);
       },
     },
 
