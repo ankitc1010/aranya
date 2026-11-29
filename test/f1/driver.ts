@@ -11,7 +11,20 @@ import type { Latch } from '../../src/sim/input';
 const flat = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const groundOf = (a: ActorFrame): Vec2 => [a.pos[0], a.pos[2]];
 export const heroOf = (f: WorldFrame) => f.actors.find((a) => a.id === f.hero)!;
-export const demonsOf = (f: WorldFrame) => f.actors.filter((a) => a.id !== f.hero && a.health > 0);
+/** The demons standing: every rakshasa actor alive, so a hero's brother is never counted as one. */
+export const demonsOf = (f: WorldFrame) => f.actors.filter((a) => a.faction === 'rakshasa' && a.health > 0);
+
+/** A thumb on the swap button: a press held four ticks, as a tap is. */
+export function createSwapThumb(latch: Latch): (tick: number, press: boolean) => void {
+  let until = -1;
+  return (tick, press) => {
+    if (press && tick > until) {
+      latch.press('pad', 'swap');
+      until = tick + 4;
+    }
+    if (tick === until) latch.release('pad', 'swap');
+  };
+}
 
 /** The hero brain's stick latch (hero-brain.ts): a heading holds its camera basis until the stick swings past this. */
 const RELATCH = (35 * Math.PI) / 180;
@@ -23,9 +36,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
  * swings past RELATCH, so the thumb keeps the same latch, judged as the brain judges it, on the angle actually sent. The
  * frame camera's eye-to-target direction is the rig yaw the brain reads (camera.ts viewOf).
  */
-export function createThumb(latch: Latch): (f: WorldFrame, to: Vec2 | null, stop?: number, push?: number) => void {
+export function createThumb(latch: Latch): (f: WorldFrame, to: Vec2 | null, stop?: number, push?: number, sprint?: 'off' | 'held') => void {
   let basis: number | null = null, latched: number | null = null;
-  return (f, to, stop = 0.2, push = 1) => {
+  return (f, to, stop = 0.2, push = 1, sprint = 'off') => {
     const at = groundOf(heroOf(f));
     const view = Math.atan2(f.camera.target[0] - f.camera.eye[0], f.camera.target[2] - f.camera.eye[2]);
     if (to === null || flat(at, to) <= stop) {
@@ -41,7 +54,7 @@ export function createThumb(latch: Latch): (f: WorldFrame, to: Vec2 | null, stop
       if (swings(fresh)) angle = fresh;
       [basis, latched] = [view, angle];
     }
-    latch.stick('pad', [Math.sin(angle) * push, Math.cos(angle) * push]);
+    latch.stick('pad', [Math.sin(angle) * push, Math.cos(angle) * push], sprint);
   };
 }
 
