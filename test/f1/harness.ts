@@ -122,9 +122,9 @@ export function rehearse(o: {
       if (intent.want && kit.moves[intent.want]) {
         const a = d.def.attacks.find((x) => x.id === intent.want)!;
         const track = a.track ?? 'body';
-        if ((track === 'body' ? d.act.body : d.act.upper) === null && (d.act.ready[a.id] ?? -1) <= time) {
+        if (d.act.body === null && d.act.upper === null && (d.act.ready[a.id] ?? -1) <= time) {
           const run = { move: a.id, t: 0, instance: d.act.nextInstance, dir: [0, 1] as Vec2, struck: [] };
-          d.act = { ...d.act, [track]: run, ready: { ...d.act.ready, [a.id]: time + a.cooldown }, nextInstance: d.act.nextInstance + 1 };
+          d.act = { ...d.act, [track]: run, nextInstance: d.act.nextInstance + 1 };
           d.landed = false;
           log.push({ kind: 'attack', actor: d.id, move: a.id, instance: run.instance, t: time });
           started.push({ actor: d.id, move: a.id, instance: run.instance });
@@ -151,7 +151,7 @@ export function rehearse(o: {
         if (t >= a.windup + a.active + a.recover) {
           log.push({ kind: d.landed ? 'hit' : 'miss', actor: d.id, move: a.id, instance: run.instance, t: time });
           done.get(d.id)!.push(run.instance);
-          d.act = { ...d.act, [track]: null };
+          d.act = { ...d.act, [track]: null, ready: { ...d.act.ready, [a.id]: time + a.cooldown } };
         } else d.act = { ...d.act, [track]: { ...run, t } };
       }
       if (d.act.body === null) {
