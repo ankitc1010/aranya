@@ -172,9 +172,11 @@ const _w = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const LOOK_LIMIT = 1.1;
 
+/** `expression` may list fallbacks, best first: 'delight|smile'. */
 function atlasRect(look: FilmLook, expression: string): [number, number, number, number] {
   const [cols, rows] = look.face.grid;
-  const cell = look.face.cells[expression] ?? look.face.cells.neutral ?? 0;
+  const name = expression.split('|').find((e) => look.face.cells[e] !== undefined);
+  const cell = (name === undefined ? undefined : look.face.cells[name]) ?? look.face.cells.neutral ?? 0;
   return [(cell % cols) / cols, Math.floor(cell / cols) / rows, 1 / cols, 1 / rows];
 }
 

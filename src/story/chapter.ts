@@ -518,10 +518,58 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     if (!inScene) hand.ui.objective(objectiveText);
   }
 
+  // ---------------------------------------------------------------- acting the lines
+
+  /** The face each mood paints, best first: a model without the first shows the next, then neutral. */
+  const MOOD_FACE: Readonly<Record<string, string>> = {
+    calm: 'gentle|neutral', delight: 'delight|smile', plea: 'sad', fear: 'afraid|surprise', concern: 'sad', resolve: 'determined|set',
+    grief: 'grief|sad', alert: 'determined', anger: 'fierce', speak: 'weary', dying: 'pained', cry: 'neutral',
+  };
+  let talking: { readonly actor: StoryActor | null; readonly face: string } | null = null;
+  const blinkAt = new Map<StoryActor, number>();
+
+  /** The actor who says a speaker's lines: the brother's puppet, or the cast member on that speaker's model. */
+  function speakerActor(speaker: string): StoryActor | null {
+    const p = puppets.get(speaker as HeroId);
+    if (p && p.visible) return p;
+    for (const [name, c] of Object.entries(castSpec)) if (c.model === speaker && actors.get(name)?.visible) return actors.get(name)!;
+    return null;
+  }
+
+  const say: PlayCtx<string, CastSpec>['say'] = (who, text, o) =>
+    sched.track(`say('${who}', ...)`, function* () {
+      const [speaker = '', mood = 'calm'] = who.split('.');
+      talking = { actor: speakerActor(speaker), face: MOOD_FACE[mood] ?? 'neutral' };
+      try {
+        yield* kit.say(who, text, o);
+      } finally {
+        talking = null;
+      }
+    });
+
+  /** Faces and eyes each tick: the speaker wears his mood, listeners in a scene turn their heads to him, and all blink. */
+  function act(): void {
+    const speaking = talking?.actor ?? null;
+    const speakerHead = speaking ? hand.head(speaking.name) ?? [speaking.pos[0], speaking.pos[1] + 1.6, speaking.pos[2]] as Vec3 : null;
+    for (const a of actors.values()) {
+      if (!a.visible) continue;
+      const target = lookTargets.get(a);
+      if (target !== undefined) a.look = target === null ? null : headOrPoint(target);
+      else if (inScene && speakerHead && a !== speaking && Math.hypot(a.pos[0] - speakerHead[0], a.pos[2] - speakerHead[2]) < 14) a.look = speakerHead;
+      else if (inScene) a.look = null;
+      const next = blinkAt.get(a) ?? clock + 1 + Math.random() * 3;
+      blinkAt.set(a, next);
+      const face = a === speaking ? talking!.face : 'neutral';
+      a.face = clock >= next && clock < next + 0.13 ? 'blink' : face;
+      if (clock >= next + 0.13) blinkAt.set(a, clock + 2.2 + Math.random() * 2.8);
+    }
+  }
+
   // ---------------------------------------------------------------- the context
 
   const s: PlayCtx<string, CastSpec> = {
     ...kit,
+    say,
     lead,
     hero,
     brother,
@@ -774,7 +822,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       }
       const dt = inScene ? DT : DT * g.frames.cur.focus.scale;
       clock += dt;
-      for (const [a, target] of lookTargets) a.look = target === null ? null : headOrPoint(target);
+      act();
       for (const a of actors.values()) {
         stepActor(a, dt, ground);
         if (!a.airborne && a.task?.kind !== 'fly') a.pos = [a.pos[0], ground(a.pos[0], a.pos[2]), a.pos[2]];

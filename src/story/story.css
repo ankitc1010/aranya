@@ -209,3 +209,12 @@
 #app.story-screen #hud {
   display: none;
 }
+
+/* A cutscene's frame: the corners darken a little, as the film's own shots do. */
+#app.story-scene #story::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.38) 100%);
+}

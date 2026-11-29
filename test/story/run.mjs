@@ -111,12 +111,12 @@ if (!arg.only || arg.only === 'watch') {
 }
 if (!arg.only || arg.only === 'example') {
   console.log('-- example chapter');
-  await page.send('Page.navigate', { url: `${arg.base}?storylog&example` });
+  await page.send('Page.navigate', { url: `${arg.base}?storylog&example&lead=${arg.lead}` });
   await until(visible('.st-splash'), 20, 'the splash');
   await click('.st-splash');
   await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the letterbox');
   // The lines advance on their own: a still every 1.3 s shows each shot in turn.
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < 30; i += 1) {
     await sleep(1300);
     await still(`example-${String(i).padStart(2, '0')}`);
     console.log(i, JSON.stringify(await page.js('window.__story.session?.debug()')));

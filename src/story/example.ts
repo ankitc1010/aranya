@@ -24,6 +24,7 @@ export default play({
     deer: { model: 'deer', at: 'edge', face: 'yard' },
   },
   roster: [sword, archer],
+  brothers: true,
   locked: ['fire'],
   beats: [
     {
@@ -40,6 +41,10 @@ export default play({
           sita.lookAt(deer);
           s.camera.closeUp(sita, { side: 25 });
           yield* s.say('sita.delight', 'Look, by the trees. A deer, and all of it gold.');
+          if (s.brother) {
+            s.camera.closeUp(s.brother, { side: -30, seconds: 0.8 });
+            yield* s.say('laxman.alert', 'No deer is made of gold, brother. This is a rakshasa’s craft.');
+          }
           s.camera.overShoulder(s.hero, deer, { side: 1 });
           yield* sita.act('point', { hold: true });
           yield* deer.act('alert');
