@@ -107,7 +107,6 @@ export function createHeroBrain(): HeroBrain {
       let speed = speedFor(MOVE, push, sprinting);
       const over = push > CENTRED && ctx.body.grounded ? leapable(ctx.space, p, dir) : null;
 
-      // The next arrow's target.
       const seen = ctx.targets.filter((t) => t.kind === 'actor');
       const held = seen.find((t) => t.id === lastTarget) ?? null;
       const demon = held !== null && held.dist <= seen[0]!.dist + SWITCH ? held : seen[0] ?? null;
