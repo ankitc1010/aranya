@@ -1,6 +1,6 @@
 import type { Seconds, Vec2 } from '../math';
 import type { ActorId, Orders, Percept } from './actor';
-import type { CoverMap } from './cover';
+import type { CoverId, CoverMap, CoverPoint } from './cover';
 
 /**
  * The squad director: the one writer of roles and attack tokens. Demons fight as a squad because no demon decides
@@ -65,4 +65,12 @@ export function direct(s: SquadState, i: DirectIn): SquadState {
 
 export function initSquad(): SquadState {
   return { leases: [], roles: new Map(), nextBeat: 0, heroCoveredSince: null };
+}
+
+/** Points that see past `point`'s obstacle to whoever stands in it, at least `minDist` from it: where a flanker goes. */
+export function flankPoints(map: CoverMap, point: CoverId, minDist: number): readonly CoverPoint[] {
+  void map;
+  void point;
+  void minDist;
+  throw new Error('not implemented: F1');
 }

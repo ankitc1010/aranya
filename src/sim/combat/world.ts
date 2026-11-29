@@ -28,7 +28,7 @@ import type { CameraView } from '../camera';
  *   5   act        moves.ts           P1     acts, ActOut    intents, incoming (last tick's hits), vitals (scaled dt)
  *   6   move       physics.ts         P1     bodies          ActOut.want, facing (scaled dt)
  *   7   pose       anim/ + motion.ts  P1/M1  poses           ActOut.motion, bodies, aim point (scaled dt)
- *   8   resolve    resolve.ts         F1     vitals, hits,   ActOut.live, iframes, armour, poses, projectiles
+ *   8   resolve    resolve.ts         P1     vitals, hits,   ActOut.live, iframes, armour, poses, projectiles
  *                                            projectiles
  *   9   lens       lens.ts            P1     lens            hero body, aim, focus mode (real dt)
  *   10  frame      world.ts           D1     the frame       everything

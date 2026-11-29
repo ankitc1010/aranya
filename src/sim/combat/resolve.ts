@@ -4,6 +4,8 @@ import type { ActOut, HitSpec, MoveRef, Reaction } from './moves';
 import type { CombatSpace } from './space';
 
 /**
+ * Owner: P1 (the engine). F1 reads it.
+ *
  * Where hits land. Resolve is the only writer of vitals and of the projectile pool. Each tick it places every live
  * hit shape (bone shapes from the final pose, root shapes from the body), steps every projectile with gravity and
  * sweeps it, tests both against hostile hurtboxes placed from the final pose, and logs a Hit per landing. Iframes and
@@ -81,7 +83,7 @@ export interface ResolveOut {
 
 export function resolve(i: ResolveIn): ResolveOut {
   void i;
-  throw new Error('not implemented: F1');
+  throw new Error('not implemented: P1');
 }
 
 /** Damage after the zone and armour: one rule, so a headshot doubles on every demon alike. */
@@ -89,14 +91,14 @@ export function damageOf(hit: HitSpec, zone: HurtZone, armour: number): { readon
   void hit;
   void zone;
   void armour;
-  throw new Error('not implemented: F1');
+  throw new Error('not implemented: P1');
 }
 
 /** The reaction after poise: a hit that breaks poise escalates one step (flinch, stagger, knockdown). */
 export function reactionOf(hit: HitSpec, poiseLeft: number): Reaction {
   void hit;
   void poiseLeft;
-  throw new Error('not implemented: F1');
+  throw new Error('not implemented: P1');
 }
 
 /** The kill cam starts when the finishing projectile is this far out, world time. */

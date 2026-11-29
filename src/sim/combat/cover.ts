@@ -3,6 +3,8 @@ import type { ActorId, Body } from './actor';
 import type { CoverSpec } from './encounter';
 
 /**
+ * Owner: P1. Flanking, which reads this map, is F1's (`flankPoints` in squad.ts).
+ *
  * Cover points, one map for the hero and the demons alike. Built once at load from the encounter's cover specs and
  * from solid props that are tall enough (a tree trunk is high cover with two edges). A point is a place to stand
  * with its back to an obstacle: Ram presses against it, a demon archer crouches behind it.
@@ -35,18 +37,16 @@ export interface CoverMap {
   best(from: Vec2, radius: number, threat: Vec3 | null, occupied: ReadonlySet<CoverId>): CoverPoint | null;
   /** Whether a point protects against a shooter at `from`: the obstacle is between them. */
   protects(point: CoverId, from: Vec3): boolean;
-  /** Points that see past `point`'s obstacle to whoever stands in it: where a flanker goes. */
-  flanks(point: CoverId, minDist: number): readonly CoverPoint[];
 }
 
 /** Who holds which cover, derived from the bodies: the one place occupancy is computed. */
 export function occupancy(bodies: ReadonlyMap<ActorId, Body>): ReadonlyMap<CoverId, ActorId> {
   void bodies;
-  throw new Error('not implemented: F1');
+  throw new Error('not implemented: P1');
 }
 
 export function buildCover(specs: readonly CoverSpec[], solids: readonly { readonly at: Vec3; readonly radius: number; readonly height: number }[]): CoverMap {
   void specs;
   void solids;
-  throw new Error('not implemented: F1');
+  throw new Error('not implemented: P1');
 }
