@@ -396,7 +396,9 @@ export function stepAct<M extends string>(s: ActState<M>, ctx: ActCtx<M>): ActOu
 
   // 5 drive and facing.
   const tuning: MoveTuning = { ...MOVE, ...kit.locomotion };
-  const out = drive(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, push, span.body);
+  // Facing an aim, he strafes: the body keeps to the aim, and the velocity goes straight to the stick.
+  const strafe = ctx.intent.aim !== null && (upper !== null || ctx.intent.holding);
+  const out = drive(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, push, span.body, strafe);
   const facing = faceGoal(tuning, body === null ? null : { r: body, d: def(body.move) }, ctx, out.want, upper !== null);
 
   // 6 live hits.
@@ -488,7 +490,7 @@ interface DriveOut {
 }
 
 /** The velocity this tick's body move, or locomotion, asks for. */
-function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, push: Vec2 | null, sp: Span | null): DriveOut {
+function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; readonly d: MoveDef<M> } | null, ctx: ActCtx<M>, push: Vec2 | null, sp: Span | null, strafe: boolean): DriveOut {
   const dt = ctx.dt.body;
   const v: Vec2 = [ctx.body.vel[0], ctx.body.vel[2]];
   const aloft = ctx.body.grounded ? 1 : m.airControl;
@@ -497,13 +499,13 @@ function drive<M extends string>(m: MoveTuning, run: { readonly r: Running<M>; r
   const brake = () => flat(moveVelocity(m, v, [0, 0], 0, ctx.body.facing, aloft, dt));
   if (push !== null) return { want: flat(push) };
   const intent = ctx.intent.move;
-  if (run === null) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt)) };
+  if (run === null) return { want: flat(moveVelocity(m, v, intent.dir, intent.speed, ctx.body.facing, aloft, dt, strafe)) };
   const { r, d } = run;
   const k = d.drive;
   if (k === undefined || k.kind === 'rooted') return { want: brake() };
   switch (k.kind) {
     case 'stick':
-      return { want: flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt)) };
+      return { want: flat(moveVelocity(m, v, intent.dir, Math.min(intent.speed, k.maxSpeed), ctx.body.facing, aloft, dt, strafe)) };
     case 'lunge': {
       const last = d.phases[d.phases.length - 1]!;
       const T = total(d.phases) - last.dur;

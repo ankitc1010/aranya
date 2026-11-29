@@ -43,7 +43,11 @@ describe.skipIf(!present)('the aim settles while the legs run (P1)', () => {
         for (let i = 0; i < 30; i += 1, t += 1) game.tick(latch.frame(t));
       }
       const m = game.probe.read().aimSettle;
-      rows.push(`${k * 45}deg: ${m.samples} aims, settle max ${m.maxMs.toFixed(0)} ms, settled within ${m.settledDeg.toFixed(2)} deg`);
+      const v = game.frames.cur.actors[0]!, u = game.frames.prev.actors[0]!;
+      const speed = Math.hypot(v.pos[0] - u.pos[0], v.pos[2] - u.pos[2]) * 60;
+      // The legs run: the capsule strafes at the run's speed whichever way the stick points from the aim.
+      expect(speed, `direction ${k * 45} runs`).toBeGreaterThan(5);
+      rows.push(`${k * 45}deg at ${speed.toFixed(1)} m/s: ${m.samples} aims, settle max ${m.maxMs.toFixed(0)} ms, settled within ${m.settledDeg.toFixed(2)} deg`);
       results.push(m);
       worst = Math.max(worst, m.maxMs);
     }

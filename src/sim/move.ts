@@ -81,8 +81,11 @@ function brakeStep(m: MoveTuning, speed: number, to: number, aloft: number, dt: 
  *   carving    speed and heading converge on the stick, the heading turning no faster than maxTurn allows at speed
  *   pivoting   below STEER_FROM with the stick past pivotHold off his facing: he creeps toward it while he turns
  *   slow       below STEER_FROM there is no heading to keep: the velocity damps straight to the goal
+ *   strafing   the body faces an aim, not the way it goes: the velocity damps straight to the goal at any speed, with
+ *              no pivot and no reversal, as a strafe has no heading of its own
  */
-export function moveVelocity(m: MoveTuning, vel: Vec2, wish: Vec2, asked: number, facing: Radians, aloft = 1, dt: Seconds = DT): Vec2 {
+export function moveVelocity(m: MoveTuning, vel: Vec2, wish: Vec2, asked: number, facing: Radians, aloft = 1, dt: Seconds = DT, strafe = false): Vec2 {
+  if (strafe) return damp2(vel, [wish[0] * asked, wish[1] * asked], m.accelHalflife / aloft, dt);
   const speed = Math.hypot(vel[0], vel[1]);
   const now = Math.atan2(vel[0], vel[1]);
   const along = (v: number): Vec2 => [Math.sin(now) * v, Math.cos(now) * v];
