@@ -92,15 +92,15 @@ try {
     if (!arg.only || arg.only === 'states') {
       const f = fingers(page);
       let L = await boot(stage, 844, 390);
-      await look(f, L, 0, 0.35);
+      await look(f, L, 0, -0.35);
       await sleep(400);
       await cooling(0.35);
       await shot(`${stage}-844x390-sky`);
-      await look(f, L, 0, -0.7);
+      await look(f, L, 0, 0.7);
       await sleep(400);
       await cooling(0.35);
       await shot(`${stage}-844x390-ground`);
-      await look(f, L, 0, 0.35);
+      await look(f, L, 0, -0.35);
       await sleep(300);
       await f.press(3, ...mid(L.controls.aim));
       await sleep(700);
