@@ -21,6 +21,15 @@ const LABEL = {
 } as const;
 const NO_VERB: readonly CombatButton[] = ['special1', 'special2'];
 
+/** A hidden div with this id, placed beside `next`. */
+function made(id: string, next: HTMLElement, where: 'before' | 'after'): HTMLElement {
+  const el = document.createElement('div');
+  el.id = id;
+  el.hidden = true;
+  next[where](el);
+  return el;
+}
+
 export function must<T extends HTMLElement = HTMLElement>(selector: string): T {
   const el = document.querySelector<T>(selector);
   if (!el) throw new Error(`index.html has no ${selector}`);
@@ -61,7 +70,8 @@ export function createView(): View {
   const readoutEl = must('#readout');
   const cardEl = must('#card');
   const rotate = must('#rotate');
-  const hudEl = must('#hud');
+  // The HUD sits under the controls and the settings panel over them; index.html is the shared page, so they are made here.
+  const hudEl = made('hud', controls, 'before');
   const columns = [must('#col-l'), must('#col-r')] as const;
 
   const els = {} as Record<Control, HTMLElement>;
@@ -107,7 +117,7 @@ export function createView(): View {
     apply();
   };
 
-  const panel = createPanel(must('#panel'));
+  const panel = createPanel(made('panel', controls, 'after'));
 
   return {
     settings: panel,
