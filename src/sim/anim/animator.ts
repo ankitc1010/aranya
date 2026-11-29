@@ -4,7 +4,8 @@ import type { Ground } from '../physics';
 import { copyPose, createPose, forward, maxJointAngle, type Pose } from '../pose';
 import { FEET, applyFeet, createFeet, feetJoints, type FeetOut, type FeetSample, type FeetTuning, type Hold } from './feet';
 import { BLEND_HALFLIFE, createInertializer } from './inertialize';
-import { LEAN, LOOK, applyLean, applyLook, createLean, createLook, leanJoints, lookJoints, type LeanSample, type LeanTuning, type LookTuning } from './layers';
+import { LEAN, applyLean, createLean, leanJoints, type LeanSample, type LeanTuning } from './lean';
+import { LOOK, applyLook, createLook, lookJoints, type LookTuning } from './look';
 import { LOCO, contactOf, createMix, dominantOf, evalLoco, gaits, landFrom, naturalOf, nextLoco, playOne, sampleMix, type Contact, type Gait, type Loco, type LocoTuning } from './locomotion';
 import { subtree } from './quat';
 
@@ -46,6 +47,8 @@ export interface AnimDrive {
   /** The action machine's one-shot, or null for locomotion. */
   readonly act: ActClip | null;
   readonly look: Vec3 | null;
+  /** The aim point while the bow is up, or null. */
+  readonly aim?: Vec3 | null;
   /** How far the capsule will coast before it halts if the stick stays centred, by the hero's braking law: a stop clip is matched to it. */
   readonly stopDistance: number;
 }

@@ -1,6 +1,8 @@
 import type { Radians, Vec2, Vec3 } from './math';
 import type { HeroDef } from './hero';
 import type { MechanicSpec } from './mechanic';
+import type { ArenaDef } from './combat/arena';
+import type { EncounterDef } from './combat/encounter';
 
 /**
  * A stage is one file in src/stages/ that default-exports `defineStage({...})`. The shell's glob finds it; its
@@ -18,6 +20,9 @@ export interface StageDef<C extends string = string> {
   readonly spawn: { readonly at: Vec2; readonly yaw: Radians };
   readonly scatter: readonly Scatter[];
   readonly mechanics: readonly MechanicSpec[];
+  readonly arena?: ArenaDef;
+  /** A stage without one has no demons. */
+  readonly encounter?: EncounterDef;
 }
 
 export type LightKey = keyof typeof import('../look/lights.json');
