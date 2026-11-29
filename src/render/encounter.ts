@@ -47,8 +47,10 @@ interface Threat {
   readonly art: THREE.Object3D;
 }
 
-const additive = (hex: number, opacity = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-const flat = (hex: number, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+// Three draws a transparent double-sided material twice a frame, back faces then front, and looks its program up again
+// for each. Additive light and flat ground art look the same in one pass, so these draw once.
+const additive = (hex: number, opacity = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+const flat = (hex: number, opacity: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...linear(hex), THREE.LinearSRGBColorSpace), transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2 });
 const onGround = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
 
 function starTexture(): THREE.Texture {
