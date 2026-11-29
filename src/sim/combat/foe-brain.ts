@@ -125,7 +125,8 @@ function movementOptions(def: CategoryDef<string>, ctx: BrainCtx, t: Known | nul
  */
 export function decideFoe(def: CategoryDef<string>, ctx: BrainCtx): Intent<string> {
   if (ctx.vitals.state.kind === 'dead') return { move: STILL, aim: null, want: null, holding: false, target: null };
-  const t = ctx.percept.hostiles[0] ?? null;
+  // The director's choice of brother when it can see him, else the nearest hostile it knows of.
+  const t = ctx.percept.hostiles.find((h) => h.id === ctx.orders.target) ?? ctx.percept.hostiles[0] ?? null;
   const dodge = dodgeOf(def, ctx);
   if (dodge !== null) return { move: { dir: dodge.dir, speed: 0, stance: 'stand' }, aim: null, want: DODGE_MOVE, holding: false, target: dodge.from };
   const lastDir = ctx.last?.move.dir ?? [0, 0];

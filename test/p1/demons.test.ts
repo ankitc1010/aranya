@@ -23,7 +23,7 @@ describe('the demons on the real world (P1 wiring of F1)', () => {
     const others = new Map<string, Character>();
     for (const f of files) others.set(f, await load(f, FOE_CLIPS));
     const ram = await load('rama', panchavati.heroes[0].clips);
-    const game = await createGame(panchavati, ram as never, [], others);
+    const game = await createGame({ ...panchavati, heroes: [panchavati.heroes[0]] }, ram as never, [], others);
     const latch = createLatch();
     const seen: WorldEvent[] = [];
     for (let t = 0; t < 60 * 30; t += 1) {

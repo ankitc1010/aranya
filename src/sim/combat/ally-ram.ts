@@ -2,7 +2,7 @@ import { MOVE } from '../move';
 import type { Seconds, Vec2, Vec3 } from '../math';
 import type { ActorId, AllyBrainCtx, Brain, FoeView, Intent } from './actor';
 import type { RamMove } from './hero-brain';
-import { BEAT, SETTLE, chestOf, createAttackWatch, dirTo, flat, roll } from './brothers';
+import { BEAT, SETTLE, chestOf, dirTo, flat, roll } from './brothers';
 
 /**
  * Ram as the brother the player is not playing (DESIGN_LAXMAN section 4): he shoots the nearest demon he has a clear
@@ -20,8 +20,9 @@ const DODGE_WITHIN: Seconds = 0.3;
 const DODGE_SLACK = 0.5;
 const DODGE_CHANCE = 0.7;
 const WARD_INSET = 0.8;
-/** Draw's pull ends at 0.46 s of its own time; he holds 0.3 s more. */
-const RELEASE_AT: Seconds = 0.46 + 0.3;
+/** Draw's pull ends at 0.46 s of its own time, where its clock holds while he holds; he holds full draw 0.3 s. */
+const FULL_AT: Seconds = 0.46;
+const HOLD_FULL: Seconds = 0.3;
 const ROLL_ROOM = 4.5;
 const NEAR_BONUS = { ally: 4, last: 2 } as const;
 
@@ -30,7 +31,6 @@ const ROLL = 1, SIDE = 2;
 type Goal = 'hold' | 'back' | 'approach' | 'home';
 
 export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
-  const watch = createAttackWatch();
   let lastSince = Infinity;
   let beatAt: Seconds | null = null;
   let target: ActorId | null = null;
@@ -38,15 +38,17 @@ export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
   let goal: Goal = 'hold';
   /** The roll decided on a beat, fired once. */
   let rollAway = false;
+  /** World time his draw reached full, while it holds there. */
+  let fullSince: Seconds | null = null;
   const dodges = new Map<number, boolean>();
 
   const reset = () => {
-    watch.reset();
     beatAt = null;
     target = null;
     nearest = null;
     goal = 'hold';
     rollAway = false;
+    fullSince = null;
     dodges.clear();
   };
 
@@ -55,7 +57,6 @@ export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
     decide(ctx: AllyBrainCtx): Intent<RamMove> {
       if (ctx.since < lastSince) reset();
       lastSince = ctx.since;
-      const attacks = watch.observe(ctx.foes);
       const me = ctx.body.pos;
       const bro = ctx.brother.body.pos;
       const chest = chestOf(me);
@@ -100,8 +101,8 @@ export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
       let rollDir: Vec2 | null = null;
       for (const f of ctx.foes) {
         const a = f.attack;
-        const ep = attacks.get(f.id);
-        if (a === null || ep === undefined || a.target !== ctx.self) continue;
+        if (a === null || a.target !== ctx.self) continue;
+        const ep = a.instance;
         let pass = dodges.get(ep);
         if (pass === undefined) dodges.set(ep, (pass = roll(ctx.seed, ctx.self, ep, ROLL) < DODGE_CHANCE));
         if (pass && rollReady && a.liveIn >= 0 && a.liveIn <= DODGE_WITHIN && flat(me, f.pos) <= a.reach + DODGE_SLACK) {
@@ -115,6 +116,8 @@ export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
       rollAway = false;
       const nearD = near === undefined ? Infinity : flat(me, near.pos);
       const draw = upper?.move === 'draw';
+      if (!draw) fullSince = null;
+      else if (fullSince === null && upper!.t >= FULL_AT - 1e-6) fullSince = ctx.time;
       let holding = false;
       if (rollDir !== null) {
         want = 'roll';
@@ -125,8 +128,10 @@ export function createAllyRam(): Extract<Brain<RamMove>, { kind: 'ally' }> {
         const away = near === undefined ? ([0, 0] as Vec2) : dirTo(near.pos, me);
         const cornered = nearD <= CLOSE_IN && ctx.space.ray(chest, [chest[0] + away[0] * BACK_ROOM, chest[1], chest[2] + away[1] * BACK_ROOM]) !== null;
         if (draw && upper !== null) {
-          holding = upper.t < RELEASE_AT;
-          want = holding ? null : 'release';
+          // Still held on the tick he looses, as a player's Aim is: a draw let go ends before the release can cut it.
+          const loose = fullSince !== null && ctx.time - fullSince >= HOLD_FULL;
+          holding = true;
+          want = loose ? 'release' : null;
         } else if (cornered) want = 'quickDraw';
         else {
           want = 'draw';

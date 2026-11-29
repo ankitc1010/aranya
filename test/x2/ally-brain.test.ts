@@ -15,9 +15,9 @@ const open = { ray: () => null, sweep: () => null };
 
 type Attack = NonNullable<FoeView['attack']>;
 function foe(id: number, pos: Vec3, over: Partial<FoeView> = {}): FoeView {
-  return { id: id as ActorId, pos, vel: [0, 0, 0], facing: 0, melee: true, ranged: false, health: 1, broken: false, last: false, target: null, attack: null, ...over };
+  return { id: id as ActorId, file: 'rk_sword', pos, vel: [0, 0, 0], facing: 0, melee: true, ranged: false, health: 1, broken: false, last: false, target: null, attack: null, ...over };
 }
-const attack = (over: Partial<Attack> = {}): Attack => ({ move: 'slash', target: LAX, liveIn: 0.5, doneIn: 0.8, guard: 'parry' as GuardClass, reach: 2.5, ...over });
+const attack = (over: Partial<Attack> = {}): Attack => ({ move: 'slash', instance: 1, target: LAX, liveIn: 0.5, doneIn: 0.8, guard: 'parry' as GuardClass, reach: 2.5, ...over });
 
 interface Scene {
   self: ActorId;
@@ -117,13 +117,13 @@ describe('Ram as an ally', () => {
       if (out.holding) heldTo = t;
       if (out.want === 'release') {
         releaseAt = t;
-        expect(out.holding).toBe(false);
+        // Still held as he looses: a draw let go ends in the act step before the release can cut it.
+        expect(out.holding).toBe(true);
         break;
       }
     }
     expect(releaseAt - 0.46).toBeCloseTo(0.3, 1);
-    expect(heldTo).toBeLessThan(releaseAt);
-    expect(heldTo).toBeGreaterThan(0.7);
+    expect(heldTo).toBe(releaseAt);
   });
 
   it('quick-draws when cornered within 6 m and staffs within 2.2 m', () => {
@@ -205,7 +205,7 @@ describe('Laxman as an ally', () => {
       tick(foe(20, [5, 0, 0]));
       let press: { want: string | null; liveIn: number } | null = null;
       for (let liveIn = 0.7; liveIn > -0.1; liveIn -= DT) {
-        const out = tick(foe(20, [5, 0, 0], { attack: attack({ guard, liveIn, doneIn: liveIn + 0.3 }) }));
+        const out = tick(foe(20, [5, 0, 0], { attack: attack({ guard, instance: i + 1, liveIn, doneIn: liveIn + 0.3 }) }));
         if (press === null && out.want !== null && out.want !== 'strike1') press = { want: out.want, liveIn };
       }
       presses.push(press);

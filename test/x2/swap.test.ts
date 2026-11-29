@@ -3,6 +3,7 @@ import gym from '../../src/stages/50-gym';
 import ram from '../../src/heroes/ram';
 import laxman from '../../src/heroes/laxman';
 import { defineStage } from '../../src/sim/stage';
+import type { HeroDef } from '../../src/sim/hero';
 import { resolve } from '../../src/sim/combat/resolve';
 import type { ActorId } from '../../src/sim/combat/actor';
 import type { WorldFrame } from '../../src/sim/combat/world';
@@ -11,8 +12,12 @@ import { DT, FOE, LAX, duel, firstLanding, standing } from './duel';
 import sword from '../../src/foes/sword';
 import { kitOf } from '../../src/sim/combat/foe';
 
-/** The swap on the gym with both brothers, driven only through the buttons (DESIGN_LAXMAN section 3). */
-const both = defineStage({ ...gym, heroes: [ram, laxman] });
+/**
+ * The swap on the gym with both brothers, driven only through the buttons (DESIGN_LAXMAN section 3). Neither has his AI
+ * brain, so whatever moves the brother left behind is the input reaching him.
+ */
+const still = (h: HeroDef<string>): HeroDef<string> => ({ file: h.file, clips: h.clips, kit: h.kit, brain: h.brain });
+const both = defineStage({ ...gym, heroes: [still(ram), still(laxman)] });
 const RAM = 1 as ActorId, LAXMAN = 2 as ActorId;
 const at = (f: WorldFrame, id: ActorId) => f.actors.find((a) => a.id === id)!;
 const flat = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!);

@@ -58,7 +58,7 @@ describe('the director: tokens', () => {
 
   it('a squad of one is free and holds every token it can use', () => {
     const s = direct(initSquad(), input(0, [{ n: 21, at: [0, 10], melee: true, ranged: true }]));
-    expect(ordersOf(s).get(id(21))).toEqual({ role: 'free', tokens: ['melee', 'ranged'], goal: null, target: null });
+    expect(ordersOf(s).get(id(21))).toEqual({ role: 'free', tokens: ['melee', 'ranged'], goal: null, target: HERO });
   });
 });
 

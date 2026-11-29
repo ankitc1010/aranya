@@ -75,6 +75,8 @@ export interface Ward {
   readonly faction: Faction;
   readonly ref: MoveRef;
   readonly hit: HitSpec;
+  /** The brother it rings, or its caster with no brother up. */
+  readonly around: ActorId;
   readonly at: Vec2;
   readonly radius: number;
   readonly height: number;
@@ -120,7 +122,7 @@ export interface ResolveIn {
    * `kit` gives the vitals' limits, poise regen and whether this actor goes down into a last stand; `intent` gives
    * where a missile aims (the hero's aim point, a demon's target).
    */
-  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string>; readonly shielded: boolean }[];
+  readonly actors: readonly { readonly id: ActorId; readonly faction: Faction; readonly body: Body; readonly vitals: Vitals; readonly act: ActOut<string>; readonly kit: Kit<string>; readonly intent: Intent<string>; readonly shielded: boolean; readonly ai?: { readonly deals: number; readonly takes: number } }[];
   readonly hurtboxes: readonly PlacedHurtbox[];
   readonly projectiles: readonly Projectile[];
   readonly space: CombatSpace;
@@ -207,7 +209,8 @@ export function resolve(i: ResolveIn): ResolveOut {
     const blocked = inArc && cls !== 'none';
     // A blocked blow meets the sword before the chest, whatever it would have struck.
     const raw = damageOf(spec, blocked ? 'torso' : zone, victim.act.armour);
-    const damage = blocked ? raw.damage * g!.chip : raw.damage;
+    const scaled = raw.damage * (from.ai?.deals ?? 1) * (victim.ai?.takes ?? 1);
+    const damage = blocked ? scaled * g!.chip : scaled;
     const poise = blocked ? raw.poise * g!.poise : raw.poise;
     const health = Math.max(0, v.health - damage);
     const left = v.poise - poise;

@@ -22,7 +22,7 @@ function stepper() {
   const log: { t: number; out: EncounterOut }[] = [];
   return {
     step(t: number, hero: Vec2 = [0, 0], dead: readonly ActorId[] = []) {
-      const out = stepEncounter(forest, s, t, hero, dead);
+      const out = stepEncounter(forest, s, t, [hero], dead);
       s = out.state;
       log.push({ t, out });
       return out;
@@ -108,14 +108,14 @@ describe('the encounter', () => {
     e.step(1, [0, 40]);
     const restart = restartEncounter(forest, e.state, 3);
     expect(restart.despawn.map((x) => x as number).sort()).toEqual([100, 101, 102, 103, 104]);
-    const again = stepEncounter(forest, restart.state, 3 + 1 / 60, [2, 34], []);
+    const again = stepEncounter(forest, restart.state, 3 + 1 / 60, [[2, 34]], []);
     expect(ids(again)).toEqual([]);
-    const chief = stepEncounter(forest, again.state, 4, [0, 38], []);
+    const chief = stepEncounter(forest, again.state, 4, [[0, 38]], []);
     expect([ids(chief), encounterEvents(chief.state)]).toEqual([[105], [{ kind: 'wave', name: 'chief' }]]);
   });
 
   it('without a checkpoint a restart begins again from the first wave', () => {
-    const out = restartEncounter(forest, stepEncounter(forest, initEncounter(forest), 0, [0, 0], []).state, 2);
-    expect(ids(stepEncounter(forest, out.state, 2.1, [0, 0], []))).toEqual([102, 103]);
+    const out = restartEncounter(forest, stepEncounter(forest, initEncounter(forest), 0, [[0, 0]], []).state, 2);
+    expect(ids(stepEncounter(forest, out.state, 2.1, [[0, 0]], []))).toEqual([102, 103]);
   });
 });

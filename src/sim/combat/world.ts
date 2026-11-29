@@ -15,6 +15,7 @@ import { LENS, initLens as initLensState, lensView, stepLens, type LensState } f
 import { heroLook, type HeroLook, type PlayerBrain } from './hero-brain';
 import { OWNER_CALLS } from './hero-calls';
 import { initSquad, type Role, type SquadState } from './squad';
+import { BROTHERS } from './brothers';
 import type { CameraView } from '../camera';
 import type { Character, Joint, SeamWarning } from '../character';
 import { heightAt, seeded, type Heightfield, type Placement } from '../stage';
@@ -101,6 +102,8 @@ export interface ActorFrame {
   /** The upper-track move playing over it; null or absent when none. */
   readonly upper?: string | null;
   readonly health: number;
+  /** Whom its intent is after: a demon's brother, a brother's demon. */
+  readonly target?: ActorId | null;
 }
 
 export interface WorldFrame {
@@ -453,7 +456,8 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
             return { id: spec.id, faction: spec.faction, body: prior.bodies.get(spec.id)!, vitals: prior.vitals.get(spec.id)!, act: prior.acts.get(spec.id)!, kit: spec.kit, height: live.get(spec.id)!.ch.height, stance, target: prior.intents.get(spec.id)?.target ?? null };
           }),
           projectiles: prior.projectiles, started, space: physics, percepts: prior.percepts, squad: prior.squad,
-          encounter: { def: setup.encounter, state: prior.encounter }, heroDied,
+          encounter: { def: setup.encounter, state: prior.encounter }, heroDied, wards: prior.wards,
+          struck: prior.events.flatMap((e) => (e.kind === 'hit' && brothers.has(e.hit.by.actor) ? [{ by: e.hit.by.actor, to: e.hit.to }] : e.kind === 'parry' ? [{ by: e.by.actor, to: e.to }] : [])),
         });
         events.push(...fo.events);
         if (fo.events.some((e) => e.kind === 'checkpoint')) lastStandUsed.clear();
@@ -586,7 +590,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 
       // 8 resolve, then the mechanics.
       const vitalsNow = prior.vitals;
-      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: brothers.has(spec.id) ? heroKit(spec.id, focus.meter) : spec.kit, intent: intents.get(spec.id)!, shielded: spec.id === prior.swap?.by && time < prior.swap.shield }));
+      const actors = [...prior.roster.values()].map((spec) => ({ id: spec.id, faction: spec.faction, body: bodies.get(spec.id)!, vitals: vitalsNow.get(spec.id)!, act: acts.get(spec.id)!, kit: brothers.has(spec.id) ? heroKit(spec.id, focus.meter) : spec.kit, intent: intents.get(spec.id)!, shielded: spec.id === prior.swap?.by && time < prior.swap.shield, ...(brothers.has(spec.id) && spec.id !== hero.id ? { ai: aiScale(spec.file) } : {}) }));
       const r = resolve({
         time, dt: worldDt, actors, hurtboxes: placeBoxes([...live.values()]), projectiles: prior.projectiles, space: physics, last: lastDemon, controlled: hero.id, wards: prior.wards,
         bone: (id, role, local, when) => {
@@ -699,7 +703,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
       frames.cur = out;
       out.tick = tick;
       out.hero = hero.id;
-      out.actors = [...state.roster.keys()].map((id) => actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)));
+      out.actors = [...state.roster.keys()].map((id) => ({ ...actorFrame(live.get(id)!, bodies.get(id)!, r.vitals.get(id)!, acts.get(id)!, out.actors.find((f) => f.id === id)), target: intents.get(id)?.target ?? null }));
       out.projectiles = r.projectiles.map((p) => ({ id: p.id, owner: p.owner, faction: p.faction, kind: p.spec.kind, pos: p.pos, vel: p.vel }));
       out.camera = lensView(lens);
       out.focus = { scale: focus.scales.world, meter: focus.meter, mode: focus.mode.kind };
@@ -742,6 +746,9 @@ const SWAP = { cooldown: 2, shield: 0.3, glide: 0.35, glideWithin: 20, fade: [0.
 const BROTHER_AT = { left: 1.4, behind: 0.8 } as const;
 const CHEST = 1.2;
 const STILL: Intent<string> = { move: { dir: [0, 0], speed: 0, stance: 'stand' }, aim: null, want: null, holding: false, target: null };
+
+/** The weaker-AI scales for the brother the player is not playing, by his file; full for a file the table lacks. */
+const aiScale = (file: string) => (BROTHERS as Readonly<Record<string, { readonly deals: number; readonly takes: number }>>)[file] ?? { deals: 1, takes: 1 };
 
 const smoothstep = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 const lerp3 = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];

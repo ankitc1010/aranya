@@ -27,7 +27,7 @@ async function load(file: string, clips: Parameters<typeof parseCharacter>[2]): 
 
 /** Panchavati with the hero in the clearing and the given squad north of him. */
 async function run(squad: readonly { category: CategoryDef<string>; at: Vec2 }[], seconds: number, driver: (latch: Latch) => (f: WorldFrame, t: number) => void) {
-  const stage: StageDef = { ...panchavati, spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
+  const stage: StageDef = { ...panchavati, heroes: [panchavati.heroes[0]], spawn: { at: [3, -6], yaw: 0 }, encounter: defineEncounter({ waves: [{ name: 'squad', trigger: { kind: 'start' }, spawns: squad }], checkpoints: [] }) };
   const others = new Map<string, Character>();
   for (const c of new Set(squad.map((s) => s.category.model))) others.set(c, await load(c, FOE_CLIPS));
   const game = await createGame(stage, (await load('rama', panchavati.heroes[0].clips)) as never, [], others);

@@ -1,5 +1,4 @@
 import type { Vec2, Vec3 } from '../math';
-import type { ActorId, FoeView } from './actor';
 import { chance } from './foe-dodge';
 
 /**
@@ -32,37 +31,3 @@ export function dirTo(a: Vec3, b: Vec3): Vec2 {
 }
 
 export const chestOf = (p: Vec3): Vec3 => [p[0], p[1] + CHEST, p[2]];
-
-/**
- * Names each demon attack with a number, so one attack rolls once however many ticks it stays in view. `FoeView.attack`
- * carries no instance, so a new attack is one that follows a gap, changes move, or has its last hit window ahead again.
- */
-export interface AttackWatch {
-  /** Call once a tick with that tick's demons; the attack instance by demon id, for those mid-attack. */
-  observe(foes: readonly FoeView[]): ReadonlyMap<ActorId, number>;
-  reset(): void;
-}
-
-export function createAttackWatch(): AttackWatch {
-  let next = 1;
-  let seen = new Map<ActorId, { move: string; doneIn: number; instance: number }>();
-  return {
-    observe(foes) {
-      const now = new Map<ActorId, { move: string; doneIn: number; instance: number }>();
-      const out = new Map<ActorId, number>();
-      for (const f of foes) {
-        const a = f.attack;
-        if (a === null) continue;
-        const prev = seen.get(f.id);
-        const instance = prev !== undefined && prev.move === a.move && a.doneIn <= prev.doneIn + 1e-6 ? prev.instance : next++;
-        now.set(f.id, { move: a.move, doneIn: a.doneIn, instance });
-        out.set(f.id, instance);
-      }
-      seen = now;
-      return out;
-    },
-    reset() {
-      seen = new Map();
-    },
-  };
-}

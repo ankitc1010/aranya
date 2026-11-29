@@ -7,7 +7,7 @@ import type { WorldEvent } from './world';
 export interface SpawnSpec {
   readonly category: CategoryDef<string>;
   readonly at: Vec2;
-  /** Absent: facing the hero. */
+  /** Absent: facing the nearer brother. */
   readonly yaw?: Radians;
   /** A role to start in; the director takes over at its first beat. */
   readonly role?: Role;
@@ -17,7 +17,7 @@ export type WaveTrigger =
   | { readonly kind: 'start' }
   /** The previous wave is down to `left` demons or fewer. */
   | { readonly kind: 'cleared'; readonly left: number }
-  /** The hero crossed into a circle. */
+  /** A brother who is up crossed into a circle. */
   | { readonly kind: 'enter'; readonly at: Vec2; readonly radius: number }
   | { readonly kind: 'after'; readonly seconds: Seconds };
 
@@ -99,21 +99,21 @@ export function encounterEvents(s: EncounterState): readonly EncounterEvent[] {
   return s.events;
 }
 
-function triggered(t: WaveTrigger, s: EncounterFields, time: Seconds, hero: Vec2): boolean {
+function triggered(t: WaveTrigger, s: EncounterFields, time: Seconds, heroes: readonly Vec2[]): boolean {
   switch (t.kind) {
     case 'start': return true;
     case 'cleared': return s.members.filter((m) => m.wave === s.wave && m.died === null).length <= t.left;
-    case 'enter': return Math.hypot(hero[0] - t.at[0], hero[1] - t.at[1]) <= t.radius;
+    case 'enter': return heroes.some((h) => Math.hypot(h[0] - t.at[0], h[1] - t.at[1]) <= t.radius);
     case 'after': return time - s.started >= t.seconds;
   }
 }
 
 /**
  * One tick: marks the newly dead, despawns bodies CORPSE after death, reaches a checkpoint once the wave it follows is
- * cleared, and spawns at most one wave whose trigger holds. `dead` may list every dead actor or only this tick's; both
- * give the same states. Pure.
+ * cleared, and spawns at most one wave whose trigger holds. `heroes` are where the brothers who are up stand. `dead`
+ * may list every dead actor or only this tick's; both give the same states. Pure.
  */
-export function stepEncounter(def: EncounterDef, s: EncounterState, time: Seconds, hero: Vec2, dead: readonly ActorId[]): EncounterOut {
+export function stepEncounter(def: EncounterDef, s: EncounterState, time: Seconds, heroes: readonly Vec2[], dead: readonly ActorId[]): EncounterOut {
   const gone = new Set(dead);
   const events: EncounterEvent[] = [];
   const marked = s.members.map((m) => (m.died === null && gone.has(m.id) ? { ...m, died: time } : m));
@@ -133,13 +133,14 @@ export function stepEncounter(def: EncounterDef, s: EncounterState, time: Second
 
   const spawn: Spawn[] = [];
   const next = def.waves[wave + 1];
-  if (next && triggered(next.trigger, { ...s, members }, time, hero)) {
+  if (next && triggered(next.trigger, { ...s, members }, time, heroes)) {
     wave += 1;
     started = time;
     const added: Member[] = [];
     for (const sp of next.spawns) {
       const who = nextId as ActorId;
       nextId += 1;
+      const hero = heroes.reduce<Vec2 | null>((a, h) => (a === null || Math.hypot(h[0] - sp.at[0], h[1] - sp.at[1]) < Math.hypot(a[0] - sp.at[0], a[1] - sp.at[1]) ? h : a), null) ?? sp.at;
       const yaw = sp.yaw ?? Math.atan2(hero[0] - sp.at[0], hero[1] - sp.at[1]);
       spawn.push({ spec: { id: who, faction: 'rakshasa', file: sp.category.model, kit: kitOf(sp.category), brain: brainOf(sp.category) }, at: sp.at, yaw, role: sp.role ?? null });
       added.push({ id: who, wave, died: null });

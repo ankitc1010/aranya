@@ -1,10 +1,9 @@
 import { MOVE } from '../move';
 import type { Seconds, Vec2, Vec3 } from '../math';
 import type { ActorId, AllyBrainCtx, Brain, FoeView, Intent } from './actor';
-import type laxman from '../../heroes/laxman-combat';
-import { BEAT, SETTLE, chestOf, createAttackWatch, dirTo, flat, roll } from './brothers';
+import type { LaxmanMove } from './hero-laxman';
+import { BEAT, SETTLE, chestOf, dirTo, flat, roll } from './brothers';
 
-export type LaxmanMove = keyof (typeof laxman)['moves'];
 
 /**
  * Laxman as the brother the player is not playing (DESIGN_LAXMAN section 4): he stands between Ram and the demons,
@@ -37,8 +36,8 @@ const GUARD_WALK = 1.8;
 const EVADE_ROOM = 3.4;
 /** A demon standing still is ordered by distance, as if it closed at this speed. */
 const MIN_CLOSING = 2;
-/** FoeView names no category, so a brute is told by its attacks. */
-const BRUTE_ATTACKS: ReadonlySet<string> = new Set(['slam', 'sweep', 'stamp', 'charge', 'grab']);
+/** The heavy is for the brute, whose poise a light chain does not break. */
+const BRUTE = 'rk_brute';
 
 const PARRY = 1, EVADE = 2, SIDE = 3;
 
@@ -51,7 +50,6 @@ interface Act {
 }
 
 export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }> {
-  const watch = createAttackWatch();
   let lastSince = Infinity;
   let beatAt: Seconds | null = null;
   let plan: Plan = null;
@@ -65,7 +63,6 @@ export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }>
   const acted = new Set<number>();
 
   const reset = () => {
-    watch.reset();
     beatAt = null;
     plan = null;
     station = null;
@@ -82,7 +79,6 @@ export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }>
     decide(ctx: AllyBrainCtx): Intent<LaxmanMove> {
       if (ctx.since < lastSince) reset();
       lastSince = ctx.since;
-      const attacks = watch.observe(ctx.foes);
       const me = ctx.body.pos;
       const ram = ctx.brother.body.pos;
       const idle: Intent<LaxmanMove> = { move: { dir: [0, 0], speed: 0, stance: 'stand' }, aim: null, want: null, holding: false, target: null };
@@ -115,8 +111,8 @@ export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }>
       let guardFoe: FoeView | null = null;
       for (const f of ctx.foes) {
         const a = f.attack;
-        const ep = attacks.get(f.id);
-        if (a === null || ep === undefined || a.target !== ctx.self) continue;
+        if (a === null || a.target !== ctx.self) continue;
+        const ep = a.instance;
         let pass = verdicts.get(ep);
         if (a.guard === 'parry') {
           if (pass === undefined) verdicts.set(ep, (pass = roll(ctx.seed, ctx.self, ep, PARRY) < PARRY_CHANCE));
@@ -196,7 +192,7 @@ export function createAllyLaxman(): Extract<Brain<LaxmanMove>, { kind: 'ally' }>
     if (broken !== undefined && ready('finisher')) return { want: 'finisher', at: broken };
     if (foe === undefined || flat(me, foe.pos) > STRIKE_REACH) return { want: null };
     const a = foe.attack;
-    const inRecovery = a !== null && BRUTE_ATTACKS.has(a.move) && a.liveIn <= 0 && flat(me, foe.pos) <= HEAVY_REACH;
+    const inRecovery = a !== null && foe.file === BRUTE && a.doneIn < 0 && flat(me, foe.pos) <= HEAVY_REACH;
     if (inRecovery && strike > 0) return { want: 'charge', holding: true };
     if (strike === 0) return ctx.time < pauseUntil ? { want: null } : { want: 'strike1' };
     if (strike === 1) return { want: 'strike2' };
