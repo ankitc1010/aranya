@@ -352,7 +352,11 @@ async function drive(L, gpu) {
 
   if (on('cover')) {
   // 10. cover with a peek
-  await via([[4.5, 3], [0, 1]], { stop: false });
+  // The dive can land him north of the high wall (x 6 to 10, z 13); a stick pushed into it takes cover there, as the
+  // owner's push-to-cover means to, so the route goes round its east end first.
+  const from = await state();
+  const round = from.pos[2] > 12 && from.pos[0] > 5 ? [[11.5, from.pos[2] + 1], [11.5, 9]] : [];
+  await via([...round, [4.5, 3], [0, 1]], { stop: false });
   await runAlong(0, (x) => x.action === 'cover' || x.action === 'coverEnter', 0.6, 5000);
   const cov = await until((x) => x.action === 'cover', 3500, 20);
   await stickOff();
@@ -484,14 +488,15 @@ async function drive(L, gpu) {
   // Stands where the sparring target swats him, facing it: a quick-draw from the ground flies along the view.
   const faceSpar = async () => {
     await via([[-5.5, 10], [-2.5, 3]]);
-    await runAlong(-Math.PI / 2, (x) => x.pos[0] < -4.9, 0.5);
+    await runAlong(-Math.PI / 2, (x) => x.pos[0] < -5.5, 0.5);
     await stickOff();
     await sleep(300);
   };
   await faceSpar();
   let ls = null;
   for (const t0 = Date.now(); !ls && Date.now() - t0 < 60000; ) {
-    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 3.5), 4000, 40);
+    // The swat's arc reaches 1.9 m and pushes him 3: a hit can leave him out of reach of the next, so he steps back in.
+    ls = await until((x) => x.action === 'lastStand' || (x.action === 'loco' && dist(x.pos, [-7, 0, 3]) > 1.7), 4000, 40);
     if (!ls) { const x = await state(); const sp = x.others.find((o) => o.id === 6); log(`waiting for the swats: hero ${x.pos.map((v) => fx(v, 1))} health ${fx(x.hud.health, 0)}, target ${sp.pos.map((v) => fx(v, 1))} ${sp.move}`); }
     if (ls && ls.action !== 'lastStand') { ls = null; await faceSpar(); }
   }
