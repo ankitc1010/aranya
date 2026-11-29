@@ -263,20 +263,25 @@ FRAME_COMBAT item 1's gates were measured by a Node harness, `test/m1/gates.test
 
 | Gate | Result |
 | --- | --- |
-| Feet slide at most 2 cm while planted | Pass in every group. Strafing 8 directions: walk 0.05, run 0.00, crouch 0.08 cm. Stick circles: 0.28, 1.46 and 0.98 cm. Reversals: walk 1.38, run 1.05, crouch 0.58 cm. Starts from idle: 1.23, 0.57 and 0.06 cm. At 5.6 m/s: 0.23 cm. |
-| The slice's pose-jump gate (worst ratio 1.5) | 32 of 35 scenarios pass (see below). |
+| Feet slide at most 2 cm while planted | Pass in every group. Strafing 8 directions: walk 0.05, run 0.00, crouch 0.08 cm. Stick circles: 0.28, 1.46 and 0.98 cm. Reversals: walk 1.38, run 1.09, crouch 1.20 cm. Starts from idle: 1.23, 0.57 and 0.06 cm. At 5.6 m/s: 0.00 cm. |
+| The slice's pose-jump gate (worst ratio 1.5) | 34 of 35 scenarios pass (see below). |
 | Torso settles on a new aim within 3° inside 150 ms, legs running any way | Pass. The slowest is 133 ms (+40 to -40° while walking). The held error is at most 0.29°. |
 | Input to motion at most one tick | Pass. The capsule and the shown pose answer in 0 ticks in all 15 rows. The source answers in 0 ticks on 9 of 10 held-facing steps, and in 1 tick on the tenth. |
 | Slide distance grows with entry speed | Pass. Entries of 4.5, 5.5 and 6.5 m/s cover 1.72, 2.57 and 3.57 m, with pose-jump ratios of 0.55, 0.71 and 0.54. |
 | Cost per character per tick (`node test/m1/bench.mjs`, headless Chrome 844x390) | The source costs 17.5 µs and the whole animator 36.7 µs, mean unthrottled. The animator costs 145 µs at 4x. |
 
-**Three pose-jump scenarios are still over 1.5.** They are the facing-follows stop (the film's `run_stop` into the cycle, 1.90), `roll_r` (1.74) and cover enter, shuffle and leave (2.33). They share one measured mechanism:
+**M1 left three pose-jump scenarios over 1.5.** They were the facing-follows stop (the film's `run_stop` into the cycle, 1.90), `roll_r` (1.74) and cover enter, shuffle and leave (2.33). In each the worst joint was `shin_L`, just after a foot lock let go 11 to 25 cm from the clip's foot. Unit M2 traced the cause:
 
-- A foot lock is released 15 to 27 cm from the clip's foot.
-- The fixed fade that closes that gap (0.12 s on a lift, 0.3 s on a step) stacks on the clip's own swing while the hips sit low.
-- IK then turns it into about twice the clip's shin speed.
+- **The baked contact windows are right.** On every clip they agree with the audit's sole rule to within 2 frames. Inside the crouch and cover windows the ankle moves at most 3.2 cm.
+- **The gaps are what the locks exist to hide.** In the facing-follows stop, a turn on the spot carries the locked idle foot to 25 cm, and it steps. In `roll_r`, a lock forms while the blend out of the roll still carries the foot, 24.6 cm from the clip's planted foot. Cover is the reversal described below.
+- **The fade's speed was not the cause.** With the release slowed until the foot moved at the clip's own 8.5 to 9.9 cm a tick, cover's shin still turned 19.8 degrees a tick against the clip's 9.4.
+- **The knee was.** The lock leaves the leg at 0.95 to 1.0 of full reach while the clip's leg is at 0.85 to 0.93. Near full reach, two-bone IK bends the knee about twice as fast as the clip does for the same foot motion.
 
-Gaps of 10 to 23 cm appear in every scenario, the passing ones included. So the next step is to compare the baked contact windows with the ankle paths before touching the fades.
+The fix is in `src/sim/anim/feet.ts`. A released leg now eases back to its clip in joint space: the thigh's and shin's turn from the clip's leg to the locked leg fades over the same release time (`FootLock.turn`). Faded in joint space alone, a straightened leg sweeps its foot through the ground, so the ankle stops at the floor, or at the clip's own foot where that is lower. The facing-follows stop went to 1.21 and `roll_r` to 1.23. No other scenario's ratio rose. The planted-slide gate still holds, with crouch reversals at 1.20 cm (0.58 before) and the worst group at 1.46 cm, unchanged.
+
+**Cover enter, shuffle and leave is still over 1.5, at 2.15.** Its fault is upstream, in the clip source. When the stick reverses in cover, the cover space crosses from `crouch_l` through `crouch_idle` to `crouch_r` at one gait phase. The clip's planted left foot then slides 12 cm over the ground, up to 5 cm a tick, while the clip still calls it planted. The lean adds 18 degrees. The lock holds the foot, which leaves the knee 42 degrees straighter than the clip's. On the lift that knee can only bend back fast or sweep the foot through the floor. The release rules tried that keep the foot above the floor leave cover at 2.03 to 2.60, and the one that brought it to 1.32 put a free sole 37 cm under the ground. The next step is a planted pivot for the cover and crouch reversals, like the stand stance's `run_stop`, so the source never slides a planted foot.
+
+The pose-jump table also prints each scenario's deepest free sole, the lowest point of a foot no lock holds, under the ground. It is information, not a gate. It shows a separate open item: most locomotion rows already put a free sole 4 to 12 cm under the ground on main. The release now adds 2 to 4 cm in the hurt, stagger and knockdown rows.
 
 The still stance change was the fourth failure, at 2.52. It went green (1.09) once MotionBricks transitions (`crouch_in`, `crouch_out`) replaced the blend between two near-still idles.
 
