@@ -2,7 +2,7 @@
 // every film and scene skipped and once watched; then the example chapter's cutscene. Stills go to out/story/.
 // Usage: node test/story/run.mjs [--base http://localhost:5310/] [--only skip|watch|example] [--chapter id --lead rama]
 // Exits non-zero on a console error, an exception, a failed request, or a step that does not arrive in time.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -111,23 +111,124 @@ if (!arg.only || arg.only === 'watch') {
 }
 if (!arg.only || arg.only === 'example') {
   console.log('-- example chapter');
-  await page.send('Page.navigate', { url: `${arg.base}?storylog&example` });
+  await page.send('Page.navigate', { url: `${arg.base}?storylog&example&lead=${arg.lead}` });
   await until(visible('.st-splash'), 20, 'the splash');
   await click('.st-splash');
   await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the letterbox');
-  await sleep(2500);
-  await still('scene-letterbox');
-  await until(visible('.st-box .st-text'), 20, 'a dialogue line');
-  await sleep(700);
-  await still('dialogue');
-  for (let i = 0; i < 12; i += 1) {
-    await tap();
-    await sleep(900);
+  // The lines advance on their own: a still every 1.3 s shows each shot in turn.
+  for (let i = 0; i < 30; i += 1) {
+    await sleep(1300);
+    await still(`example-${String(i).padStart(2, '0')}`);
+    console.log(i, JSON.stringify(await page.js('window.__story.session?.debug()')));
+    if (!(await page.js(`document.querySelector('#app')?.classList.contains('story-scene')`))) break;
   }
-  await still('scene-late');
-  await click('.st-skip');
+  await sleep(1500);
+  await still('example-after');
+  // Walk out (the move lesson), then the demons the beat spawns.
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyW', key: 'w' });
+  await sleep(1200);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyW', key: 'w' });
+  await sleep(3000);
+  await still('example-fight');
+  const dbg = await page.js('window.__story.session?.debug()');
+  console.log('after the scene', JSON.stringify({ beat: dbg?.beat, state: dbg?.state, foes: dbg?.foes, hero: dbg?.hero }));
+  if (!dbg || dbg.foes.length < 2) fail('the beat did not spawn its two demons');
+  // The chapter's fresh canvas fills the screen, and follows a relayout.
+  const box = () => page.js(`(() => { const r = document.querySelector('#game').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; })()`);
+  const before = await box();
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 780, height: 360, deviceScaleFactor: 2, mobile: false });
+  await sleep(600);
+  const after = await box();
+  await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+  await sleep(600);
+  console.log('canvas', JSON.stringify(before), '->', JSON.stringify(after));
+  if (before[0] !== W || before[1] !== H || after[0] !== 780 || after[1] !== 360) fail(`the canvas is ${before} then ${after}, not the screen`);
+  // The light changes mid-chapter: the renderer is rebuilt under a fade.
+  await page.js(`window.__story.session.poke('dusk')`);
   await sleep(2500);
-  await still('after-scene');
+  await still('example-dusk');
+  // A fall rebuilds the world at the beat's start and plays the beat again.
+  await page.js(`window.__story.session.poke('fall')`);
+  await sleep(900);
+  await still('example-fallen');
+  await until(`window.__story.session.debug().state === 'running' && window.__story.session.inScene`, 15, 'the beat again after the fall');
+  const beats = (await journal()).filter((j) => j.kind === 'beat').length;
+  if (beats < 2) fail(`the beat did not restart after the fall (${beats} beat entries)`);
+  await sleep(1200);
+  await still('example-risen');
+}
+if (arg.only === 'sky') {
+  console.log('-- the sky beat: the Pushpaka and Jatayu');
+  await page.send('Page.navigate', { url: `${arg.base}?storylog&example&beat=1` });
+  await until(visible('.st-splash'), 20, 'the splash');
+  await click('.st-splash');
+  await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the letterbox');
+  for (let i = 0; i < 12; i += 1) {
+    await sleep(1300);
+    await still(`sky-${String(i).padStart(2, '0')}`);
+    if (!(await page.js(`document.querySelector('#app')?.classList.contains('story-scene')`))) break;
+  }
+}
+if (arg.only === 'continue') {
+  // A scratch chapter joins the flow for this run only, so Continue and chapter select have a chapter to return to.
+  const scratch = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'chapters', '29-scratch.ts');
+  writeFileSync(scratch, "export { default } from '../story/example';\n");
+  try {
+    await sleep(800);
+    console.log('-- continue and chapter select');
+    await page.send('Page.navigate', { url: `${arg.base}?storylog` });
+    await page.js('localStorage.clear()');
+    await page.send('Page.navigate', { url: `${arg.base}?storylog` });
+    await until(visible('.st-splash'), 20, 'the splash');
+    await click('.st-splash');
+    await until(visible('.st-film-video'), 10, 'the lamp film');
+    await click('.st-skip');
+    await until(visible('.st-item'), 10, 'the title menu');
+    await sleep(500);
+    await click('.st-item', 'New game');
+    await until(visible('.st-film-video'), 10, 'the prologue');
+    await sleep(500);
+    await click('.st-skip');
+    await until(visible('.st-item-img'), 15, 'the choose screen');
+    await sleep(600);
+    await click('.st-item', 'Laxman');
+    await until(`document.querySelector('#app')?.classList.contains('story-scene')`, 40, 'the chapter’s scene');
+    await click('.st-skip');
+    await sleep(1500);
+    const saved = await page.js(`localStorage.getItem('aranya.story.v1')`);
+    console.log('saved', saved);
+    if (!saved || !saved.includes('"lead":"laxman"')) fail('no checkpoint saved for the chapter');
+    // A reload: Continue is offered and returns to the beat.
+    await page.send('Page.navigate', { url: `${arg.base}?storylog` });
+    await until(visible('.st-splash'), 20, 'the splash after the reload');
+    await click('.st-splash');
+    await until(visible('.st-film-video'), 10, 'the lamp film');
+    await click('.st-skip');
+    await until(visible('.st-item'), 10, 'the title menu');
+    await sleep(500);
+    await still('title-continue');
+    await click('.st-item', 'Continue');
+    await until(`window.__story.session?.debug().state === 'running'`, 40, 'the chapter, continued');
+    const at = await page.js('window.__story.session.debug().beat');
+    console.log('continued at', at);
+    if (at !== 'morning') fail(`continued at ${at}, not the saved beat`);
+    // Chapter select lists the chapter reached.
+    await page.send('Page.navigate', { url: `${arg.base}?storylog` });
+    await until(visible('.st-splash'), 20, 'the splash');
+    await click('.st-splash');
+    await until(visible('.st-film-video'), 10, 'the lamp film');
+    await click('.st-skip');
+    await until(visible('.st-item'), 10, 'the title menu');
+    await sleep(500);
+    await click('.st-item', 'Chapter select');
+    await until(visible('.st-item') + ` && document.body.textContent.includes('Example')`, 10, 'the chapter list');
+    await sleep(500);
+    await still('chapter-select');
+    await click('.st-item', 'Example');
+    await until(`window.__story.session?.debug().state === 'running'`, 40, 'the chosen chapter');
+  } finally {
+    rmSync(scratch, { force: true });
+  }
 }
 if (arg.chapter) {
   console.log(`-- chapter ${arg.chapter}`);

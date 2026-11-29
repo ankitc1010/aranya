@@ -72,7 +72,10 @@ export interface Actor<Mk extends string = string, Clip extends string = string>
   near(at: Place<Mk>, within?: number): boolean;
   /** Stand here at once, facing `face`. */
   place(at: Place<Mk>, face?: Place<Mk>): void;
-  /** Walks there on the ground and resolves on arrival. */
+  /**
+   * Walks there on the ground. The walk starts when this is called; `yield*` it to wait for the arrival, or leave it
+   * running alongside the lines. `act`, `runTo`, `path` and `fly` start at the call the same way.
+   */
   walkTo(at: Place<Mk>, o?: MoveOpts<Mk>): Step<void>;
   runTo(at: Place<Mk>, o?: MoveOpts<Mk>): Step<void>;
   /** Walks (or runs) each place in turn. */
@@ -168,6 +171,12 @@ export interface CameraKit<Mk extends string> {
   shake(amount: number, seconds: Seconds): void;
   /** Resolves when the current glide has ended. */
   settled(): Step<void>;
+  /**
+   * Coverage, on by default: a line said in a scene with no shot ordered since the line before gets one, cut as an
+   * editor cuts dialogue (the speaker's close-up from the listener's side, the reverse over the listener's shoulder,
+   * a two-shot now and then). Any shot the beat orders wins. Off leaves the camera where the beat put it.
+   */
+  coverage(on: boolean): void;
 }
 
 // ---------------------------------------------------------------- talking and showing

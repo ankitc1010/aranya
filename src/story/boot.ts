@@ -100,8 +100,16 @@ export async function bootStory(d: StoryBoot): Promise<void> {
   let renderer: Renderer | null = null;
   let castView: StoryCastView | null = null;
   let canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+  // The shell's view boxes this first canvas to the layout's screen on every relayout, detached or not; each fresh
+  // canvas copies its box from it.
+  const styled = canvas;
+  const restyle = () => {
+    canvas.style.cssText = styled.style.cssText;
+    canvas.hidden = styled.hidden;
+  };
   const layoutNow = () => d.page.layout();
   d.hooks.layout = (l) => {
+    restyle();
     if (l.kind === 'landscape') renderer?.resize(l.screen.w, l.screen.h);
   };
   d.hooks.settings = (s) => {
@@ -122,6 +130,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
       // A canvas that never had a context has nothing to free.
     }
     canvas = next;
+    restyle();
     return next;
   };
 
@@ -240,11 +249,11 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         if (l.kind === 'landscape') next.resize(l.screen.w, l.screen.h);
         castView = await createStoryCastView(next.scene, light, castFiles, names);
       },
-      draw(frames, alpha, cues, poses, fx) {
+      draw(frames, alpha, cues, poses, fx, marker) {
         if (!renderer || !castView) return;
         const now = performance.now() / 1000;
         for (const b of fx) castView.fx(b, now);
-        castView.draw(poses, now);
+        castView.draw(poses, now, marker);
         renderer.draw(frames, alpha, cues);
         d.view.hud(frames.cur.hud, frames.cur.focus.mode);
       },
@@ -265,6 +274,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         return;
       }
       const s = session;
+      (globalThis as unknown as { __story: { session?: Session } }).__story.session = s;
       let shown = false;
       current = {
         tick(input) {
@@ -307,7 +317,7 @@ export async function bootStory(d: StoryBoot): Promise<void> {
     }
     if (params.has('example')) {
       const example = (await import('./example')).default;
-      await runChapter({ id: 'example', prefix: 99, stage: example }, (params.get('lead') as HeroId | null) ?? 'rama', 0);
+      await runChapter({ id: 'example', prefix: 99, stage: example }, (params.get('lead') as HeroId | null) ?? 'rama', Number(params.get('beat') ?? 0) || 0);
     }
     for (;;) {
       const entry = FLOW[pos];
