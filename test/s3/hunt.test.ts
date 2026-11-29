@@ -11,11 +11,11 @@ import { MARKS, TRAIL } from '../../src/world/panchavati/layout';
 import { createThumb, groundOf, heroOf } from '../f1/driver';
 
 const dir = resolve(import.meta.dirname, '..', '..', 'public', 'chars');
-async function rama(): Promise<Character> {
+async function rama(): Promise<Character<typeof ram.clips>> {
   const b = readFileSync(resolve(dir, 'rama.glb'));
   const r = await parseCharacter(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), JSON.parse(readFileSync(resolve(dir, 'rama.json'), 'utf8')), ram.clips);
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
-  return r.value as unknown as Character;
+  return r.value;
 }
 
 const flat = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
