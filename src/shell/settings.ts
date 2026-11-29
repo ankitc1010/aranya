@@ -14,7 +14,7 @@ export const DEFAULT_RENDER: RenderSettings = { dynamicResolution: true };
 
 /** How the drawn controls look over the scene. Kept beside the controls in storage; the sim never reads it. */
 export interface OverlaySettings {
-  /** The button faces' alpha at rest. */
+  /** The button faces' alpha at rest, 0..1. */
   readonly opacity: number;
 }
 

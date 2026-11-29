@@ -8,8 +8,9 @@ import { createRenderer, type Renderer } from './renderer';
 
 /**
  * Dev-only harness: the clearing and the hero without the game. The hero stands at the spawn and turns slowly, with a
- * camera close behind and a little above him. `?still=<radians>` freezes the turn for screenshots, `?manual` leaves the drawing to the caller, `?clip=<name>&t=<seconds>` poses him
- * from a clip (rest pose without), `?face=<expression>` sets his face, and `?proof` hands the page to proof.ts.
+ * camera close behind and a little above him. `?still=<radians>` freezes the turn for screenshots, `?manual` leaves
+ * the drawing to the caller, `?clip=<name>&t=<seconds>` poses him from a clip (rest pose without), `?face=<expression>`
+ * sets his face, and `?proof` hands the page to proof.ts.
  * Reads public/chars/rama.glb and rama.json, which belong to the seam worker and are never committed here.
  */
 async function main(): Promise<void> {

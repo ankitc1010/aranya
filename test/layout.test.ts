@@ -18,7 +18,7 @@ const centre = (r: Rect) => [r.x + r.w / 2, r.y + r.h / 2] as const;
 const mirror = (r: Rect, w: number): Rect => ({ ...r, x: w - r.x - r.w });
 
 // The supported range: a safe width of at least 560 and a height of 320 to 1024, in landscape. A grid of 40 px steps in
-// height and 120 px in width, with no insets and with the three notch shapes of the owner's phones (L, R, T, B).
+// height and 120 px in width, with no insets and with three notch shapes (left, right, top, bottom insets).
 const INSETS: readonly (readonly [number, number, number, number])[] = [[0, 0, 0, 0], [47, 47, 0, 21], [59, 0, 0, 21], [0, 59, 0, 21]];
 const grid: Viewport[] = [];
 for (let h = 320; h <= 1024; h += h === 1000 ? 24 : 40) {

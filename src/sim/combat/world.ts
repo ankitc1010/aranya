@@ -629,7 +629,7 @@ export async function createWorld(setup: WorldSetup): Promise<World> {
 /** Demons farther than `near` metres from the hero, or out of view, pose every second tick (DESIGN_COMBAT's budget lever). */
 const POSE = { near: 15, viewCos: Math.cos((58 * Math.PI) / 180) } as const;
 
-/** Whether a point is inside the view's cone, wide enough for the full-screen view's horizontal field: the follow lens's corner is about 51 degrees at 844x390 and 53 at 21:9. */
+/** Whether a point is inside the view's cone, wide enough for the corners of the full-screen follow view up to 21:9. */
 function inView(v: CameraView, p: Vec3): boolean {
   const fx = v.target[0] - v.eye[0], fy = v.target[1] - v.eye[1], fz = v.target[2] - v.eye[2];
   const dx = p[0] - v.eye[0], dy = p[1] + 1 - v.eye[1], dz = p[2] - v.eye[2];

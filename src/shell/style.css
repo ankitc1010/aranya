@@ -70,10 +70,9 @@ body {
   --meter: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--c) calc(var(--face) * 100%), transparent);
-  /* The dark hairline outside the white rim keeps the rim readable over a bright sky. */
   box-shadow: 0 0 0 1px #000000a6;
 }
-/* The rim: white all round, and the cooldown wedge below darkens the share not yet ready, so the ring is the ready sweep. */
+/* The rim; the cooldown wedge over it darkens the share not yet ready, so the rim doubles as the ready sweep. */
 .btn::before {
   content: '';
   position: absolute;

@@ -3,8 +3,7 @@ import type { Vec2 } from '../math';
 /**
  * `slot` places the control over the full-screen view: a corner of the safe area, the centre's distance in from that
  * corner's side edge (x) and top or bottom edge (y), and a size class. Distances are CSS px on a 390 px tall phone;
- * the layout rule scales them and grows each hit rect to at least 44 px. The left-handed mirror swaps left and right
- * and changes nothing else.
+ * the layout rule scales them and grows each hit rect to at least 44 px.
  */
 export const COMBAT_BUTTONS = {
   fire: { verb: 'fire', keys: ['KeyL', 'Mouse0'], pad: [7], slot: { corner: 'bottomRight', x: 100, y: 96, size: 'large' } },
@@ -30,8 +29,9 @@ export interface ControlSlot {
 export type CombatButton = keyof typeof COMBAT_BUTTONS;
 export type CombatVerb = (typeof COMBAT_BUTTONS)[CombatButton]['verb'];
 
-/** Diameters in CSS px on a 390 px tall phone before the layout's scale; the pill is this tall and 84 wide. */
+/** Diameters in CSS px on a 390 px tall phone before the layout's scale; the pill is this tall. */
 export const SLOT_SIZE = { small: 46, medium: 56, large: 72, pill: 44 } as const satisfies Record<ControlSlot['size'], number>;
+export const PILL_WIDTH = 84;
 
 /** The look input of one tick: the drag summed over the tick and a pad stick rate. */
 export interface LookInput {

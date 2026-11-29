@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-// Stills of the full-screen overlay: each stage at each phone size and upright, then at 844x390 the controls over a
-// bright sky and over dark ground with Dodge part-way through a cooldown, the shoulder camera aiming, the left-handed
-// mirror, and a notched phone's safe-area insets. It presses only the on-screen controls, at the layout's rects.
+// Stills of the full-screen overlay at each phone size, over sky and ground, aiming, mirrored and notched.
 //
 //   flock -o ~/Projects/Games/.gpu.lock node test/browser/overlay-shots.mjs --base http://localhost:4260/ --out out/shots/overlay
 //
@@ -53,7 +51,6 @@ async function shot(name) {
   console.log('shot', file);
 }
 
-/** What the page drew against what the layout said: each control's element box and the canvas's. */
 async function drawnMatchesLayout(L, label) {
   const boxes = await page.js(`(() => {
     const r = (e) => { const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
@@ -70,18 +67,16 @@ async function drawnMatchesLayout(L, label) {
   if (bad.length) exit = 1;
 }
 
-/** A look drag from the free look space: up is negative `dy` share of the screen height. */
-async function look(f, L, dx, dy) {
+async function look(f, L, dxShare, dyShare) {
   const x0 = L.lookZone.x + 0.25 * L.lookZone.w, y0 = L.lookZone.y + 0.5 * L.lookZone.h;
   await f.press(2, x0, y0);
   for (let i = 1; i <= 6; i += 1) {
-    await f.move(2, x0 + (dx * L.screen.h * i) / 6, y0 + (dy * L.screen.h * i) / 6);
+    await f.move(2, x0 + (dxShare * L.screen.h * i) / 6, y0 + (dyShare * L.screen.h * i) / 6);
     await sleep(25);
   }
   await f.release(2);
 }
 
-/** Holds Dodge's sweep at a share, so a still shows a cooling button whatever the timing. */
 const cooling = (share) => page.js(`document.querySelector('[data-c="dodge"]').style.setProperty('--ready', '${share}')`);
 
 try {

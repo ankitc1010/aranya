@@ -1,10 +1,10 @@
-import { COMBAT_BUTTONS, SLOT_SIZE, type CombatButton, type ControlSlot } from '../sim/combat/controls';
+import { COMBAT_BUTTONS, PILL_WIDTH, SLOT_SIZE, type CombatButton, type ControlSlot } from '../sim/combat/controls';
 
 /**
  * The layout rule, pure: a viewport in, every rect out, in CSS px. The canvas fills the screen and the controls float
  * over it, so the canvas, the drawn controls, the touch hit areas, the HUD bars and the measurement driver all read
  * this one result: where a button is drawn is where it is pressed. The rule holds for a safe width of at least 560 px
- * and a height of 320 to 1024; the tests run it over a grid of that range and at 844x390, 932x430 and 667x375.
+ * and a height of 320 to 1024.
  */
 export interface Rect {
   readonly x: number;
@@ -40,22 +40,20 @@ export type Layout =
       readonly safe: Rect;
       /** The controls' scale: 1 on a 390 px tall phone. */
       readonly scale: number;
-      /** What is drawn. The stick's rect is its idle ring at rest. */
+      /** The stick's is its idle ring at rest. */
       readonly controls: { readonly [C in Control]: Rect };
-      /** What takes a touch: the drawn rect grown about its centre to at least 44 px a side. The stick's is its idle ring. */
+      /** What takes a touch: the drawn rect grown about its centre to at least 44 px a side. */
       readonly hit: { readonly [C in Control]: Rect };
-      /** The stick thumb's half of the screen, split at the vertical centre line: a touch that starts here on no button lands the floating stick. */
+      /** The stick thumb's half of the screen, split at the vertical centre line. */
       readonly stickZone: Rect;
-      /** The other half: a touch that starts here on no button drags the look. */
+      /** The aiming thumb's half. */
       readonly lookZone: Rect;
       /** Where the HUD's health bar and Divya Drishti meter stack, beside Pause. */
       readonly bars: Rect;
     };
 
 export const MIN_TARGET = 44;
-/** Where the floating stick idles, drawn and hit: a ring in the safe area's bottom-left corner. */
 export const STICK_IDLE = { corner: 'bottomLeft', x: 150, y: 130, diameter: 120 } as const satisfies Pick<ControlSlot, 'corner' | 'x' | 'y'> & { readonly diameter: number };
-const PILL_WIDTH = 84;
 const BARS = { gap: 12, w: 150, h: 16 } as const;
 const BUTTONS = Object.keys(COMBAT_BUTTONS) as readonly CombatButton[];
 

@@ -79,10 +79,12 @@ export interface CameraControl {
   readonly snap?: boolean;
 }
 
-/** The lens's eased shape: the arm's length, the shoulder offset to the view's right, the share of the sideways look-ahead, and the field of view. */
+/** The lens's eased shape. */
 export interface CameraShape {
   readonly arm: number;
+  /** Metres to the view's right. */
   readonly shoulder: number;
+  /** The share of the sideways look-ahead the view takes, 0..1. */
   readonly lead: number;
   readonly fovY: Radians;
 }

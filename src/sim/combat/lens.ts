@@ -43,7 +43,6 @@ export interface LensIn {
 export interface LensState {
   readonly rig: CameraRig;
   readonly mode: LensMode;
-  /** The current eased arm, shoulder, lead and fovY. */
   readonly eased: { readonly arm: number; readonly shoulder: number; readonly lead: number; readonly fovY: Radians };
 }
 
@@ -64,9 +63,10 @@ function modeOf(i: LensIn, prev: LensMode): LensMode {
 }
 
 /**
- * The camera, one real tick. The mode picks the arm, shoulder, look-ahead and field of view the eased shape springs toward on its
- * own halflife, so tightening never pops; the spring arm (camera.ts) does the rest. Shoulder and cover take the brain's
- * aim exactly, so the crosshair has no lag. The kill cam rides the arrow with the pivot on it, then orbits the victim.
+ * The camera, one real tick. The mode picks the arm, shoulder, look-ahead and field of view the eased shape springs
+ * toward on its own halflife, so tightening never pops; the spring arm (camera.ts) does the rest. Shoulder and cover
+ * take the brain's aim exactly, so the crosshair has no lag. The kill cam rides the arrow with the pivot on it, then
+ * orbits the victim.
  */
 export function stepLens(s: LensState, i: LensIn, sweep: Sweep, t: LensTuning, realDt: Seconds): LensState {
   const mode = modeOf(i, s.mode);

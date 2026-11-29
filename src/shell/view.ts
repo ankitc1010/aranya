@@ -6,7 +6,7 @@ import type { Control, Layout, Rect, Viewport } from './layout';
 import { ASSIST_LEVELS, LOOK_RANGE, OPACITY_RANGE, type Settings } from './settings';
 
 /**
- * The page's DOM: the drawn controls and the HUD floating over the full-screen canvas, the settings panel, the turn-the-phone prompt, the
+ * The page's DOM over the full-screen canvas: the controls, the HUD, the settings panel, the turn-the-phone prompt, the
  * error card and the `?controls` readout. It positions everything from one Layout and paints the state it is handed.
  * It reads no devices.
  */
@@ -36,7 +36,6 @@ export function must<T extends HTMLElement = HTMLElement>(selector: string): T {
   return el;
 }
 
-/** The viewport in CSS px, with its four safe-area insets. */
 export function viewport(): Viewport {
   const probe = getComputedStyle(must('#insets'));
   return {
@@ -57,7 +56,6 @@ export interface SettingsPanel {
 
 export interface View {
   place(l: Layout): void;
-  /** The button faces' alpha at rest, 0..1. */
   opacity(rest: number): void;
   paint(f: InputFrame, stick: StickShow): void;
   hud(h: Hud, mode: string): void;
