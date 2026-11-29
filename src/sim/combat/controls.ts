@@ -18,6 +18,7 @@ import type { Vec2 } from '../math';
  *   jump     small, top outer: jump and vault, rarely under pressure
  *   focus    medium, top inner: Divya Drishti. It is a deliberate choice, never a reflex, so it sits at the arc's far
  *            end where a slipping thumb cannot hit it, and next to the game view, where its meter ring is in sight.
+ *            It is a toggle, so the thumb leaves it at once.
  * Left column:
  *   stick    floating: it appears where the left thumb lands in the column's middle band, and sprint locks past its ring
  *   crouch   small, bottom inner corner. Crouch is a stance, chosen before a fight, not a timing verb: the slide, its

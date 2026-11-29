@@ -10,7 +10,7 @@ import { defineKit, type Mark, type Window } from '../sim/combat/moves';
  *   Aim        held: draw, holding at full; released without Fire: the draw eases back down
  *   Dodge      aiming: dive (the shoot-dodge). Sprinting: slide. Otherwise: roll, toward the stick
  *   Jump       facing vaultable low cover within reach, or in low cover: vault. Otherwise: jump
- *   Crouch     beside cover: coverEnter. Sprinting: slide. Otherwise: toggles the crouch stance
+ *   Crouch     sprinting: slide. Otherwise: toggles the crouch stance. It is not the cover button
  *   stick      pushed into a cover wall for 0.15 s: coverEnter. Away from it in cover for 0.2 s: coverLeave
  * Body moves that free the upper track (slide, dive, jump, cover, lastStand) let the bow keep drawing and firing.
  */

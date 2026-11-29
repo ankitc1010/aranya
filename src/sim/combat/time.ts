@@ -25,7 +25,7 @@ export interface Scales {
 export const REAL: Scales = { world: 1, heroBody: 1, heroUpper: 1 };
 
 export interface FocusTuning {
-  /** Divya Drishti held. */
+  /** Divya Drishti on: a tap starts it, a second tap or an empty meter ends it. */
   readonly focus: Scales;
   /** The shoot-dodge's own short slow, which needs no meter: the dive alone. */
   readonly dive: Scales & { readonly length: Seconds };
@@ -65,8 +65,8 @@ export interface FocusState {
 }
 
 export type FocusEvent =
-  | { readonly kind: 'press' }
-  | { readonly kind: 'release' }
+  /** The Divya Drishti button was tapped. It is a toggle, not a hold, so the right thumb stays free to aim. */
+  | { readonly kind: 'toggle' }
   | { readonly kind: 'dive' }
   | { readonly kind: 'hit'; readonly headshot: boolean }
   | { readonly kind: 'perfectDodge' }
