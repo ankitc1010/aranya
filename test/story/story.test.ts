@@ -133,7 +133,8 @@ describe('the director', () => {
 });
 
 describe('the owner’s words', () => {
-  const script = readFileSync(join(import.meta.dirname, 'SCRIPT.md'), 'utf8');
+  // The owner's words live in the archived SCRIPT.md and in the archived stage files (summaries, captions, prompts).
+  const script = readFileSync(join(import.meta.dirname, 'SCRIPT.md'), 'utf8') + readFileSync(join(import.meta.dirname, 'archived-stages.txt'), 'utf8');
   const dir = join(ROOT, 'src', 'chapters');
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
   // A story text is a string literal of three words or more: marks, ids, moods and clips are single words.
@@ -144,6 +145,8 @@ describe('the owner’s words', () => {
     for (const [i, line] of readFileSync(join(dir, file), 'utf8').split('\n').entries()) {
       const code = line.trimStart();
       if (code.startsWith('//') || code.startsWith('*') || code.startsWith('import ') || line.includes('// new line')) continue;
+      // A beat's name is its label for checkpoints and logs, not a line anyone reads.
+      if (/^name:\s/.test(code)) continue;
       for (const m of line.matchAll(LITERAL)) {
         const text = (m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1');
         if (text.trim().split(/\s+/).length < 3) continue;
