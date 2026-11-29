@@ -489,7 +489,11 @@ def turn_pose(p, deg): return RT.turned(p, RT.eul(deg, 0, 0), np.zeros(3))
 
 FC_CUT = STANCE.set(pel=(0, 7.5, .5), pelr=(20, 10, 0), cher=(25, 6, 0), hedr=(-40, -8, 0), rh=(4.5, 13.5, 3.0), rel=(-.6, -.2, -.6), **blade((1, 0, .2)),
                     lh=(-1.4, 10.6, -1.6))
-FC_FLICK = FC_CUT.set(pelr=(0, 12, 0), cher=(-5, 10, 0), hedr=(5, -12, 0), rh=(-3.0, 7.5, 2.5), rel=(-1, .2, -.3), **blade((-.6, -.6, .4)), lh=(2.2, 9.8, 2.8))
+# The left hand's frame is the one the film rig gives a free hand there, written out, so the mix turns the hand from the cut's frame to it.
+# Left free, the hand took its frame from the forearm all the way, and the forearm, coming from behind his back, passed through pointing
+# straight across his body, where that frame has no direction: the hand turned 135 degrees in a frame.
+FC_FLICK = FC_CUT.set(pelr=(0, 12, 0), cher=(-5, 10, 0), hedr=(5, -12, 0), rh=(-3.0, 7.5, 2.5), rel=(-1, .2, -.3), **blade((-.6, -.6, .4)), lh=(2.2, 9.8, 2.8),
+                      lfing=(-.22, .2, .96), lpalm=(-.97, -.15, -.19))
 
 
 def finisher_cut():
