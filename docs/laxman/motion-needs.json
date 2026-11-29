@@ -1,0 +1,985 @@
+{
+ "laxman": {
+  "model": "laxman",
+  "moves": [
+   {
+    "tag": "laxman.strike1",
+    "clip": "strike1",
+    "describe": "stepping forehand cut, right shoulder to left hip, the body travelling with the blade",
+    "fallback": "slash",
+    "track": "body",
+    "variants": [
+     "f",
+     "l",
+     "r",
+     "b"
+    ],
+    "phases": {
+     "windup": 0.1,
+     "active": 0.1,
+     "recover": 0.24
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "LX_STANCE; the sword hand rises to the right shoulder, rh (-3.0, 13.0, 1.0), blade back over the shoulder as R_SWORD at 0"
+     },
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.1,
+      "pose": "R_SWORD at 0.3; chest yawed 35 degrees to his right, cher (-35, 14, 0); weight on the back (right) foot"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.15,
+      "pose": "R_SWORD at 0.45, the blow: blade level at the waist straight ahead, rh (0.5, 9.5, 5.5); the lead foot lands 0.9 m along the step, chest square"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.44,
+      "pose": "R_SWORD at 1, follow-through low at his left hip, rh (3.0, 7.5, 2.5); back into LX_STANCE with the feet re-staggered"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.strike2",
+    "clip": "strike2",
+    "describe": "lunging backhand, left hip to right shoulder, a long front-foot lunge",
+    "fallback": "backslash",
+    "track": "body",
+    "variants": [
+     "f",
+     "l",
+     "r",
+     "b"
+    ],
+    "phases": {
+     "windup": 0.1,
+     "active": 0.1,
+     "recover": 0.26
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "from strike1 recover: blade low at his left hip, rh (3.0, 7.5, 2.5), wrist turned over"
+     },
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.1,
+      "pose": "the push-off: back foot drives, pelvis drops 0.6 units, pelr (0, 18, 0); the left hand reaches forward open, lh (2.0, 10.5, 4.5)"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.15,
+      "pose": "R_SWORD at 0.45 played backward: blade rising across the chest at shoulder height, rh (-2.5, 12.0, 6.0); front knee over the toes, 1.2 m lunge"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.46,
+      "pose": "blade high at his right, rh (-4.0, 13.5, 2.0); rear foot drawn up into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.strike3",
+    "clip": "strike3",
+    "describe": "travelling spin cut: one full clockwise turn on the lead foot, the blade flat at the waist, clearing everyone round him",
+    "fallback": "spin",
+    "track": "body",
+    "variants": [
+     "f",
+     "l",
+     "r",
+     "b"
+    ],
+    "phases": {
+     "windup": 0.12,
+     "active": 0.22,
+     "recover": 0.26
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.12,
+      "pose": "coiled: chest yawed 60 degrees to his left against the pelvis, cher (60, 10, 0); blade held flat behind at his left, rh (2.5, 9.5, -2.0)"
+     },
+     {
+      "phase": "active",
+      "u": 0.25,
+      "at": 0.18,
+      "pose": "quarter turn: the spin cut as the archive spin (R_SWORD at 0.45 held), arm straight out at waist height, rh (-5.5, 9.5, 0); root yaw -90"
+     },
+     {
+      "phase": "active",
+      "u": 0.75,
+      "at": 0.29,
+      "pose": "three-quarter turn, root yaw -270; the back foot swings round and lands 1 m ahead"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.6,
+      "pose": "root yaw -360, square to the target in LX_STANCE, blade low forward"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.strike4",
+    "clip": "strike4",
+    "describe": "the combo ender: a two-handed rising diagonal cut from the right knee to above the left shoulder, rising onto the toes",
+    "fallback": "slash",
+    "track": "body",
+    "variants": [
+     "f",
+     "l",
+     "r",
+     "b"
+    ],
+    "phases": {
+     "windup": 0.16,
+     "active": 0.1,
+     "recover": 0.38
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.5,
+      "at": 0.08,
+      "pose": "both hands on the hilt low at the right knee, rh (-2.0, 5.0, 2.0), lh (-1.5, 5.5, 2.0); pelvis down to 7.4, pelr (0, 28, 0)"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.21,
+      "pose": "the blade passing his face, rh (0.5, 13.0, 4.0); legs extending, heels up"
+     },
+     {
+      "phase": "recover",
+      "u": 0.3,
+      "at": 0.37,
+      "pose": "blade high above the left shoulder, rh (2.5, 16.0, 1.5); on the toes, chest arched back, cher (10, -12, 0), hedr (0, -10, 0)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.64,
+      "pose": "heels down into LX_STANCE, blade lowered forward"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.charge",
+    "clip": "charge",
+    "describe": "two-handed charge: the sword drawn back and up behind the head, the body coiling lower as it builds, holding at full",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "gather": 0.3,
+     "build": 0.5,
+     "full": 0
+    },
+    "keys": [
+     {
+      "phase": "gather",
+      "u": 1,
+      "at": 0.3,
+      "pose": "both hands on the hilt above the right shoulder, rh (-2.0, 14.5, -1.0), blade pointing back; pelvis 8.0"
+     },
+     {
+      "phase": "build",
+      "u": 1,
+      "at": 0.8,
+      "pose": "coiled deep: pelvis 7.0, pelr (0, 24, 0), chest yawed 40 degrees right, cher (-40, 18, 0); blade behind the head, its tip down his back"
+     },
+     {
+      "phase": "full",
+      "u": 0,
+      "at": 0.8,
+      "pose": "held at the build pose with a tremble of 1 degree in the chest; the blade glows (art, not motion)"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.heavy",
+    "clip": "heavy",
+    "describe": "two-handed overhead cleave straight down the centre line, one step in",
+    "fallback": "slash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "windup": 0.12,
+     "active": 0.1,
+     "recover": 0.4
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0,
+      "at": 0,
+      "pose": "from the charge pose: blade behind the head"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.17,
+      "pose": "the blade vertical in front of the face coming down, rh (0, 12.0, 5.0); lead foot planted 0.6 m ahead"
+     },
+     {
+      "phase": "recover",
+      "u": 0.3,
+      "at": 0.34,
+      "pose": "blade tip at the ground 1.5 m ahead, rh (0, 6.0, 5.5); pelvis 7.4, chest pitched 30"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.62,
+      "pose": "drawn back up into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.heavyFull",
+    "clip": "heavy_full",
+    "describe": "the full charge: a leaping overhead cleave that drives the blade into the ground and splits it 4 m ahead",
+    "fallback": "slash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "windup": 0.1,
+     "active": 0.12,
+     "recover": 0.46
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 0.5,
+      "at": 0.05,
+      "pose": "a small hop forward off both feet, pelvis rising to 9.6, blade behind the head"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.16,
+      "pose": "landing on both feet as the blade comes down two-handed, rh (0, 10.0, 5.0)"
+     },
+     {
+      "phase": "recover",
+      "u": 0.2,
+      "at": 0.31,
+      "pose": "blade buried at the ground 1.6 m ahead, rh (0, 3.0, 6.0); kneeling on the right knee, pelvis 5.0, hedr (0, -20, 0) looking along the crack"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.68,
+      "pose": "pulls the blade out and rises into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.guard",
+    "clip": "guard",
+    "describe": "raise the sword across the body to meet a blow, held as a guard over any legs",
+    "fallback": "procedural",
+    "track": "upper",
+    "variants": [],
+    "phases": {
+     "parry": 0.2,
+     "hold": 0,
+     "lower": 0.1
+    },
+    "keys": [
+     {
+      "phase": "parry",
+      "u": 0,
+      "at": 0,
+      "pose": "from any arms: the sword hand snaps up across the chest"
+     },
+     {
+      "phase": "parry",
+      "u": 0.5,
+      "at": 0.1,
+      "pose": "the meeting pose: blade diagonal across the front, hilt at the right hip and tip above the left shoulder, rh (-1.5, 10.5, 3.5), the left palm flat behind the blade at (1.0, 12.5, 3.8)"
+     },
+     {
+      "phase": "hold",
+      "u": 0,
+      "at": 0.2,
+      "pose": "the guard: blade held diagonally at chest height, both elbows in, a 3 degree breath"
+     },
+     {
+      "phase": "lower",
+      "u": 1,
+      "at": 0.3,
+      "pose": "back to the LX_STANCE arms"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.block",
+    "clip": "block",
+    "describe": "the guard raised without the parry snap",
+    "fallback": "procedural",
+    "track": "upper",
+    "variants": [],
+    "phases": {
+     "raise": 0.08,
+     "hold": 0,
+     "lower": 0.1
+    },
+    "keys": [
+     {
+      "phase": "raise",
+      "u": 1,
+      "at": 0.08,
+      "pose": "the guard's hold pose"
+     },
+     {
+      "phase": "hold",
+      "u": 0,
+      "at": 0.08,
+      "pose": "the guard's hold pose"
+     },
+     {
+      "phase": "lower",
+      "u": 1,
+      "at": 0.18,
+      "pose": "back to the LX_STANCE arms"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.guardHit",
+    "clip": "guard_hit",
+    "describe": "a blow taken on the guard: arms driven back, feet slide back, guard held",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "jolt": 0.24
+    },
+    "keys": [
+     {
+      "phase": "jolt",
+      "u": 0.3,
+      "at": 0.07,
+      "pose": "guard pose driven 0.5 units toward the chest, cher (0, -8, 0), the rear foot sliding back 1 unit"
+     },
+     {
+      "phase": "jolt",
+      "u": 1,
+      "at": 0.24,
+      "pose": "the guard's hold pose"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.guardBreak",
+    "clip": "guard_break",
+    "describe": "the guard smashed open: sword arm flung out to the right, two staggering steps back",
+    "fallback": "hurt",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "reel": 0.3,
+     "recover": 0.45
+    },
+    "keys": [
+     {
+      "phase": "reel",
+      "u": 0.4,
+      "at": 0.12,
+      "pose": "arms flung wide, rh (-6.0, 12.0, -1.0), lh (5.0, 11.0, 0); chest arched back, cher (0, -20, 0); one step back"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.75,
+      "pose": "second step back, gathering into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.deflect",
+    "clip": "deflect",
+    "describe": "the perfect parry: the blow beaten aside to his left with a turn of the wrist, the body already turning in to counter",
+    "fallback": "backslash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "deflect": 0.12,
+     "open": 0.22
+    },
+    "keys": [
+     {
+      "phase": "deflect",
+      "u": 0.5,
+      "at": 0.06,
+      "pose": "blade swept from the guard out to his left, rh (2.5, 12.0, 4.0), the attacker's weapon carried away; sparks (art)"
+     },
+     {
+      "phase": "open",
+      "u": 1,
+      "at": 0.34,
+      "pose": "sword hand drawn back to the right hip, point forward, rh (-2.0, 9.5, 1.0), ready to thrust; chest yawed 20 degrees right"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.riposte",
+    "clip": "riposte",
+    "describe": "the counter: a straight thrust to the chest on a short lunge, the instant the parry opens",
+    "fallback": "slash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "windup": 0.06,
+     "active": 0.08,
+     "recover": 0.24
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.06,
+      "pose": "deflect's open pose with the front foot lifting"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.1,
+      "pose": "arm extended, point at chest height 1.9 m ahead, rh (-0.5, 11.0, 8.0); lunge on the front foot, rear leg straight"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.38,
+      "pose": "withdraws the blade into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.evade",
+    "clip": "evade",
+    "describe": "a low bursting dash in any of four directions, body near the ground, sword trailing; never a roll",
+    "fallback": "dash",
+    "track": "body",
+    "variants": [
+     "f",
+     "b",
+     "l",
+     "r"
+    ],
+    "phases": {
+     "go": 0.05,
+     "dash": 0.22,
+     "settle": 0.15
+    },
+    "keys": [
+     {
+      "phase": "go",
+      "u": 1,
+      "at": 0.05,
+      "pose": "cast.evade at 0: pelvis drops to 6.6, lead foot pushing; chest pitched 30 toward the travel"
+     },
+     {
+      "phase": "dash",
+      "u": 0.5,
+      "at": 0.16,
+      "pose": "cast.evade at 0.5: one long low stride 1.6 m, the sword hand low behind, rh (-3.0, 6.5, -2.5)"
+     },
+     {
+      "phase": "settle",
+      "u": 1,
+      "at": 0.42,
+      "pose": "feet land staggered, pelvis back to LX_STANCE height, facing kept on the target"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.evadeStrike",
+    "clip": "evade_strike",
+    "describe": "out of the dash, a wide turning cut that carries the dash's momentum round the target's flank",
+    "fallback": "backslash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "windup": 0.06,
+     "active": 0.12,
+     "recover": 0.26
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.06,
+      "pose": "still low from the dash, pelvis 6.8; the sword hand swings out behind, rh (-4.0, 8.0, -3.0)"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.12,
+      "pose": "the blade sweeping 200 degrees at the waist from his right round to his left, rh (0, 9.0, 6.0); the body pivots 90 degrees on the lead foot"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.44,
+      "pose": "rising into LX_STANCE facing the target"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.slide",
+    "clip": "slide",
+    "describe": "sprint slide on the left hip, right leg tucked, sword held out low to the right ready to sweep",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "drop": 0.1,
+     "slide": 0.7,
+     "rise": 0.2
+    },
+    "keys": [
+     {
+      "phase": "drop",
+      "u": 1,
+      "at": 0.1,
+      "pose": "Ram's SLIDE mirrored for the sword: pel (0, 2.6, 0), the sword hand low to the right, rh (-4.0, 2.5, 1.0)"
+     },
+     {
+      "phase": "slide",
+      "u": 0.5,
+      "at": 0.45,
+      "pose": "held, chest pitched forward 20 more than Ram's slide (cher (0, 46, 0)): leaning into it, not back"
+     },
+     {
+      "phase": "rise",
+      "u": 1,
+      "at": 1,
+      "pose": "up into the sprint"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.slideSweep",
+    "clip": "slide_sweep",
+    "describe": "out of the slide, the sword swept flat round at ankle height through 300 degrees, spinning on the hip, rising to one knee",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "windup": 0.06,
+     "active": 0.16,
+     "recover": 0.3
+    },
+    "keys": [
+     {
+      "phase": "windup",
+      "u": 1,
+      "at": 0.06,
+      "pose": "slide pose, sword arm cocked behind, rh (-3.0, 2.0, -3.0)"
+     },
+     {
+      "phase": "active",
+      "u": 0.5,
+      "at": 0.14,
+      "pose": "spinning on the left hip, blade flat at 0.3 m, rh (0, 2.5, 6.0); root yaw -150"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.52,
+      "pose": "on one knee (KNEEL) facing forward, then up into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.jump",
+    "clip": "jump",
+    "describe": "Ram's JUMP_AIR with the sword held out low to the right, knees driven up harder",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "up": 0.35,
+     "fall": 0.4,
+     "land": 0.1
+    },
+    "keys": [
+     {
+      "phase": "up",
+      "u": 1,
+      "at": 0.35,
+      "pose": "JUMP_AIR, lf and rf 1 unit higher than Ram's, rh (-3.5, 11.0, 1.5)"
+     },
+     {
+      "phase": "fall",
+      "u": 1,
+      "at": 0.75,
+      "pose": "reaching down for the ground"
+     },
+     {
+      "phase": "land",
+      "u": 1,
+      "at": 0.85,
+      "pose": "LAND, leaning forward 8 more than Ram's"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.lunge",
+    "clip": "lunge",
+    "describe": "a 9 m blur: the body nearly horizontal, sword point leading, until he meets the first demon on the line",
+    "fallback": "dash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "dash": 0.3,
+     "cut": 0.08,
+     "recover": 0.4
+    },
+    "keys": [
+     {
+      "phase": "dash",
+      "u": 0,
+      "at": 0,
+      "pose": "the spring off the back foot: pelvis 6.4, pelr (0, 40, 0); sword point forward at the hip, rh (-1.5, 7.5, 3.0)"
+     },
+     {
+      "phase": "dash",
+      "u": 0.5,
+      "at": 0.15,
+      "pose": "flat out: chest pitched 55, the sword arm straight ahead at chest height, rh (0, 9.5, 9.0), the trailing leg straight behind"
+     },
+     {
+      "phase": "cut",
+      "u": 1,
+      "at": 0.38,
+      "pose": "the blade drawn through to his left as he passes, rh (4.0, 9.0, 3.0)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.78,
+      "pose": "skids to a stop on both feet into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.rekha",
+    "clip": "rekha",
+    "describe": "the Lakshman Rekha: kneeling, he draws a line on the ground with the sword tip, then raises the sword and the line flares",
+    "fallback": "kneel",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "draw": 0.45,
+     "seal": 0.15,
+     "recover": 0.25
+    },
+    "keys": [
+     {
+      "phase": "draw",
+      "u": 0,
+      "at": 0,
+      "pose": "drops to the right knee (KNEEL), sword point to the ground at his left, rh (2.5, 1.0, 4.0)"
+     },
+     {
+      "phase": "draw",
+      "u": 1,
+      "at": 0.45,
+      "pose": "the point drawn in an arc across the front to his right, rh (-3.0, 1.0, 4.0); head follows the line"
+     },
+     {
+      "phase": "seal",
+      "u": 1,
+      "at": 0.6,
+      "pose": "rises to stand, the sword held upright before the face in both hands, rh (0, 12.5, 2.5), lh (0, 11.5, 2.5); eyes closed (face set)"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.85,
+      "pose": "lowers the sword into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.finisher",
+    "clip": "finisher",
+    "describe": "the disarm: a step in and an upward cut across the demon's weapon arm that flings it wide, then a turn away",
+    "fallback": "backslash",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "close": 0.15,
+     "disarm": 0.3
+    },
+    "keys": [
+     {
+      "phase": "close",
+      "u": 1,
+      "at": 0.15,
+      "pose": "one long step to 1.2 m from the demon, sword low at the right hip"
+     },
+     {
+      "phase": "disarm",
+      "u": 0.3,
+      "at": 0.24,
+      "pose": "upward cut across the demon's weapon wrist, rh (1.5, 12.0, 4.5)"
+     },
+     {
+      "phase": "disarm",
+      "u": 1,
+      "at": 0.45,
+      "pose": "turned away from the demon, back three-quarters to it, blade reversed along the forearm, rh (2.0, 11.0, 1.0)"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.finisherCut",
+    "clip": "finisher_cut",
+    "describe": "the killing cut: spinning back, a flat reverse cut at the demon's neck, held past it, then the blade flicked clean",
+    "fallback": "spin",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "cut": 0.1,
+     "recover": 0.5
+    },
+    "keys": [
+     {
+      "phase": "cut",
+      "u": 0.5,
+      "at": 0.05,
+      "pose": "spun back to face the demon, arm straight out at neck height on his left, rh (4.5, 13.5, 3.0), blade level"
+     },
+     {
+      "phase": "recover",
+      "u": 0.4,
+      "at": 0.3,
+      "pose": "held past the cut, the blade still, the body still: the kill cam's hold pose"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.6,
+      "pose": "the blade flicked down to the right and returned to LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.flinch",
+    "clip": "flinch",
+    "describe": "a blow that does not stop him: the core layers shake the torso from its side over whatever he is doing",
+    "fallback": "procedural",
+    "track": "upper",
+    "variants": [],
+    "phases": {
+     "jolt": 0.1,
+     "settle": 0.14
+    },
+    "keys": []
+   },
+   {
+    "tag": "laxman.stagger",
+    "clip": "stagger",
+    "describe": "a heavy blow from front or back: snap to STRUCK, one catching step, sword kept",
+    "fallback": "hurt",
+    "track": "body",
+    "variants": [
+     "f",
+     "b"
+    ],
+    "phases": {
+     "hit": 0.18,
+     "recover": 0.36
+    },
+    "keys": [
+     {
+      "phase": "hit",
+      "u": 0.6,
+      "at": 0.11,
+      "pose": "STRUCK turned toward the blow"
+     },
+     {
+      "phase": "recover",
+      "u": 1,
+      "at": 0.54,
+      "pose": "one catching step, back into LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.knockdown",
+    "clip": "knockdown",
+    "describe": "knocked flat on his back, the sword still in hand",
+    "fallback": "fall",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "fall": 0.45,
+     "ground": 0.45
+    },
+    "keys": [
+     {
+      "phase": "fall",
+      "u": 1,
+      "at": 0.45,
+      "pose": "K_FALL"
+     },
+     {
+      "phase": "ground",
+      "u": 1,
+      "at": 0.9,
+      "pose": "K_DOWN with the sword along his right side"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.getUp",
+    "clip": "get_up",
+    "describe": "a kip up: from the back, a roll onto the shoulders and a spring to the feet",
+    "fallback": "procedural",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "rise": 0.45
+    },
+    "keys": [
+     {
+      "phase": "rise",
+      "u": 0.3,
+      "at": 0.14,
+      "pose": "rolled back onto the shoulders, knees to the chest, pelvis 3.0"
+     },
+     {
+      "phase": "rise",
+      "u": 1,
+      "at": 0.45,
+      "pose": "landed on both feet in LX_STANCE"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.grabbed",
+    "clip": "grabbed",
+    "describe": "lifted by the throat and thrown by a brute",
+    "fallback": "fall",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "held": 1.2,
+     "thrown": 0.4
+    },
+    "keys": [
+     {
+      "phase": "held",
+      "u": 0.5,
+      "at": 0.6,
+      "pose": "feet 0.4 m off the ground, both hands at the brute's wrist, the sword dangling from the right hand"
+     },
+     {
+      "phase": "thrown",
+      "u": 1,
+      "at": 1.6,
+      "pose": "K_FALL turned to the throw"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.lastStand",
+    "clip": "last_stand",
+    "describe": "dropped to one knee, the sword planted, his free hand on the ground: the guard rises from here",
+    "fallback": "kneel",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "down": 0.3,
+     "hold": 0
+    },
+    "keys": [
+     {
+      "phase": "down",
+      "u": 1,
+      "at": 0.3,
+      "pose": "KNEEL on the right knee, the sword point planted at his right, rh (-2.5, 4.0, 2.0), left hand flat on the ground"
+     },
+     {
+      "phase": "hold",
+      "u": 0,
+      "at": 0.3,
+      "pose": "held, breathing hard (chest 4 degrees at 1 Hz), head up at the demon"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.downed",
+    "clip": "downed",
+    "describe": "down and waiting for his brother: on his side, one hand pressed to the wound, the sword beside him",
+    "fallback": "fall",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "fall": 0.6,
+     "hold": 0
+    },
+    "keys": [
+     {
+      "phase": "fall",
+      "u": 1,
+      "at": 0.6,
+      "pose": "K_FALL turned onto the left side"
+     },
+     {
+      "phase": "hold",
+      "u": 0,
+      "at": 0.6,
+      "pose": "K_DOWN rolled onto the left side, right hand at the chest, a slow breath"
+     }
+    ]
+   },
+   {
+    "tag": "laxman.death",
+    "clip": "death",
+    "describe": "falls, the sword dropped beside him",
+    "fallback": "fall",
+    "track": "body",
+    "variants": [],
+    "phases": {
+     "fall": 1.2,
+     "dead": 0
+    },
+    "keys": [
+     {
+      "phase": "fall",
+      "u": 1,
+      "at": 1.2,
+      "pose": "K_FALL into K_DOWN"
+     },
+     {
+      "phase": "dead",
+      "u": 0,
+      "at": 1.2,
+      "pose": "K_DOWN"
+     }
+    ]
+   }
+  ]
+ }
+}
