@@ -236,7 +236,7 @@
    "stagger": {
     "tag": "archer.stagger",
     "describe": "directional stagger, a quick step back toward K_FALL by a third",
-    "fallback": "flinch",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "hit",
@@ -251,7 +251,7 @@
    "knockdown": {
     "tag": "archer.knockdown",
     "describe": "falls away from the blow through K_FALL into K_DOWN and scrambles up",
-    "fallback": "procedural",
+    "fallback": "fall",
     "phases": [
      {
       "name": "fall",
@@ -270,7 +270,7 @@
    "launch": {
     "tag": "archer.launch",
     "describe": "thrown off his feet in K_FALL, lands in K_DOWN, scrambles up",
-    "fallback": "knockdown",
+    "fallback": "fall",
     "phases": [
      {
       "name": "air",
@@ -289,7 +289,7 @@
    "grab": {
     "tag": "archer.grabbed",
     "describe": "seized: twists free",
-    "fallback": "stagger",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "held",
@@ -301,7 +301,7 @@
   "death": {
    "tag": "archer.death",
    "describe": "clutches the chest, the bow drops, falls back into K_DOWN",
-   "fallback": "knockdown",
+   "fallback": "fall",
    "phases": [
     {
      "name": "fall",
@@ -574,7 +574,7 @@
    "stagger": {
     "tag": "brute.stagger",
     "describe": "directional stagger: a heavy step back from the blow toward K_FALL by a third, then back to K_GUARD",
-    "fallback": "flinch",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "hit",
@@ -589,7 +589,7 @@
    "knockdown": {
     "tag": "brute.knockdown",
     "describe": "falls heavily away from the blow through K_FALL onto his back (K_DOWN), lies there, and rises",
-    "fallback": "procedural",
+    "fallback": "fall",
     "phases": [
      {
       "name": "fall",
@@ -608,7 +608,7 @@
    "launch": {
     "tag": "brute.launch",
     "describe": "thrown back off his feet, airborne in K_FALL, lands in K_DOWN, rises",
-    "fallback": "knockdown",
+    "fallback": "fall",
     "phases": [
      {
       "name": "air",
@@ -627,7 +627,7 @@
    "grab": {
     "tag": "brute.grabbed",
     "describe": "seized: braces, then shoves free with both arms",
-    "fallback": "stagger",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "held",
@@ -639,7 +639,7 @@
   "death": {
    "tag": "brute.death",
    "describe": "drops to the knees and falls forward onto his face",
-   "fallback": "knockdown",
+   "fallback": "fall",
    "phases": [
     {
      "name": "fall",
@@ -906,7 +906,7 @@
    "stagger": {
     "tag": "spear.stagger",
     "describe": "directional stagger, a step back toward K_FALL by a third, the shield thrown wide",
-    "fallback": "flinch",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "hit",
@@ -921,7 +921,7 @@
    "knockdown": {
     "tag": "spear.knockdown",
     "describe": "falls away from the blow through K_FALL into K_DOWN and rises on the spear",
-    "fallback": "procedural",
+    "fallback": "fall",
     "phases": [
      {
       "name": "fall",
@@ -940,7 +940,7 @@
    "launch": {
     "tag": "spear.launch",
     "describe": "thrown off his feet in K_FALL, lands in K_DOWN, rises on the spear",
-    "fallback": "knockdown",
+    "fallback": "fall",
     "phases": [
      {
       "name": "air",
@@ -959,7 +959,7 @@
    "grab": {
     "tag": "spear.grabbed",
     "describe": "seized: shoves free with the shield",
-    "fallback": "stagger",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "held",
@@ -971,7 +971,7 @@
   "death": {
    "tag": "spear.death",
    "describe": "sags onto the spear, then topples sideways into K_DOWN",
-   "fallback": "knockdown",
+   "fallback": "fall",
    "phases": [
     {
      "name": "fall",
@@ -1250,7 +1250,7 @@
    "stagger": {
     "tag": "sword.stagger",
     "describe": "directional stagger, a step back toward K_FALL by a third",
-    "fallback": "flinch",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "hit",
@@ -1265,7 +1265,7 @@
    "knockdown": {
     "tag": "sword.knockdown",
     "describe": "falls away from the blow through K_FALL into K_DOWN and kips up",
-    "fallback": "procedural",
+    "fallback": "fall",
     "phases": [
      {
       "name": "fall",
@@ -1284,7 +1284,7 @@
    "launch": {
     "tag": "sword.launch",
     "describe": "thrown off his feet in K_FALL, lands in K_DOWN, kips up",
-    "fallback": "knockdown",
+    "fallback": "fall",
     "phases": [
      {
       "name": "air",
@@ -1303,7 +1303,7 @@
    "grab": {
     "tag": "sword.grabbed",
     "describe": "seized: twists free",
-    "fallback": "stagger",
+    "fallback": "hurt",
     "phases": [
      {
       "name": "held",
@@ -1315,7 +1315,7 @@
   "death": {
    "tag": "sword.death",
    "describe": "drops the sword, falls to one knee, then forward into K_DOWN",
-   "fallback": "knockdown",
+   "fallback": "fall",
    "phases": [
     {
      "name": "fall",
