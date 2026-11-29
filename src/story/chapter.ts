@@ -34,7 +34,7 @@ export interface Stagehand {
   buildGame(stage: StageDef): Promise<Game>;
   /** (Re)builds the renderer and the cast view for this world and light; resolves when it can draw. */
   buildView(stage: StageDef, game: Game, light: LightKey, cast: readonly { readonly name: string; readonly base: string }[]): Promise<void>;
-  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[]): void;
+  draw(frames: { readonly prev: WorldFrame; readonly cur: WorldFrame }, alpha: number, cues: readonly (Cue | CombatCue)[], poses: readonly CastPose[], fx: readonly FxBurst[], marker: Vec3 | null): void;
   /** The head of a drawn story actor, for close-ups; null when it is not drawn. */
   head(name: string): Vec3 | null;
   clips(base: string): ClipTable;
@@ -53,6 +53,8 @@ export interface Session {
   readonly inScene: boolean;
   /** Every story actor's place and head, and the camera, for the headless run. */
   debug(): unknown;
+  /** The headless run's levers: fall as if the brothers were beaten, or change the light. */
+  poke(cmd: 'fall' | LightKey): void;
   tick(input: InputFrame): void;
   draw(alpha: number): void;
   /** Ends the session: cancels every script. */
@@ -342,8 +344,11 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
   }
   const order = (framer: (t: number) => View, seconds: number | undefined, e?: import('./api').Ease) => {
     if (!director) return;
+    directed = true;
     director.order(framer, seconds ?? 0, e);
   };
+  /** True once the beat has ordered a shot since the last line began: coverage then leaves the camera alone. */
+  let directed = false;
   const actorOf = (a: AnyActor) => handleOf.get(a)!;
   const camera: CameraKit<string> = {
     cut: (s: Shot<string>) => order(() => ({ eye: where(s.eye), at: headOrPoint(s.at), fov: s.fov ?? DEFAULT_FOV }), 0),
@@ -390,6 +395,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     settled: () => sched.track('camera.settled()', function* () {
       yield* kit.until(() => director?.settled() ?? true);
     }),
+    coverage(on) {
+      coverage = on;
+    },
   };
   const shakes: { kind: 'shake'; amp: number; ms: number }[] = [];
   const cues: (Cue | CombatCue)[] = [];
@@ -409,6 +417,9 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     hand.ui.objective(null);
     hand.ui.prompt(null, null);
     director = createDirector(lastView ?? lensView());
+    directed = false;
+    coverIndex = 0;
+    lastSpeaker = null;
     outro = null;
     for (const [id, p] of puppets) {
       const f = heroFrame(id);
@@ -484,7 +495,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const a = [...actors.values()].find((x) => cast[x.name] === who);
         const stops = path.map(where);
         const stop = where(o.stop);
-        setObjective(o.text);
+        setObjective({ text: o.text, at: who });
         try {
           let i = 0;
           while (!hero.near(o.stop, 2.5)) {
@@ -515,8 +526,16 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
 
   function setObjective(o: Objective<string> | null): void {
     objectiveText = o === null ? null : typeof o === 'string' ? o : o.text;
+    markerAt = o !== null && typeof o === 'object' && o.at !== undefined ? o.at : null;
     if (!inScene) hand.ui.objective(objectiveText);
   }
+  /** Where the gold marker floats: over the guide, or over the place an objective names. */
+  let markerAt: Place | null = null;
+  const marker = (): Vec3 | null => {
+    if (inScene || markerAt === null) return null;
+    const p = typeof markerAt === 'object' && !Array.isArray(markerAt) ? headOf(markerAt) : where(markerAt);
+    return [p[0], p[1] + (typeof markerAt === 'object' && !Array.isArray(markerAt) ? 0.7 : 2.2), p[2]];
+  };
 
   // ---------------------------------------------------------------- acting the lines
 
@@ -526,6 +545,8 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     grief: 'grief|sad', alert: 'determined', anger: 'fierce', speak: 'weary', dying: 'pained', cry: 'neutral',
   };
   let talking: { readonly actor: StoryActor | null; readonly face: string } | null = null;
+  /** The director's coverage of lines the beat gave no shot for: on unless a beat turns it off. */
+  let coverage = true;
   const blinkAt = new Map<StoryActor, number>();
 
   /** The actor who says a speaker's lines: the brother's puppet, or the cast member on that speaker's model. */
@@ -536,10 +557,63 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     return null;
   }
 
+  // ---------------------------------------------------------------- coverage
+
+  /**
+   * In a scene, a line the beat gave no shot for gets one: the director's coverage, as a film editor cuts a dialogue.
+   * The speaker's close-up from the listener's side of the line between them, slowly pushing in; the reverse over the
+   * listener's shoulder; and a two-shot every fourth line. A shot the beat orders itself always wins.
+   */
+  let coverIndex = 0;
+  let lastSpeaker: StoryActor | null = null;
+  const wrapAngle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
+  function listenerOf(speaker: StoryActor): StoryActor | null {
+    if (lastSpeaker && lastSpeaker !== speaker && lastSpeaker.visible) return lastSpeaker;
+    let best: StoryActor | null = null;
+    let near = 12;
+    for (const a of actors.values()) {
+      if (a === speaker || !a.visible || a.base.endsWith('pushpaka')) continue;
+      const d = Math.hypot(a.pos[0] - speaker.pos[0], a.pos[2] - speaker.pos[2]);
+      if (d < near) [best, near] = [a, d];
+    }
+    return best;
+  }
+
+  function cover(speaker: StoryActor): void {
+    if (!director) return;
+    const listener = listenerOf(speaker);
+    const head = (a: StoryActor): Vec3 => hand.head(a.name) ?? [a.pos[0], a.pos[1] + 1.6, a.pos[2]];
+    const i = coverIndex++;
+    // A reverse only works when the speaker faces his listener; side by side, his close-up from the front reads better.
+    const faces = listener !== null && Math.abs(wrapAngle(yawTo(speaker.pos, listener.pos) - speaker.yaw)) < Math.PI / 3;
+    if (listener && i % 4 === 3) {
+      // The two-shot stands on the side of the line the speaker faces.
+      const f = [Math.sin(speaker.yaw), Math.cos(speaker.yaw)] as const;
+      const probe = twoShot(head(speaker), head(listener), 1, undefined, 0.25, DEFAULT_FOV).eye;
+      const side: 1 | -1 = (probe[0] - speaker.pos[0]) * f[0] + (probe[2] - speaker.pos[2]) * f[1] >= 0 ? 1 : -1;
+      director.order(() => ({ ...twoShot(head(speaker), head(listener), side, undefined, 0.25, DEFAULT_FOV), fov: DEFAULT_FOV }), 0);
+    } else if (listener && faces && i % 2 === 1) {
+      director.order(() => ({ ...overShoulder(head(listener), head(speaker), i % 4 === 1 ? 1 : -1), fov: 36 }), 0);
+    } else {
+      const side = (): number => {
+        if (!listener) return i % 4 === 0 ? 28 : -28;
+        const off = wrapAngle(yawTo(speaker.pos, listener.pos) - speaker.yaw);
+        return Math.max(-45, Math.min(45, (off * 180) / Math.PI));
+      };
+      const s0 = side();
+      director.order((t) => ({ ...closeUp(head(speaker), speaker.yaw, s0, 1.7 - 0.35 * ease('inOut', t / 5)), fov: 32 }), 0);
+    }
+    lastSpeaker = speaker;
+  }
+
   const say: PlayCtx<string, CastSpec>['say'] = (who, text, o) =>
     sched.track(`say('${who}', ...)`, function* () {
       const [speaker = '', mood = 'calm'] = who.split('.');
-      talking = { actor: speakerActor(speaker), face: MOOD_FACE[mood] ?? 'neutral' };
+      const actor = speakerActor(speaker);
+      if (inScene && actor && !directed && coverage) cover(actor);
+      directed = false;
+      talking = { actor, face: MOOD_FACE[mood] ?? 'neutral' };
       try {
         yield* kit.say(who, text, o);
       } finally {
@@ -677,7 +751,12 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     }
   }
 
-  async function enterFresh(index: number, viewToo: boolean): Promise<void> {
+  /** The light a beat began under: a fall restores it, so the beat plays again as it did. */
+  let beatLight: LightKey = light;
+
+  async function enterFresh(index: number, fresh: boolean): Promise<void> {
+    const viewToo = fresh || light !== beatLight;
+    light = beatLight;
     state = 'loading';
     sched.cancelAll();
     encounter = { waves: [{ name: 'story:open', trigger: { kind: 'start' }, spawns: [] }], checkpoints: [] };
@@ -713,6 +792,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
       for (let i = index; i < beats.length; i += 1) {
         beatIndex = i;
         beatStarted = clock;
+        beatLight = light;
         hand.save(beats[i]!.name);
         hand.log('beat', `${spec.title} / ${beats[i]!.name}`);
         yield* sched.track(`beat ${beats[i]!.name}`, () => beats[i]!.run(s, { tutorial, guide }));
@@ -791,6 +871,10 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
     get inScene() {
       return inScene;
     },
+    poke(cmd) {
+      if (cmd === 'fall') fall('poked');
+      else s.light(cmd);
+    },
     debug: () => ({
       beat: beats[beatIndex]?.name,
       state,
@@ -855,7 +939,7 @@ export function startChapter(chapter: Chapter, lead: HeroId, fromBeat: number, h
         const strip = (fr: WorldFrame): WorldFrame => ({ ...fr, camera: cam, actors: hide.size ? fr.actors.filter((a) => !(a.faction === 'ayodhya' && hide.has(a.file))) : fr.actors });
         frames = { prev: strip(g.frames.prev), cur: strip(g.frames.cur) };
       }
-      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0));
+      hand.draw(frames, alpha, [...cues.splice(0), ...shakes.splice(0)], [...actors.values()].map(poseOf), fx.splice(0), marker());
     },
     stop() {
       stopped = true;

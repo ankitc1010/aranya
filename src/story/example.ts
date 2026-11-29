@@ -42,8 +42,9 @@ export default play({
           s.camera.closeUp(sita, { side: 25 });
           yield* s.say('sita.delight', 'Look, by the trees. A deer, and all of it gold.');
           if (s.brother) {
-            s.camera.closeUp(s.brother, { side: -30, seconds: 0.8 });
+            // No shot ordered: the director's coverage cuts to the speaker.
             yield* s.say('laxman.alert', 'No deer is made of gold, brother. This is a rakshasa’s craft.');
+            yield* s.say('rama.calm', 'Then I will learn which. Stay with Sita, Laxman. Do not leave her.');
           }
           s.camera.overShoulder(s.hero, deer, { side: 1 });
           yield* sita.act('point', { hold: true });

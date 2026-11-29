@@ -247,11 +247,11 @@ export async function bootStory(d: StoryBoot): Promise<void> {
         if (l.kind === 'landscape') next.resize(l.screen.w, l.screen.h);
         castView = await createStoryCastView(next.scene, light, castFiles, names);
       },
-      draw(frames, alpha, cues, poses, fx) {
+      draw(frames, alpha, cues, poses, fx, marker) {
         if (!renderer || !castView) return;
         const now = performance.now() / 1000;
         for (const b of fx) castView.fx(b, now);
-        castView.draw(poses, now);
+        castView.draw(poses, now, marker);
         renderer.draw(frames, alpha, cues);
         d.view.hud(frames.cur.hud, frames.cur.focus.mode);
       },

@@ -171,6 +171,12 @@ export interface CameraKit<Mk extends string> {
   shake(amount: number, seconds: Seconds): void;
   /** Resolves when the current glide has ended. */
   settled(): Step<void>;
+  /**
+   * Coverage, on by default: a line said in a scene with no shot ordered since the line before gets one, cut as an
+   * editor cuts dialogue (the speaker's close-up from the listener's side, the reverse over the listener's shoulder,
+   * a two-shot now and then). Any shot the beat orders wins. Off leaves the camera where the beat put it.
+   */
+  coverage(on: boolean): void;
 }
 
 // ---------------------------------------------------------------- talking and showing

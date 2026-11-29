@@ -133,6 +133,19 @@ if (!arg.only || arg.only === 'example') {
   const dbg = await page.js('window.__story.session?.debug()');
   console.log('after the scene', JSON.stringify({ beat: dbg?.beat, state: dbg?.state, foes: dbg?.foes, hero: dbg?.hero }));
   if (!dbg || dbg.foes.length < 2) fail('the beat did not spawn its two demons');
+  // The light changes mid-chapter: the renderer is rebuilt under a fade.
+  await page.js(`window.__story.session.poke('dusk')`);
+  await sleep(2500);
+  await still('example-dusk');
+  // A fall rebuilds the world at the beat's start and plays the beat again.
+  await page.js(`window.__story.session.poke('fall')`);
+  await sleep(900);
+  await still('example-fallen');
+  await until(`window.__story.session.debug().state === 'running' && window.__story.session.inScene`, 15, 'the beat again after the fall');
+  const beats = (await journal()).filter((j) => j.kind === 'beat').length;
+  if (beats < 2) fail(`the beat did not restart after the fall (${beats} beat entries)`);
+  await sleep(1200);
+  await still('example-risen');
 }
 if (arg.chapter) {
   console.log(`-- chapter ${arg.chapter}`);
